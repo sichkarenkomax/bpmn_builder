@@ -51,8 +51,10 @@ export function renderAnnotationMarkdown(
   const lines = layoutAnnotationMarkdown(markdown, innerWidth, fontSize);
   const text = document.createElementNS(SVG_NS, 'text');
   text.setAttribute(MARKDOWN_TEXT_ATTR, 'true');
-  text.setAttribute('x', String(bounds.x + 8));
-  text.setAttribute('y', String(bounds.y + 8 + fontSize));
+  // `.djs-visual` уже сдвинут в координаты элемента, поэтому текст задаётся
+  // в локальных координатах. Абсолютные bounds.x/y дали бы двойной сдвиг.
+  text.setAttribute('x', '8');
+  text.setAttribute('y', String(8 + fontSize));
   text.setAttribute('font-size', String(fontSize));
   text.setAttribute('font-family', style.fontFamily || 'Arial, sans-serif');
   text.setAttribute('xml:space', 'preserve');
@@ -69,7 +71,7 @@ export function renderAnnotationMarkdown(
 
   lines.forEach((line, index) => {
     const tspan = document.createElementNS(SVG_NS, 'tspan');
-    tspan.setAttribute('x', String(bounds.x + 8));
+    tspan.setAttribute('x', '8');
     tspan.setAttribute('dy', index === 0 ? '0' : String(lineHeight));
     tspan.setAttribute('xml:space', 'preserve');
     appendRuns(tspan, line);

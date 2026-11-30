@@ -71,7 +71,11 @@ import {
 import { clearAllPanelLayouts } from '../lib/panel-layout';
 import { loadAutosaveSeconds } from '../lib/autosave';
 import { loadMarkdownToolbarEnabled } from '../lib/markdown-settings';
-import { markdownToPlainText, readAnnotationMarkdown } from '../lib/annotation-markdown';
+import {
+  layoutAnnotationMarkdown,
+  markdownToPlainText,
+  readAnnotationMarkdown,
+} from '../lib/annotation-markdown';
 import { renderAnnotationMarkdown } from '../lib/annotation-render';
 import { loadValidationMode, type ValidationMode } from '../lib/validation-settings';
 import {
@@ -277,6 +281,8 @@ interface ModelingLike {
   resizeShape: (
     shape: DiagramElement,
     bounds: { x: number; y: number; width: number; height: number },
+    minBounds?: { width: number; height: number },
+    hints?: { autoResize?: boolean },
   ) => void;
   moveElements: (elements: DiagramElement[], delta: { x: number; y: number }) => void;
   updateAttachment: (shape: DiagramElement, newHost?: DiagramElement) => void;
@@ -1274,6 +1280,31 @@ function toInspector(element: DiagramElement): InspectorElement {
         type: parseAttributeType(value),
       })),
   };
+}
+
+/**
+ * Высота заметки под Markdown: текст растёт вниз, но нижнюю границу
+ * сохраняем, пока есть место сверху — тогда заметка не наезжает на соседей.
+ */
+function fitAnnotationHeight(modeler: Modeler, element: DiagramElement, markdown: string): void {
+  const { x, y, width, height } = element;
+  if (x === undefined || y === undefined || width === undefined || height === undefined) {
+    return;
+  }
+  const style = readExtendedStyle(element.di);
+  const fontSize = Number.parseFloat(style.fontSize) || 11;
+  const lineHeight = fontSize * 1.35;
+  const lines = layoutAnnotationMarkdown(markdown, Math.max(24, width - 16), fontSize);
+  const contentHeight = 16 + fontSize + Math.max(0, lines.length - 1) * lineHeight;
+  if (contentHeight <= height + 1) {
+    return;
+  }
+  const shift = Math.min(contentHeight - height, Math.max(0, y));
+  modeler
+    .get<ModelingLike>('modeling')
+    .resizeShape(element, { x, y: y - shift, width, height: contentHeight }, undefined, {
+      autoResize: true,
+    });
 }
 
 function findDefinitions(modeler: Modeler): DefinitionsLike | undefined {
@@ -3657,6 +3688,9 @@ export function DiagramEditor({
     }
     if (Object.keys(props).length > 0) {
       modeling.updateProperties(element, props);
+    }
+    if (patch.markdown !== undefined && bo.$type === 'bpmn:TextAnnotation') {
+      fitAnnotationHeight(modeler, element, patch.markdown);
     }
     setRevision((value) => value + 1);
   }, []);
