@@ -64,6 +64,19 @@ test('Markdown-заметка: создание, правка, fallback, reload 
       .locator('text[data-bs-markdown]');
     await expect(rendered).toBeVisible();
     await expect(rendered.locator('tspan[font-weight="bold"]').first()).toBeVisible();
+    // Текст рисуется в локальных координатах .djs-visual, а не поверх
+    // абсолютных bounds.x/y: иначе он уезжает вправо от самой заметки.
+    const markdownBounds = await page.evaluate(() => {
+      const note = document.querySelector('[data-element-id^="TextAnnotation_"]');
+      const text = note?.querySelector('text[data-bs-markdown]');
+      const frame = note?.querySelector('.djs-visual > rect');
+      return text && frame
+        ? { text: text.getBoundingClientRect(), frame: frame.getBoundingClientRect() }
+        : null;
+    });
+    expect(markdownBounds).not.toBeNull();
+    expect(markdownBounds!.text.left).toBeGreaterThanOrEqual(markdownBounds!.frame.left - 2);
+    expect(markdownBounds!.text.left).toBeLessThan(markdownBounds!.frame.right);
 
     await Promise.all([
       page.waitForResponse(

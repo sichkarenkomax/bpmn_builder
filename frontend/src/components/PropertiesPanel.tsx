@@ -35,6 +35,7 @@ import {
   type PropertiesSectionId,
 } from '../lib/properties-layout';
 import { FILL_SWATCHES, STROKE_SWATCHES } from '../lib/style-palette';
+import { customTypeById, loadCustomTypes } from '../lib/custom-types';
 import { DocumentationEditor } from './DocumentationEditor';
 import { attributeValuePlaceholder, validateAttributeValue } from '../lib/attributes';
 
@@ -436,6 +437,21 @@ export function PropertiesPanel({
           {fieldNodes[fieldId]}
         </InspectorFieldBlock>
       ))}
+      {element.customType ? (
+        <Field
+          label="Свой тип"
+          hint={
+            customTypeById(loadCustomTypes(), element.customType)
+              ? 'Элемент остаётся стандартным BPMN-узлом: тип хранится в bs:custom-type.'
+              : 'Тип не найден в реестре. Элемент сохранён как стандартный BPMN-узел.'
+          }
+        >
+          <output className="inspector__readonly">
+            {customTypeById(loadCustomTypes(), element.customType)?.name ??
+              `${element.customType} (не найден)`}
+          </output>
+        </Field>
+      ) : null}
       {element.type === 'bpmn:TextAnnotation' ? (
         <Field
           label="Текст заметки (Markdown)"

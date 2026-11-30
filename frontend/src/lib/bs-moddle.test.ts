@@ -23,8 +23,8 @@ const XML = `<?xml version="1.0" encoding="UTF-8"?>
 </bpmn:definitions>`;
 
 async function parse(source = XML) {
-  // TypedProperty расширяет camunda:Property, поэтому camunda-дескриптор нужен
-  // вместе с bs — в приложении они всегда подключены вместе.
+  // camunda-дескриптор нужен для разбора extensionElements, bs — для своих
+  // атрибутов; в приложении они всегда подключены вместе.
   const moddle = new BpmnModdle({ camunda: camundaModdle, bs: bsModdle });
   const { rootElement } = await moddle.fromXML(source);
   const shape = rootElement.diagrams[0]?.plane.planeElement[0];
@@ -101,25 +101,22 @@ describe('bs namespace', () => {
     const task = parsed.rootElement.rootElements[0]?.flowElements[0];
     const extension = task?.extensionElements?.values[0];
     const properties = extension?.values ?? [];
-    expect(properties.map((property) => (property as { type?: string }).type ?? 'string')).toEqual([
-      'number',
-      'date',
-      'link',
-      'string',
-    ]);
+    const typeOf = (property: unknown) =>
+      (property as { $attrs?: Record<string, string> }).$attrs?.['bs:type'] ?? 'string';
+    expect(properties.map(typeOf)).toEqual(['number', 'date', 'link', 'string']);
 
     // Повторная сериализация сохраняет bs:type только у помеченных значений.
     const result = await moddle.toXML(parsed.rootElement, { format: true });
-    expect(result.xml).toContain('bs:type="number"');
+    expect(result.xml).toContain('<camunda:property name="sla" value="42" bs:type="number"');
     expect(result.xml).toContain('bs:type="date"');
     expect(result.xml).toContain('bs:type="link"');
     expect(result.xml).not.toContain('name="заметка" bs:type');
+    // Тег должен остаться строчным: так его понимает Camunda Modeler.
+    expect(result.xml).not.toContain('<camunda:Property');
 
     const reloaded = await moddle.fromXML(result.xml);
     const reloadedTask = reloaded.rootElement.rootElements[0]?.flowElements[0];
     const reloadedProperties = reloadedTask?.extensionElements?.values[0]?.values ?? [];
-    expect(
-      reloadedProperties.map((property) => (property as { type?: string }).type ?? 'string'),
-    ).toEqual(['number', 'date', 'link', 'string']);
+    expect(reloadedProperties.map(typeOf)).toEqual(['number', 'date', 'link', 'string']);
   });
 });
