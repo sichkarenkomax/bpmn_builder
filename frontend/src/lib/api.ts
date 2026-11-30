@@ -1,3 +1,5 @@
+import { clearSession, getToken } from './auth';
+
 export interface HealthResponse {
   status: 'ok';
   service: string;
@@ -49,6 +51,20 @@ export interface ValidationReport {
   config_errors?: string[];
 }
 
+export interface AuthUser {
+  id: string;
+  email: string | null;
+  display_name: string;
+  is_admin: boolean;
+  is_anonymous: boolean;
+}
+
+export interface AuthSession {
+  token: string;
+  expires_at: string;
+  user: AuthUser;
+}
+
 export const API_BASE: string =
   (import.meta.env['VITE_API_BASE'] as string | undefined) ?? '/api/v1';
 
@@ -63,9 +79,31 @@ export class ApiError extends Error {
   }
 }
 
+function withAuth(init?: RequestInit): RequestInit {
+  const token = getToken();
+  if (!token) {
+    return init ?? {};
+  }
+  const headers = new Headers(init?.headers);
+  headers.set('Authorization', `Bearer ${token}`);
+  return { ...init, headers };
+}
+
+/** 401 на закрытом API: локальную сессию пора переоформить. */
+function handleUnauthorized(path: string, status: number): void {
+  if (status !== 401 || path.startsWith('/auth/')) {
+    return;
+  }
+  clearSession();
+  if (window.location.pathname !== '/auth') {
+    window.location.assign('/auth');
+  }
+}
+
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
-  const response = await fetch(`${API_BASE}${path}`, init);
+  const response = await fetch(`${API_BASE}${path}`, withAuth(init));
   if (!response.ok) {
+    handleUnauthorized(path, response.status);
     let detail: unknown;
     try {
       detail = await response.json();
@@ -87,8 +125,9 @@ export async function apiRequestNoContent(path: string, init?: RequestInit): Pro
 }
 
 async function requestNoContent(path: string, init?: RequestInit): Promise<void> {
-  const response = await fetch(`${API_BASE}${path}`, init);
+  const response = await fetch(`${API_BASE}${path}`, withAuth(init));
   if (!response.ok) {
+    handleUnauthorized(path, response.status);
     let detail: unknown;
     try {
       detail = await response.json();
@@ -97,6 +136,34 @@ async function requestNoContent(path: string, init?: RequestInit): Promise<void>
     }
     throw new ApiError(response.status, `Запрос ${path} вернул ${response.status}`, detail);
   }
+}
+
+export function login(email: string, password: string): Promise<AuthSession> {
+  return request<AuthSession>('/auth/login', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ email, password }),
+  });
+}
+
+export function register(
+  email: string,
+  password: string,
+  displayName: string,
+): Promise<AuthSession> {
+  return request<AuthSession>('/auth/register', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ email, password, display_name: displayName || null }),
+  });
+}
+
+export function fetchMe(signal?: AbortSignal): Promise<AuthUser> {
+  return request<AuthUser>('/auth/me', { signal });
+}
+
+export function logout(): Promise<void> {
+  return requestNoContent('/auth/logout', { method: 'POST' });
 }
 
 export function fetchHealth(signal?: AbortSignal): Promise<HealthResponse> {
@@ -112,8 +179,9 @@ export function fetchDiagram(id: string, signal?: AbortSignal): Promise<DiagramS
 }
 
 export async function fetchDiagramXml(id: string, signal?: AbortSignal): Promise<string> {
-  const response = await fetch(`${API_BASE}/diagrams/${id}/bpmn`, { signal });
+  const response = await fetch(`${API_BASE}/diagrams/${id}/bpmn`, withAuth({ signal }));
   if (!response.ok) {
+    handleUnauthorized(`/diagrams/${id}/bpmn`, response.status);
     throw new ApiError(response.status, `Не удалось загрузить XML: ${response.status}`);
   }
   return response.text();

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import Any, cast
 
-from app.api.deps import get_session
+from app.api.deps import editor_access, get_session, viewer_access
 from app.api.routes.diagrams import MAX_XML_BYTES, _current_xml, _load
 from app.bpmn import BpmnError, parse_and_validate_bpmn
 from app.db.models import Diagram, DiagramVersion, SimulationRun, TestCase
@@ -130,6 +130,7 @@ async def _simulate_diagram(
     "/{diagram_id}/simulate",
     response_model=SimulationReport,
     responses=_SIMULATE_RESPONSES,
+    dependencies=[Depends(viewer_access)],
 )
 async def simulate_diagram(
     diagram_id: str,
@@ -156,6 +157,7 @@ async def _load_run(session: AsyncSession, diagram_id: str, run_id: str) -> Simu
     response_model=SimulationRunRead,
     status_code=status.HTTP_201_CREATED,
     responses=_SIMULATE_RESPONSES,
+    dependencies=[Depends(editor_access)],
 )
 async def save_simulation_run(
     diagram_id: str,
@@ -187,7 +189,11 @@ async def save_simulation_run(
     return run
 
 
-@router.get("/{diagram_id}/simulation-runs", response_model=list[SimulationRunRead])
+@router.get(
+    "/{diagram_id}/simulation-runs",
+    response_model=list[SimulationRunRead],
+    dependencies=[Depends(viewer_access)],
+)
 async def list_simulation_runs(
     diagram_id: str,
     session: AsyncSession = Depends(get_session),
@@ -203,7 +209,11 @@ async def list_simulation_runs(
     return list(rows)
 
 
-@router.delete("/{diagram_id}/simulation-runs/{run_id}", status_code=status.HTTP_204_NO_CONTENT)
+@router.delete(
+    "/{diagram_id}/simulation-runs/{run_id}",
+    status_code=status.HTTP_204_NO_CONTENT,
+    dependencies=[Depends(editor_access)],
+)
 async def delete_simulation_run(
     diagram_id: str, run_id: str, session: AsyncSession = Depends(get_session)
 ) -> Response:
@@ -227,6 +237,7 @@ async def _load_case(session: AsyncSession, diagram_id: str, case_id: str) -> Te
     "/{diagram_id}/test-cases",
     response_model=TestCaseRead,
     status_code=status.HTTP_201_CREATED,
+    dependencies=[Depends(editor_access)],
 )
 async def create_test_case(
     diagram_id: str,
@@ -249,7 +260,11 @@ async def create_test_case(
     return case
 
 
-@router.get("/{diagram_id}/test-cases", response_model=list[TestCaseRead])
+@router.get(
+    "/{diagram_id}/test-cases",
+    response_model=list[TestCaseRead],
+    dependencies=[Depends(viewer_access)],
+)
 async def list_test_cases(
     diagram_id: str, session: AsyncSession = Depends(get_session)
 ) -> list[TestCase]:
@@ -262,7 +277,11 @@ async def list_test_cases(
     return list(rows)
 
 
-@router.patch("/{diagram_id}/test-cases/{case_id}", response_model=TestCaseRead)
+@router.patch(
+    "/{diagram_id}/test-cases/{case_id}",
+    response_model=TestCaseRead,
+    dependencies=[Depends(editor_access)],
+)
 async def update_test_case(
     diagram_id: str,
     case_id: str,
@@ -293,7 +312,11 @@ async def update_test_case(
     return case
 
 
-@router.delete("/{diagram_id}/test-cases/{case_id}", status_code=status.HTTP_204_NO_CONTENT)
+@router.delete(
+    "/{diagram_id}/test-cases/{case_id}",
+    status_code=status.HTTP_204_NO_CONTENT,
+    dependencies=[Depends(editor_access)],
+)
 async def delete_test_case(
     diagram_id: str, case_id: str, session: AsyncSession = Depends(get_session)
 ) -> Response:
@@ -303,7 +326,11 @@ async def delete_test_case(
     return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
-@router.post("/{diagram_id}/test-cases/{case_id}/run", response_model=TestCaseResult)
+@router.post(
+    "/{diagram_id}/test-cases/{case_id}/run",
+    response_model=TestCaseResult,
+    dependencies=[Depends(viewer_access)],
+)
 async def run_test_case(
     diagram_id: str, case_id: str, session: AsyncSession = Depends(get_session)
 ) -> TestCaseResult:

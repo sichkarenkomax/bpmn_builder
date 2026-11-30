@@ -9,7 +9,13 @@ from __future__ import annotations
 
 from datetime import UTC, datetime
 
-from app.api.deps import get_session
+from app.api.deps import (
+    commenter_access,
+    get_current_user,
+    get_session,
+    viewer_access,
+)
+from app.core.acl import Principal
 from app.core.events import COMMENT_CREATED
 from app.core.events import publish as publish_event
 from app.db.models import Comment, Diagram
@@ -38,7 +44,7 @@ async def _load_comment(session: AsyncSession, diagram_id: str, comment_id: str)
     return comment
 
 
-@router.get("", response_model=list[CommentRead])
+@router.get("", response_model=list[CommentRead], dependencies=[Depends(viewer_access)])
 async def list_comments(
     diagram_id: str,
     session: AsyncSession = Depends(get_session),
@@ -55,18 +61,24 @@ async def list_comments(
     return list(rows)
 
 
-@router.post("", response_model=CommentRead, status_code=status.HTTP_201_CREATED)
+@router.post(
+    "",
+    response_model=CommentRead,
+    status_code=status.HTTP_201_CREATED,
+    dependencies=[Depends(commenter_access)],
+)
 async def create_comment(
     diagram_id: str,
     payload: CommentCreate,
     session: AsyncSession = Depends(get_session),
+    principal: Principal = Depends(get_current_user),
 ) -> Comment:
     await _load_diagram(session, diagram_id)
     comment = Comment(
         diagram_id=diagram_id,
         element_id=payload.element_id,
         body=payload.body.strip(),
-        author_id=payload.author_id or LOCAL_AUTHOR,
+        author_id=payload.author_id or principal.id or LOCAL_AUTHOR,
     )
     if not comment.body:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="пустой комментарий")
@@ -85,7 +97,11 @@ async def create_comment(
     return comment
 
 
-@router.patch("/{comment_id}", response_model=CommentRead)
+@router.patch(
+    "/{comment_id}",
+    response_model=CommentRead,
+    dependencies=[Depends(commenter_access)],
+)
 async def update_comment(
     diagram_id: str,
     comment_id: str,
@@ -107,7 +123,11 @@ async def update_comment(
     return comment
 
 
-@router.delete("/{comment_id}", status_code=status.HTTP_204_NO_CONTENT)
+@router.delete(
+    "/{comment_id}",
+    status_code=status.HTTP_204_NO_CONTENT,
+    dependencies=[Depends(commenter_access)],
+)
 async def delete_comment(
     diagram_id: str,
     comment_id: str,

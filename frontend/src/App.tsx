@@ -4,6 +4,7 @@ import { Route, Routes } from 'react-router-dom';
 import { DialogFocusGuard } from './components/DialogFocusGuard';
 import { Layout } from './components/Layout';
 import { FRONTEND_MODULES, type FrontendModule } from './modules/registry';
+import { AuthPage } from './pages/AuthPage';
 import { DiagramListPage } from './pages/DiagramListPage';
 import { NotFoundPage } from './pages/NotFoundPage';
 import { SettingsPage } from './pages/SettingsPage';
@@ -33,6 +34,7 @@ export function App() {
     <>
       <DialogFocusGuard />
       <Routes>
+        <Route path="/auth" element={<AuthPage />} />
         <Route element={<Layout />}>
           <Route path="/" element={<DiagramListPage />} />
           <Route path="/settings" element={<SettingsPage />} />

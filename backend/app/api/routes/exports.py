@@ -6,7 +6,7 @@ from datetime import datetime
 from typing import Any, Literal
 from urllib.parse import quote
 
-from app.api.deps import get_session
+from app.api.deps import get_session, viewer_access
 from app.bpmn import BpmnDocument, BpmnError, parse_and_validate_bpmn, serialize_bpmn
 from app.db.models import Diagram
 from app.export import ExportFormat, export_document
@@ -64,6 +64,7 @@ def _check_export_payload(payload: ExportRequest) -> None:
     "/{diagram_id}/exports/{fmt}/jobs",
     response_model=ExportJobRead,
     status_code=status.HTTP_202_ACCEPTED,
+    dependencies=[Depends(viewer_access)],
 )
 async def create_export_job(
     diagram_id: str,
@@ -90,7 +91,11 @@ async def create_export_job(
     return job
 
 
-@router.get("/{diagram_id}/exports/jobs", response_model=list[ExportJobRead])
+@router.get(
+    "/{diagram_id}/exports/jobs",
+    response_model=list[ExportJobRead],
+    dependencies=[Depends(viewer_access)],
+)
 async def list_export_jobs(
     diagram_id: str,
     session: AsyncSession = Depends(get_session),
@@ -101,7 +106,11 @@ async def list_export_jobs(
     return export_jobs.list(diagram_id)
 
 
-@router.get("/{diagram_id}/exports/jobs/{job_id}", response_model=ExportJobRead)
+@router.get(
+    "/{diagram_id}/exports/jobs/{job_id}",
+    response_model=ExportJobRead,
+    dependencies=[Depends(viewer_access)],
+)
 async def get_export_job(
     diagram_id: str,
     job_id: str,
@@ -116,7 +125,7 @@ async def get_export_job(
     return job
 
 
-@router.get("/{diagram_id}/exports/jobs/{job_id}/download")
+@router.get("/{diagram_id}/exports/jobs/{job_id}/download", dependencies=[Depends(viewer_access)])
 async def download_export_job(
     diagram_id: str,
     job_id: str,
@@ -150,6 +159,7 @@ async def download_export_job(
 
 @router.post(
     "/{diagram_id}/exports/{fmt}",
+    dependencies=[Depends(viewer_access)],
     responses={
         200: {
             "content": {
@@ -210,6 +220,7 @@ async def export_diagram(
 @router.post(
     "/{diagram_id}/imports/json",
     responses={200: {"content": {"application/xml": {}}}},
+    dependencies=[Depends(viewer_access)],
 )
 async def import_json(
     diagram_id: str,
