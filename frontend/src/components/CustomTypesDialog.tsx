@@ -152,9 +152,10 @@ export function CustomTypesDialog({
         </header>
 
         <p className="dialog__hint">
-          Свой тип добавляется в палитру и создаёт стандартный BPMN-узел с атрибутом{' '}
-          <code>bs:custom-type</code>. Camunda Modeler откроет его как обычную задачу или событие.
-          Шаблон расширений попадает в <code>camunda:properties</code> нового элемента.
+          Создайте тип, сохраните набор — он появится в палитре слева отдельной группой. Выберите
+          плитку и кликните на холст: получится стандартный BPMN-узел с атрибутом{' '}
+          <code>bs:custom-type</code>, поэтому Camunda Modeler откроет его как обычную задачу или
+          событие. Шаблон расширений попадает в <code>camunda:properties</code> нового элемента.
         </p>
 
         <div className="custom-types">

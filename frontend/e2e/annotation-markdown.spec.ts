@@ -42,8 +42,8 @@ test('Markdown-заметка: создание, правка, fallback, reload 
     await expect(task).toBeVisible();
     await task.click();
 
-    // Создаём заметку штатной кнопкой context pad.
-    await page.locator('[data-action="append.text-annotation"]').click();
+    // Заметка создаётся явной кнопкой тулбара, а не только через context pad.
+    await page.getByRole('button', { name: 'Заметка' }).click();
     // bpmn-js ставит заметку над задачей, иногда за верхней границей вьюпорта.
     await page.getByRole('button', { name: 'Вписать' }).click();
     const annotation = page.locator('[data-element-id^="TextAnnotation_"]').first();

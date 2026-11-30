@@ -278,6 +278,14 @@ interface CanvasLike {
   removeMarker?: (element: DiagramElement, className: string) => void;
 }
 
+interface ElementFactoryLike {
+  createShape: (attrs: { type: string; width?: number; height?: number }) => DiagramElement;
+}
+
+interface AutoPlaceLike {
+  append: (source: DiagramElement, shape: DiagramElement) => DiagramElement;
+}
+
 interface ModelingLike {
   updateProperties: (element: DiagramElement, properties: Record<string, unknown>) => void;
   updateWaypoints: (connection: DiagramElement, waypoints: { x: number; y: number }[]) => void;
@@ -4227,6 +4235,47 @@ export function DiagramEditor({
   const selectedInspector = selected ? toInspector(selected) : null;
   const selectedPoolStages =
     selected?.type === 'bpmn:Participant' ? stageForPool(stages, selected.id) : [];
+  const addTextAnnotation = () => {
+    const modeler = modelerRef.current;
+    if (!modeler) {
+      return;
+    }
+    const factory = modeler.get<ElementFactoryLike>('elementFactory');
+    const shape = factory.createShape({
+      type: 'bpmn:TextAnnotation',
+      width: 160,
+      height: 40,
+    });
+    const source = selectedRef.current;
+    let created: DiagramElement;
+    try {
+      if (source && source.type !== 'bpmn:TextAnnotation' && source.type !== 'label') {
+        created = modeler.get<AutoPlaceLike>('autoPlace').append(source, shape);
+      } else {
+        const canvas = modeler.get<CanvasLike>('canvas');
+        const viewbox = canvas.viewbox();
+        created = modeler.get<ModelingLike>('modeling').createShape(
+          shape,
+          {
+            x: viewbox.x + viewbox.width / 2 - 80,
+            y: viewbox.y + viewbox.height / 2 - 20,
+          },
+          canvas.getRootElement(),
+        );
+      }
+    } catch {
+      notify('error', 'Не удалось добавить заметку. Выберите элемент процесса и повторите.');
+      return;
+    }
+    modeler.get<CanvasLike>('canvas').scrollToElement(created, 80);
+    modeler.get<SelectionLike>('selection').select([created]);
+    setInspectorOpen(true);
+    notify(
+      'info',
+      'Заметка добавлена. Введите текст в «Свойствах» — Markdown отформатируется на холсте.',
+    );
+  };
+
   const saveCustomTypeSet = (next: CustomType[]) => {
     persistCustomTypes(next);
     setCustomTypes(next);
@@ -4285,6 +4334,30 @@ export function DiagramEditor({
             </button>
           </div>
 
+          <div className="editor-toolbar__section" role="group" aria-label="Вставка">
+            <span className="editor-toolbar__label">Вставка</span>
+            <button
+              type="button"
+              className="ghost-button ghost-button--small"
+              title="Добавить заметку (Markdown); текст правится в «Свойствах»"
+              aria-label="Заметка"
+              onClick={addTextAnnotation}
+            >
+              <span aria-hidden="true">🗒</span>
+              <span className="ghost-button__label">Заметка</span>
+            </button>
+            <button
+              type="button"
+              className="ghost-button ghost-button--small"
+              title="Свои элементы: добавить типы и открыть их в палитре"
+              aria-label="Свои элементы"
+              onClick={() => setCustomTypesOpen(true)}
+            >
+              <span aria-hidden="true">✚</span>
+              <span className="ghost-button__label">Свои элементы</span>
+            </button>
+          </div>
+
           <div className="editor-toolbar__section" role="group" aria-label="Вид">
             <span className="editor-toolbar__label">Вид</span>
             <button
@@ -4318,15 +4391,6 @@ export function DiagramEditor({
               onClick={() => setThemeOpen(true)}
             >
               <span aria-hidden="true">🎨</span>
-            </button>
-            <button
-              type="button"
-              className="ghost-button ghost-button--small"
-              title="Свои элементы"
-              aria-label="Свои элементы"
-              onClick={() => setCustomTypesOpen(true)}
-            >
-              <span aria-hidden="true">✚</span>
             </button>
             <button
               type="button"

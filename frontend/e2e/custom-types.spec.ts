@@ -38,7 +38,7 @@ test('свой элемент: палитра, XML, reload, экспорт/им�
     await page.goto(`/d/${diagram.id}`);
     await expect(page.locator('[data-element-id="Task_Review"]').first()).toBeVisible();
 
-    // Создаём тип через реестр в панели «Вид».
+    // Создаём тип через явную кнопку «Свои элементы» в блоке «Вставка».
     await page.getByRole('button', { name: 'Свои элементы' }).click();
     const dialog = page.getByRole('dialog', { name: 'Свои элементы' });
     await dialog.getByRole('button', { name: '+ Добавить тип' }).click();
