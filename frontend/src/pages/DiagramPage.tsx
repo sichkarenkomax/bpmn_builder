@@ -130,6 +130,7 @@ function DiagramWorkspace({ meta, xml }: { meta: DiagramSummary; xml: string }) 
       />
       <DiagramEditor
         diagramId={meta.id}
+        ownerId={meta.owner_id}
         initialXml={xml}
         initialEtag={meta.etag}
         settingsOpen={settingsOpen}

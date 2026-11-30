@@ -49,6 +49,7 @@ import {
   type ValidationFinding,
   type ValidationReport,
 } from '../lib/api';
+import { getStoredUser } from '../lib/auth';
 import { blobToBase64, downloadBlob, downloadText, modelerSvg, svgToPng } from '../lib/export';
 import { ExportDialog, type ExportKind } from './ExportDialog';
 import { useToast } from './ToastProvider';
@@ -1453,6 +1454,7 @@ function findElementAt(
 
 export function DiagramEditor({
   diagramId,
+  ownerId,
   initialXml,
   initialEtag,
   settingsOpen,
@@ -1466,6 +1468,7 @@ export function DiagramEditor({
   onMetaSave,
 }: {
   diagramId: string;
+  ownerId: string | null;
   initialXml: string;
   initialEtag: string | null;
   settingsOpen: boolean;
@@ -1478,6 +1481,11 @@ export function DiagramEditor({
   onMetaChange: (patch: Partial<DiagramMetaDraft>) => void;
   onMetaSave: () => void;
 }) {
+  const storedUser = getStoredUser();
+  // В локальном режиме без входа владелец — анонимный администратор `local`.
+  const localAnonymous = storedUser === null && ownerId === 'local';
+  const currentUserId = storedUser?.id ?? (localAnonymous ? 'local' : null);
+  const isAdmin = storedUser?.is_admin ?? localAnonymous;
   const hostRef = useRef<HTMLDivElement | null>(null);
   const canvasRef = useRef<HTMLDivElement | null>(null);
   const { notify } = useToast();
@@ -4643,6 +4651,9 @@ export function DiagramEditor({
                 key={selected?.id ?? 'none'}
                 elementName={selected ? selected.businessObject.name || selected.id : null}
                 comments={commentsForElement(comments, selected?.id ?? null)}
+                currentUserId={currentUserId}
+                diagramOwnerId={ownerId}
+                isAdmin={isAdmin}
                 busy={commentsBusy}
                 error={commentsError}
                 onCreate={(body) => void addComment(body)}

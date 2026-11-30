@@ -4313,6 +4313,12 @@ code {
 
 /* --- Учётные записи (4.1) --- */
 
+/* Страница входа живёт вне Layout и сама занимает весь экран. */
+.auth-page {
+  min-height: 100vh;
+  padding: var(--space-6);
+}
+
 .auth-card {
   display: flex;
   flex-direction: column;

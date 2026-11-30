@@ -32,6 +32,7 @@ class DiagramRead(BaseModel):
     title: str
     description: str | None
     status: str
+    owner_id: str | None
     etag: str | None
     current_version_id: str | None
     created_at: datetime

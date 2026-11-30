@@ -12,6 +12,7 @@ export interface DiagramSummary {
   title: string;
   description: string | null;
   status: string;
+  owner_id: string | null;
   etag: string | null;
   current_version_id: string | null;
   created_at: string;
@@ -540,13 +541,10 @@ export async function deleteComment(
   commentId: string,
   signal?: AbortSignal,
 ): Promise<void> {
-  const response = await fetch(`${API_BASE}/diagrams/${diagramId}/comments/${commentId}`, {
+  return requestNoContent(`/diagrams/${diagramId}/comments/${commentId}`, {
     method: 'DELETE',
     signal,
   });
-  if (!response.ok) {
-    throw new ApiError(response.status, `Удаление комментария вернуло ${response.status}`);
-  }
 }
 
 export function updateDiagram(
