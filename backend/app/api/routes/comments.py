@@ -26,9 +26,6 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 router = APIRouter(prefix="/diagrams/{diagram_id}/comments", tags=["comments"])
 
-#: До этапа 4 нет авторизации: всё, что не передано явно, пишется от локального пользователя.
-LOCAL_AUTHOR = "local"
-
 
 async def _load_diagram(session: AsyncSession, diagram_id: str) -> Diagram:
     diagram = await session.get(Diagram, diagram_id)
@@ -42,6 +39,24 @@ async def _load_comment(session: AsyncSession, diagram_id: str, comment_id: str)
     if comment is None or comment.diagram_id != diagram_id:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="комментарий не найден")
     return comment
+
+
+def _ensure_can_modify(comment: Comment, diagram: Diagram, principal: Principal) -> None:
+    """Менять текст и удалять комментарий может только автор или владелец.
+
+    Администратор в ACL получает роль owner, поэтому проверяем его наравне
+    с владельцем. Resolve доступен любому commenter: это состояние ветки,
+    а не чужой текст.
+    """
+    if principal.is_admin or principal.id == diagram.owner_id or principal.id == comment.author_id:
+        return
+    raise HTTPException(
+        status_code=status.HTTP_403_FORBIDDEN,
+        detail={
+            "code": "Forbidden",
+            "message": "менять комментарий может только автор или владелец диаграммы",
+        },
+    )
 
 
 @router.get("", response_model=list[CommentRead], dependencies=[Depends(viewer_access)])
@@ -78,7 +93,7 @@ async def create_comment(
         diagram_id=diagram_id,
         element_id=payload.element_id,
         body=payload.body.strip(),
-        author_id=payload.author_id or principal.id or LOCAL_AUTHOR,
+        author_id=principal.id,
     )
     if not comment.body:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="пустой комментарий")
@@ -107,9 +122,12 @@ async def update_comment(
     comment_id: str,
     payload: CommentUpdate,
     session: AsyncSession = Depends(get_session),
+    principal: Principal = Depends(get_current_user),
 ) -> Comment:
     comment = await _load_comment(session, diagram_id, comment_id)
     if "body" in payload.model_fields_set and payload.body is not None:
+        diagram = await _load_diagram(session, diagram_id)
+        _ensure_can_modify(comment, diagram, principal)
         body = payload.body.strip()
         if not body:
             raise HTTPException(
@@ -132,11 +150,14 @@ async def delete_comment(
     diagram_id: str,
     comment_id: str,
     session: AsyncSession = Depends(get_session),
+    principal: Principal = Depends(get_current_user),
 ) -> Response:
     comment = await _load_comment(session, diagram_id, comment_id)
+    diagram = await _load_diagram(session, diagram_id)
+    _ensure_can_modify(comment, diagram, principal)
     await session.delete(comment)
     await session.commit()
     return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
-__all__ = ["router", "LOCAL_AUTHOR"]
+__all__ = ["router"]

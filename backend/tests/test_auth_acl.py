@@ -108,6 +108,62 @@ async def test_production_closes_anonymous_access() -> None:
         ).status_code == 201
 
 
+async def test_comment_author_comes_from_session_and_only_author_or_owner_moderates(
+    client: AsyncClient,
+) -> None:
+    owner_token, _ = await _register(client, "owner@example.com", "Владелец")
+    author_token, author = await _register(client, "author@example.com", "Автор")
+    other_token, other = await _register(client, "other@example.com", "Коллега")
+
+    created = await client.post(
+        f"{API}/diagrams", json={"title": "Обсуждение"}, headers=_bearer(owner_token)
+    )
+    diagram = created.json()
+    assert diagram["owner_id"]
+    url = f"{API}/diagrams/{diagram['id']}"
+    for email in ("author@example.com", "other@example.com"):
+        await client.put(
+            f"{url}/acl",
+            json={"email": email, "role": "commenter"},
+            headers=_bearer(owner_token),
+        )
+
+    # author_id от клиента игнорируется: автором становится владелец сессии.
+    comment = await client.post(
+        f"{url}/comments",
+        json={"body": "Проверить срок", "author_id": other["id"]},
+        headers=_bearer(author_token),
+    )
+    assert comment.status_code == 201, comment.text
+    body = comment.json()
+    assert body["author_id"] == author["id"]
+    comment_url = f"{url}/comments/{body['id']}"
+
+    # Другой commenter не правит и не удаляет чужой текст, но может закрыть ветку.
+    assert (
+        await client.patch(comment_url, json={"body": "Подмена"}, headers=_bearer(other_token))
+    ).status_code == 403
+    assert (await client.delete(comment_url, headers=_bearer(other_token))).status_code == 403
+    resolved = await client.patch(
+        comment_url, json={"resolved": True}, headers=_bearer(other_token)
+    )
+    assert resolved.status_code == 200
+    assert resolved.json()["resolved_at"] is not None
+
+    # Автор правит свой текст, владелец может изменить и удалить любой.
+    assert (
+        await client.patch(
+            comment_url, json={"body": "Срок согласован"}, headers=_bearer(author_token)
+        )
+    ).status_code == 200
+    assert (
+        await client.patch(
+            comment_url, json={"body": "Срок согласован владельцем"}, headers=_bearer(owner_token)
+        )
+    ).status_code == 200
+    assert (await client.delete(comment_url, headers=_bearer(owner_token))).status_code == 204
+
+
 async def test_acl_roles_and_sharing(client: AsyncClient) -> None:
     owner_token, _ = await _register(client, "owner@example.com", "Владелец")
     viewer_token, viewer = await _register(client, "viewer@example.com", "Читатель")

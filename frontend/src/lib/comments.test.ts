@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import type { DiagramComment } from './api';
 import {
+  canModifyComment,
   commentAuthorLabel,
   commentsForElement,
   formatCommentTime,
@@ -23,10 +24,21 @@ function comment(patch: Partial<DiagramComment>): DiagramComment {
 }
 
 describe('комментарии', () => {
-  it('показывает локального автора как «Вы»', () => {
+  it('показывает локального и текущего автора как «Вы»', () => {
     expect(commentAuthorLabel('local')).toBe('Вы');
     expect(commentAuthorLabel(null)).toBe('Вы');
     expect(commentAuthorLabel('anna')).toBe('anna');
+    expect(commentAuthorLabel('anna', 'anna')).toBe('Вы');
+    expect(commentAuthorLabel('anna', 'boris')).toBe('anna');
+  });
+
+  it('разрешает правку автору, владельцу и администратору', () => {
+    const own = comment({ author_id: 'anna' });
+    expect(canModifyComment(own, 'anna', 'owner', false)).toBe(true);
+    expect(canModifyComment(own, 'owner', 'owner', false)).toBe(true);
+    expect(canModifyComment(own, 'admin', 'owner', true)).toBe(true);
+    expect(canModifyComment(own, 'boris', 'owner', false)).toBe(false);
+    expect(canModifyComment(own, null, 'owner', false)).toBe(false);
   });
 
   it('группирует только открытые обсуждения по элементам', () => {

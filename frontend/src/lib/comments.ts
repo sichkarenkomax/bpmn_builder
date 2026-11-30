@@ -4,12 +4,25 @@ import type { DiagramComment } from './api';
 
 export const COMMENT_OVERLAY_TYPE = 'bs-comment';
 
-/** До этапа 4 учётных записей нет — сервер пишет автора `local`. */
-export function commentAuthorLabel(authorId: string | null): string {
-  if (!authorId || authorId === 'local') {
+/** Локальный режим без входа пишет автора `local`; свой id тоже показываем как «Вы». */
+export function commentAuthorLabel(authorId: string | null, currentUserId?: string | null): string {
+  if (!authorId || authorId === 'local' || authorId === currentUserId) {
     return 'Вы';
   }
   return authorId;
+}
+
+/** Текст и удаление доступны автору, владельцу диаграммы и администратору (4.2). */
+export function canModifyComment(
+  comment: DiagramComment,
+  currentUserId: string | null,
+  diagramOwnerId: string | null,
+  isAdmin: boolean,
+): boolean {
+  if (!currentUserId) {
+    return false;
+  }
+  return isAdmin || currentUserId === diagramOwnerId || currentUserId === comment.author_id;
 }
 
 /** Открытые (не решённые) обсуждения по id элемента — для маркеров на холсте. */

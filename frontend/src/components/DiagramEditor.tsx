@@ -49,6 +49,7 @@ import {
   type ValidationFinding,
   type ValidationReport,
 } from '../lib/api';
+import { getStoredUser } from '../lib/auth';
 import { blobToBase64, downloadBlob, downloadText, modelerSvg, svgToPng } from '../lib/export';
 import { ExportDialog, type ExportKind } from './ExportDialog';
 import { useToast } from './ToastProvider';
@@ -70,6 +71,12 @@ import {
 import { clearAllPanelLayouts } from '../lib/panel-layout';
 import { loadAutosaveSeconds } from '../lib/autosave';
 import { loadMarkdownToolbarEnabled } from '../lib/markdown-settings';
+import {
+  layoutAnnotationMarkdown,
+  markdownToPlainText,
+  readAnnotationMarkdown,
+} from '../lib/annotation-markdown';
+import { renderAnnotationMarkdown } from '../lib/annotation-render';
 import { loadValidationMode, type ValidationMode } from '../lib/validation-settings';
 import {
   clearDiagramPreferences,
@@ -205,6 +212,9 @@ interface BusinessObject {
   id: string;
   $parent?: BusinessObject;
   name?: string;
+  text?: string;
+  markdown?: string;
+  $attrs?: Record<string, string>;
   extensionElements?: ModdleProperty;
   documentation?: ModdleDocumentation[];
   assignee?: string;
@@ -271,6 +281,8 @@ interface ModelingLike {
   resizeShape: (
     shape: DiagramElement,
     bounds: { x: number; y: number; width: number; height: number },
+    minBounds?: { width: number; height: number },
+    hints?: { autoResize?: boolean },
   ) => void;
   moveElements: (elements: DiagramElement[], delta: { x: number; y: number }) => void;
   updateAttachment: (shape: DiagramElement, newHost?: DiagramElement) => void;
@@ -1242,6 +1254,7 @@ function toInspector(element: DiagramElement): InspectorElement {
     id: element.id,
     type: bo.$type,
     name: bo.name ?? '',
+    markdown: readAnnotationMarkdown(bo),
     documentation: bo.documentation?.[0]?.text ?? '',
     assignee: bo.assignee ?? '',
     candidateGroups: bo.candidateGroups ?? '',
@@ -1267,6 +1280,31 @@ function toInspector(element: DiagramElement): InspectorElement {
         type: parseAttributeType(value),
       })),
   };
+}
+
+/**
+ * Высота заметки под Markdown: текст растёт вниз, но нижнюю границу
+ * сохраняем, пока есть место сверху — тогда заметка не наезжает на соседей.
+ */
+function fitAnnotationHeight(modeler: Modeler, element: DiagramElement, markdown: string): void {
+  const { x, y, width, height } = element;
+  if (x === undefined || y === undefined || width === undefined || height === undefined) {
+    return;
+  }
+  const style = readExtendedStyle(element.di);
+  const fontSize = Number.parseFloat(style.fontSize) || 11;
+  const lineHeight = fontSize * 1.35;
+  const lines = layoutAnnotationMarkdown(markdown, Math.max(24, width - 16), fontSize);
+  const contentHeight = 16 + fontSize + Math.max(0, lines.length - 1) * lineHeight;
+  if (contentHeight <= height + 1) {
+    return;
+  }
+  const shift = Math.min(contentHeight - height, Math.max(0, y));
+  modeler
+    .get<ModelingLike>('modeling')
+    .resizeShape(element, { x, y: y - shift, width, height: contentHeight }, undefined, {
+      autoResize: true,
+    });
 }
 
 function findDefinitions(modeler: Modeler): DefinitionsLike | undefined {
@@ -1453,6 +1491,7 @@ function findElementAt(
 
 export function DiagramEditor({
   diagramId,
+  ownerId,
   initialXml,
   initialEtag,
   settingsOpen,
@@ -1466,6 +1505,7 @@ export function DiagramEditor({
   onMetaSave,
 }: {
   diagramId: string;
+  ownerId: string | null;
   initialXml: string;
   initialEtag: string | null;
   settingsOpen: boolean;
@@ -1478,6 +1518,11 @@ export function DiagramEditor({
   onMetaChange: (patch: Partial<DiagramMetaDraft>) => void;
   onMetaSave: () => void;
 }) {
+  const storedUser = getStoredUser();
+  // В локальном режиме без входа владелец — анонимный администратор `local`.
+  const localAnonymous = storedUser === null && ownerId === 'local';
+  const currentUserId = storedUser?.id ?? (localAnonymous ? 'local' : null);
+  const isAdmin = storedUser?.is_admin ?? localAnonymous;
   const hostRef = useRef<HTMLDivElement | null>(null);
   const canvasRef = useRef<HTMLDivElement | null>(null);
   const { notify } = useToast();
@@ -1622,6 +1667,31 @@ export function DiagramEditor({
         gfx.dataset['locked'] = isElementLocked(element.di) ? 'true' : '';
       }
       applyStyleToGfx(gfx, element.di, element.type);
+      if (element.businessObject.$type === 'bpmn:TextAnnotation') {
+        const annotationStyle = readExtendedStyle(element.di);
+        renderAnnotationMarkdown(
+          gfx,
+          readAnnotationMarkdown(element.businessObject),
+          element.x === undefined ||
+            element.y === undefined ||
+            element.width === undefined ||
+            element.height === undefined
+            ? undefined
+            : {
+                x: element.x,
+                y: element.y,
+                width: element.width,
+                height: element.height,
+              },
+          {
+            fontFamily: annotationStyle.fontFamily || undefined,
+            fontSize: Number.parseFloat(annotationStyle.fontSize) || undefined,
+            color: annotationStyle.fontColor || undefined,
+            bold: annotationStyle.isBold,
+            italic: annotationStyle.isItalic,
+          },
+        );
+      }
       applyExternalLabelLayout(
         gfx,
         element,
@@ -2870,6 +2940,32 @@ export function DiagramEditor({
       ) {
         scheduleFrameBackgrounds(modeler);
       }
+      const changed = event.element;
+      if (changed?.businessObject?.$type === 'bpmn:TextAnnotation') {
+        const style = readExtendedStyle(changed.di);
+        renderAnnotationMarkdown(
+          event.gfx ?? elementRegistry.getGraphics(changed),
+          readAnnotationMarkdown(changed.businessObject),
+          changed.x === undefined ||
+            changed.y === undefined ||
+            changed.width === undefined ||
+            changed.height === undefined
+            ? undefined
+            : {
+                x: changed.x,
+                y: changed.y,
+                width: changed.width,
+                height: changed.height,
+              },
+          {
+            fontFamily: style.fontFamily || undefined,
+            fontSize: Number.parseFloat(style.fontSize) || undefined,
+            color: style.fontColor || undefined,
+            bold: style.isBold,
+            italic: style.isItalic,
+          },
+        );
+      }
     });
 
     eventBus.on('commandStack.changed', () => {
@@ -3469,6 +3565,36 @@ export function DiagramEditor({
         ? [moddle.create('bpmn:Documentation', { text: patch.documentation })]
         : [];
     }
+    if (patch.markdown !== undefined && bo.$type === 'bpmn:TextAnnotation') {
+      const markdown = patch.markdown.trim() ? patch.markdown : '';
+      // `bs:markdown` пишем в `$attrs`, а не через моддл-расширение: иначе
+      // bpmn-js сериализует заметку как `<bpmn:TextAnnotation>` и XSD её
+      // отклоняет. Обёртка get/set делает запись одной командой undo вместе
+      // с plain-text fallback в `bpmn:text`.
+      const attrs = (bo.$attrs ??= {});
+      const target = {
+        get: (name: string) => (name === 'text' ? bo.text : attrs[name]),
+        set: (name: string, value: unknown) => {
+          if (name === 'text') {
+            bo.text = typeof value === 'string' ? value : undefined;
+            return;
+          }
+          if (value === undefined || value === '') {
+            delete attrs[name];
+          } else {
+            attrs[name] = String(value);
+          }
+        },
+      };
+      modeler.get<CommandStackLike>('commandStack').execute('element.updateModdleProperties', {
+        element,
+        moddleElement: target,
+        properties: {
+          text: markdown ? markdownToPlainText(markdown) : '',
+          'bs:markdown': markdown || undefined,
+        },
+      });
+    }
     if (patch.assignee !== undefined) {
       props['assignee'] = patch.assignee || undefined;
     }
@@ -3562,6 +3688,9 @@ export function DiagramEditor({
     }
     if (Object.keys(props).length > 0) {
       modeling.updateProperties(element, props);
+    }
+    if (patch.markdown !== undefined && bo.$type === 'bpmn:TextAnnotation') {
+      fitAnnotationHeight(modeler, element, patch.markdown);
     }
     setRevision((value) => value + 1);
   }, []);
@@ -4643,6 +4772,9 @@ export function DiagramEditor({
                 key={selected?.id ?? 'none'}
                 elementName={selected ? selected.businessObject.name || selected.id : null}
                 comments={commentsForElement(comments, selected?.id ?? null)}
+                currentUserId={currentUserId}
+                diagramOwnerId={ownerId}
+                isAdmin={isAdmin}
                 busy={commentsBusy}
                 error={commentsError}
                 onCreate={(body) => void addComment(body)}

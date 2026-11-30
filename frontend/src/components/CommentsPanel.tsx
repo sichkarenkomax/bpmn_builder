@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 
 import { usePanelDrag } from '../hooks/usePanelDrag';
 import type { DiagramComment } from '../lib/api';
-import { commentAuthorLabel, formatCommentTime } from '../lib/comments';
+import { canModifyComment, commentAuthorLabel, formatCommentTime } from '../lib/comments';
 import { MARKDOWN_TOOLS } from '../lib/markdown-tools';
 import { applyFormat, type FormatKind, type TextSelection } from '../lib/markdown-toolbar';
 import { MarkdownView } from './MarkdownView';
@@ -11,6 +11,9 @@ import { MarkdownView } from './MarkdownView';
 export function CommentsPanel({
   elementName,
   comments,
+  currentUserId,
+  diagramOwnerId,
+  isAdmin,
   busy,
   error,
   onCreate,
@@ -22,6 +25,9 @@ export function CommentsPanel({
 }: {
   elementName: string | null;
   comments: DiagramComment[];
+  currentUserId: string | null;
+  diagramOwnerId: string | null;
+  isAdmin: boolean;
   busy: boolean;
   error: string | null;
   onCreate: (body: string) => void;
@@ -115,7 +121,9 @@ export function CommentsPanel({
                 }
               >
                 <header className="comment__meta">
-                  <span className="comment__author">{commentAuthorLabel(comment.author_id)}</span>
+                  <span className="comment__author">
+                    {commentAuthorLabel(comment.author_id, currentUserId)}
+                  </span>
                   <span className="comment__time">{formatCommentTime(comment.created_at)}</span>
                   {comment.resolved_at ? <span className="comment__badge">решено</span> : null}
                 </header>
@@ -131,14 +139,16 @@ export function CommentsPanel({
                   >
                     {comment.resolved_at ? 'Вернуть' : 'Решить'}
                   </button>
-                  <button
-                    type="button"
-                    className="ghost-button ghost-button--small"
-                    disabled={busy}
-                    onClick={() => onDelete(comment)}
-                  >
-                    Удалить
-                  </button>
+                  {canModifyComment(comment, currentUserId, diagramOwnerId, isAdmin) ? (
+                    <button
+                      type="button"
+                      className="ghost-button ghost-button--small"
+                      disabled={busy}
+                      onClick={() => onDelete(comment)}
+                    >
+                      Удалить
+                    </button>
+                  ) : null}
                 </div>
               </article>
             ))
