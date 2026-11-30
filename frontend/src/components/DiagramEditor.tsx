@@ -71,6 +71,8 @@ import {
 import { clearAllPanelLayouts } from '../lib/panel-layout';
 import { loadAutosaveSeconds } from '../lib/autosave';
 import { loadMarkdownToolbarEnabled } from '../lib/markdown-settings';
+import { markdownToPlainText, readAnnotationMarkdown } from '../lib/annotation-markdown';
+import { renderAnnotationMarkdown } from '../lib/annotation-render';
 import { loadValidationMode, type ValidationMode } from '../lib/validation-settings';
 import {
   clearDiagramPreferences,
@@ -206,6 +208,9 @@ interface BusinessObject {
   id: string;
   $parent?: BusinessObject;
   name?: string;
+  text?: string;
+  markdown?: string;
+  $attrs?: Record<string, string>;
   extensionElements?: ModdleProperty;
   documentation?: ModdleDocumentation[];
   assignee?: string;
@@ -1243,6 +1248,7 @@ function toInspector(element: DiagramElement): InspectorElement {
     id: element.id,
     type: bo.$type,
     name: bo.name ?? '',
+    markdown: readAnnotationMarkdown(bo),
     documentation: bo.documentation?.[0]?.text ?? '',
     assignee: bo.assignee ?? '',
     candidateGroups: bo.candidateGroups ?? '',
@@ -1630,6 +1636,31 @@ export function DiagramEditor({
         gfx.dataset['locked'] = isElementLocked(element.di) ? 'true' : '';
       }
       applyStyleToGfx(gfx, element.di, element.type);
+      if (element.businessObject.$type === 'bpmn:TextAnnotation') {
+        const annotationStyle = readExtendedStyle(element.di);
+        renderAnnotationMarkdown(
+          gfx,
+          readAnnotationMarkdown(element.businessObject),
+          element.x === undefined ||
+            element.y === undefined ||
+            element.width === undefined ||
+            element.height === undefined
+            ? undefined
+            : {
+                x: element.x,
+                y: element.y,
+                width: element.width,
+                height: element.height,
+              },
+          {
+            fontFamily: annotationStyle.fontFamily || undefined,
+            fontSize: Number.parseFloat(annotationStyle.fontSize) || undefined,
+            color: annotationStyle.fontColor || undefined,
+            bold: annotationStyle.isBold,
+            italic: annotationStyle.isItalic,
+          },
+        );
+      }
       applyExternalLabelLayout(
         gfx,
         element,
@@ -2878,6 +2909,32 @@ export function DiagramEditor({
       ) {
         scheduleFrameBackgrounds(modeler);
       }
+      const changed = event.element;
+      if (changed?.businessObject?.$type === 'bpmn:TextAnnotation') {
+        const style = readExtendedStyle(changed.di);
+        renderAnnotationMarkdown(
+          event.gfx ?? elementRegistry.getGraphics(changed),
+          readAnnotationMarkdown(changed.businessObject),
+          changed.x === undefined ||
+            changed.y === undefined ||
+            changed.width === undefined ||
+            changed.height === undefined
+            ? undefined
+            : {
+                x: changed.x,
+                y: changed.y,
+                width: changed.width,
+                height: changed.height,
+              },
+          {
+            fontFamily: style.fontFamily || undefined,
+            fontSize: Number.parseFloat(style.fontSize) || undefined,
+            color: style.fontColor || undefined,
+            bold: style.isBold,
+            italic: style.isItalic,
+          },
+        );
+      }
     });
 
     eventBus.on('commandStack.changed', () => {
@@ -3476,6 +3533,36 @@ export function DiagramEditor({
       props['documentation'] = patch.documentation
         ? [moddle.create('bpmn:Documentation', { text: patch.documentation })]
         : [];
+    }
+    if (patch.markdown !== undefined && bo.$type === 'bpmn:TextAnnotation') {
+      const markdown = patch.markdown.trim() ? patch.markdown : '';
+      // `bs:markdown` пишем в `$attrs`, а не через моддл-расширение: иначе
+      // bpmn-js сериализует заметку как `<bpmn:TextAnnotation>` и XSD её
+      // отклоняет. Обёртка get/set делает запись одной командой undo вместе
+      // с plain-text fallback в `bpmn:text`.
+      const attrs = (bo.$attrs ??= {});
+      const target = {
+        get: (name: string) => (name === 'text' ? bo.text : attrs[name]),
+        set: (name: string, value: unknown) => {
+          if (name === 'text') {
+            bo.text = typeof value === 'string' ? value : undefined;
+            return;
+          }
+          if (value === undefined || value === '') {
+            delete attrs[name];
+          } else {
+            attrs[name] = String(value);
+          }
+        },
+      };
+      modeler.get<CommandStackLike>('commandStack').execute('element.updateModdleProperties', {
+        element,
+        moddleElement: target,
+        properties: {
+          text: markdown ? markdownToPlainText(markdown) : '',
+          'bs:markdown': markdown || undefined,
+        },
+      });
     }
     if (patch.assignee !== undefined) {
       props['assignee'] = patch.assignee || undefined;

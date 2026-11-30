@@ -4,6 +4,7 @@ export interface InspectorElement {
   id: string;
   type: string;
   name: string;
+  markdown: string;
   documentation: string;
   assignee: string;
   candidateGroups: string;

@@ -436,6 +436,26 @@ export function PropertiesPanel({
           {fieldNodes[fieldId]}
         </InspectorFieldBlock>
       ))}
+      {element.type === 'bpmn:TextAnnotation' ? (
+        <Field
+          label="Текст заметки (Markdown)"
+          hint="Жирный, курсив, списки, ссылки и код видны на холсте и в экспорте; в других редакторах остаётся обычный текст."
+        >
+          {markdownToolbar ? (
+            <DocumentationEditor
+              value={element.markdown}
+              title={element.name || element.id}
+              onChange={(next) => onChange({ markdown: next })}
+            />
+          ) : (
+            <textarea
+              rows={6}
+              value={element.markdown}
+              onChange={(event) => onChange({ markdown: event.target.value })}
+            />
+          )}
+        </Field>
+      ) : null}
       {isSubProcessType(element.type) ? (
         <>
           <Checkbox
