@@ -6,7 +6,13 @@ import hashlib
 from typing import Any, cast
 from urllib.parse import quote
 
-from app.api.deps import get_session
+from app.api.deps import (
+    editor_access,
+    get_current_user,
+    get_session,
+    owner_access,
+    viewer_access,
+)
 from app.bpmn import (
     BpmnDocument,
     BpmnError,
@@ -14,10 +20,11 @@ from app.bpmn import (
     parse_and_validate_bpmn,
     serialize_bpmn,
 )
+from app.core.acl import Principal
 from app.core.config import get_settings
 from app.core.events import DIAGRAM_SAVED
 from app.core.events import publish as publish_event
-from app.db.models import Diagram, DiagramVersion
+from app.db.models import Diagram, DiagramAcl, DiagramVersion
 from app.schemas.diagram import (
     BpmnSaved,
     DiagramCreate,
@@ -35,7 +42,7 @@ from app.validation import (
 )
 from app.validation.report import build_validation_docx
 from fastapi import APIRouter, Depends, Header, HTTPException, Query, Request, Response, status
-from sqlalchemy import func, select
+from sqlalchemy import func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from starlette.concurrency import run_in_threadpool
 
@@ -151,7 +158,9 @@ async def _current_xml(session: AsyncSession, diagram: Diagram) -> str:
 
 @router.post("", response_model=DiagramRead, status_code=status.HTTP_201_CREATED)
 async def create_diagram(
-    payload: DiagramCreate, session: AsyncSession = Depends(get_session)
+    payload: DiagramCreate,
+    session: AsyncSession = Depends(get_session),
+    principal: Principal = Depends(get_current_user),
 ) -> Diagram:
     xml = payload.bpmn_xml
     if xml is None:
@@ -166,9 +175,12 @@ async def create_diagram(
         description=payload.description,
         status=payload.status,
         etag=etag,
+        owner_id=principal.id,
     )
     session.add(diagram)
     await session.flush()
+    if not principal.is_admin:
+        session.add(DiagramAcl(diagram_id=diagram.id, user_id=principal.id, role="owner"))
 
     version = DiagramVersion(diagram_id=diagram.id, xml=xml, message="Создание")
     session.add(version)
@@ -187,12 +199,23 @@ async def create_diagram(
 @router.get("", response_model=DiagramList)
 async def list_diagrams(
     session: AsyncSession = Depends(get_session),
+    principal: Principal = Depends(get_current_user),
     limit: int = Query(default=50, ge=1, le=200),
     offset: int = Query(default=0, ge=0),
 ) -> DiagramList:
-    total = await session.scalar(select(func.count()).select_from(Diagram))
+    """Только свои и расшаренные диаграммы; администратор видит все."""
+    shared = select(DiagramAcl.diagram_id).where(DiagramAcl.user_id == principal.id)
+    accessible = Diagram.owner_id == principal.id
+    query = select(Diagram)
+    if not principal.is_admin:
+        query = query.where(or_(accessible, Diagram.id.in_(shared)))
+        total = await session.scalar(
+            select(func.count()).select_from(Diagram).where(or_(accessible, Diagram.id.in_(shared)))
+        )
+    else:
+        total = await session.scalar(select(func.count()).select_from(Diagram))
     rows = await session.scalars(
-        select(Diagram).order_by(Diagram.updated_at.desc()).limit(limit).offset(offset)
+        query.order_by(Diagram.updated_at.desc()).limit(limit).offset(offset)
     )
     return DiagramList(
         items=[DiagramRead.model_validate(row) for row in rows],
@@ -200,12 +223,12 @@ async def list_diagrams(
     )
 
 
-@router.get("/{diagram_id}", response_model=DiagramRead)
+@router.get("/{diagram_id}", response_model=DiagramRead, dependencies=[Depends(viewer_access)])
 async def get_diagram(diagram_id: str, session: AsyncSession = Depends(get_session)) -> Diagram:
     return await _load(session, diagram_id)
 
 
-@router.patch("/{diagram_id}", response_model=DiagramRead)
+@router.patch("/{diagram_id}", response_model=DiagramRead, dependencies=[Depends(editor_access)])
 async def update_diagram(
     diagram_id: str,
     payload: DiagramUpdate,
@@ -223,7 +246,9 @@ async def update_diagram(
     return diagram
 
 
-@router.delete("/{diagram_id}", status_code=status.HTTP_204_NO_CONTENT)
+@router.delete(
+    "/{diagram_id}", status_code=status.HTTP_204_NO_CONTENT, dependencies=[Depends(owner_access)]
+)
 async def delete_diagram(diagram_id: str, session: AsyncSession = Depends(get_session)) -> Response:
     diagram = await _load(session, diagram_id)
     await session.delete(diagram)
@@ -231,7 +256,11 @@ async def delete_diagram(diagram_id: str, session: AsyncSession = Depends(get_se
     return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
-@router.get("/{diagram_id}/bpmn", responses={200: {"content": {"application/xml": {}}}})
+@router.get(
+    "/{diagram_id}/bpmn",
+    responses={200: {"content": {"application/xml": {}}}},
+    dependencies=[Depends(viewer_access)],
+)
 async def get_bpmn(diagram_id: str, session: AsyncSession = Depends(get_session)) -> Response:
     diagram = await _load(session, diagram_id)
     xml = await _current_xml(session, diagram)
@@ -239,7 +268,7 @@ async def get_bpmn(diagram_id: str, session: AsyncSession = Depends(get_session)
     return Response(content=xml, media_type="application/xml", headers=headers)
 
 
-@router.put("/{diagram_id}/bpmn", response_model=BpmnSaved)
+@router.put("/{diagram_id}/bpmn", response_model=BpmnSaved, dependencies=[Depends(editor_access)])
 async def put_bpmn(
     diagram_id: str,
     request: Request,
@@ -387,6 +416,7 @@ _VALIDATE_RESPONSES: dict[int | str, dict[str, Any]] = {
     "/{diagram_id}/validate",
     response_model=ValidationReport,
     responses=_VALIDATE_RESPONSES,
+    dependencies=[Depends(viewer_access)],
 )
 async def validate_diagram_post(
     diagram_id: str,
@@ -407,6 +437,7 @@ async def validate_diagram_post(
     response_model=ValidationReport,
     responses=_VALIDATE_RESPONSES,
     deprecated=True,
+    dependencies=[Depends(viewer_access)],
 )
 async def validate_diagram(
     diagram_id: str,
@@ -418,7 +449,7 @@ async def validate_diagram(
     return await _validate_saved(session, diagram, include)
 
 
-@router.get("/{diagram_id}/validation/report.docx")
+@router.get("/{diagram_id}/validation/report.docx", dependencies=[Depends(viewer_access)])
 async def validation_report_docx(
     diagram_id: str, session: AsyncSession = Depends(get_session)
 ) -> Response:
@@ -439,7 +470,11 @@ async def validation_report_docx(
     )
 
 
-@router.get("/{diagram_id}/versions", response_model=list[VersionRead])
+@router.get(
+    "/{diagram_id}/versions",
+    response_model=list[VersionRead],
+    dependencies=[Depends(viewer_access)],
+)
 async def list_versions(
     diagram_id: str,
     session: AsyncSession = Depends(get_session),

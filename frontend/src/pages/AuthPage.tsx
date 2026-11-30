@@ -1,0 +1,126 @@
+import { useState, type FormEvent } from 'react';
+import { useNavigate } from 'react-router-dom';
+
+import { login, register, type AuthSession } from '../lib/api';
+import { saveSession } from '../lib/auth';
+
+type Mode = 'login' | 'register';
+
+function errorMessage(error: unknown): string {
+  if (error instanceof Error && 'detail' in error) {
+    const detail = (error as { detail?: unknown }).detail;
+    if (detail && typeof detail === 'object' && 'detail' in detail) {
+      const nested = (detail as { detail?: { message?: string } }).detail;
+      if (nested?.message) {
+        return nested.message;
+      }
+    }
+    if (detail && typeof detail === 'object' && 'message' in detail) {
+      return String((detail as { message: unknown }).message);
+    }
+  }
+  return error instanceof Error ? error.message : 'Не удалось выполнить вход';
+}
+
+export function AuthPage() {
+  const navigate = useNavigate();
+  const [mode, setMode] = useState<Mode>('login');
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+  const [displayName, setDisplayName] = useState('');
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  const submit = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    setBusy(true);
+    setError(null);
+    try {
+      const session: AuthSession =
+        mode === 'login'
+          ? await login(email.trim(), password)
+          : await register(email.trim(), password, displayName.trim());
+      saveSession(session.token, session.user);
+      navigate('/');
+    } catch (exc) {
+      setError(errorMessage(exc));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <section className="page page--centered auth-page">
+      <div className="auth-card">
+        <header className="auth-card__head">
+          <span className="page-head__eyebrow">BPMN Studio</span>
+          <h1 className="page-head__title">{mode === 'login' ? 'Вход' : 'Регистрация'}</h1>
+          <p className="page-head__subtitle">
+            {mode === 'login'
+              ? 'Войдите, чтобы открыть свои и расшаренные диаграммы.'
+              : 'Первый зарегистрированный пользователь становится администратором.'}
+          </p>
+        </header>
+
+        <form className="auth-form" onSubmit={submit}>
+          <label className="auth-field">
+            <span>Email</span>
+            <input
+              type="email"
+              autoComplete="email"
+              required
+              value={email}
+              onChange={(event) => setEmail(event.target.value)}
+            />
+          </label>
+
+          {mode === 'register' && (
+            <label className="auth-field">
+              <span>Имя</span>
+              <input
+                type="text"
+                autoComplete="name"
+                maxLength={255}
+                value={displayName}
+                onChange={(event) => setDisplayName(event.target.value)}
+              />
+            </label>
+          )}
+
+          <label className="auth-field">
+            <span>Пароль</span>
+            <input
+              type="password"
+              autoComplete={mode === 'login' ? 'current-password' : 'new-password'}
+              required
+              minLength={mode === 'register' ? 8 : 1}
+              value={password}
+              onChange={(event) => setPassword(event.target.value)}
+            />
+          </label>
+
+          {error && (
+            <p className="auth-error" role="alert">
+              {error}
+            </p>
+          )}
+
+          <button className="btn btn--primary auth-submit" type="submit" disabled={busy}>
+            {busy ? 'Подождите…' : mode === 'login' ? 'Войти' : 'Зарегистрироваться'}
+          </button>
+        </form>
+
+        <button
+          type="button"
+          className="auth-switch"
+          onClick={() => {
+            setMode(mode === 'login' ? 'register' : 'login');
+            setError(null);
+          }}
+        >
+          {mode === 'login' ? 'Нет учётной записи? Зарегистрироваться' : 'Уже есть вход? Войти'}
+        </button>
+      </div>
+    </section>
+  );
+}

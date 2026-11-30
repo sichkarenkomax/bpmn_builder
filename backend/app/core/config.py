@@ -25,6 +25,13 @@ class Settings(BaseSettings):
     #: Включённые прикладные модули через запятую (4.0.4); пусто — только ядро.
     modules_enabled: str = ""
     trust_proxy_headers: bool = False
+    #: 4.1: локальный однопользовательский режим без входа. В production
+    #: анонимный доступ всегда закрыт, флаг там не действует.
+    auth_allow_anonymous: bool = True
+    #: Срок жизни серверной сессии (4.1).
+    session_ttl_days: int = 30
+    #: Регистрация новых учётных записей (4.1).
+    registration_enabled: bool = True
 
     rate_limit_enabled: bool = True
     rate_limit_per_minute: int = 600

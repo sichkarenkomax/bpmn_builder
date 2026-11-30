@@ -1,6 +1,8 @@
 import { Link, Outlet, useLocation } from 'react-router-dom';
 
 import { useBackendHealth } from '../hooks/useBackendHealth';
+import { logout } from '../lib/api';
+import { clearSession, getStoredUser } from '../lib/auth';
 import { FRONTEND_MODULES } from '../modules/registry';
 import { loadTheme } from '../lib/theme';
 import { ThemeToggle } from './ThemeToggle';
@@ -56,6 +58,33 @@ function BackendBadge() {
       <span className="app-status__dot" aria-hidden="true" />
       API недоступен
     </span>
+  );
+}
+
+function AccountBadge() {
+  const user = getStoredUser();
+  if (!user) {
+    return (
+      <Link className="app-rail__account-link" to="/auth">
+        Войти
+      </Link>
+    );
+  }
+  const signOut = async () => {
+    try {
+      await logout();
+    } finally {
+      clearSession();
+      window.location.assign('/auth');
+    }
+  };
+  return (
+    <div className="app-rail__account" title={user.email ?? user.display_name}>
+      <span className="app-rail__account-name">{user.display_name}</span>
+      <button type="button" className="app-rail__account-link" onClick={signOut}>
+        Выйти
+      </button>
+    </div>
   );
 }
 
@@ -146,6 +175,7 @@ export function Layout() {
         </nav>
 
         <div className="app-rail__footer">
+          <AccountBadge />
           <span className="app-rail__version" title="Версия приложения">
             v0.3
           </span>

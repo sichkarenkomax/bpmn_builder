@@ -3,12 +3,124 @@
 from __future__ import annotations
 
 from collections.abc import AsyncIterator
+from datetime import UTC, datetime
 
+from app.core.acl import Principal, Role, ensure_diagram_access
+from app.core.config import Settings
 from app.core.db import get_session_factory
+from app.core.security import token_hash
+from app.db.models import Diagram, User, UserSession
+from fastapi import Depends, HTTPException, Request, status
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
+
+#: Идентификатор локального пользователя без входа (совместимость до 4.1).
+LOCAL_USER_ID = "local"
+
+_ANONYMOUS = Principal(
+    id=LOCAL_USER_ID,
+    email=None,
+    display_name="Локальный пользователь",
+    is_admin=True,
+    is_anonymous=True,
+)
 
 
 async def get_session() -> AsyncIterator[AsyncSession]:
     """Сессия на один запрос; коммит делает роут, откат — контекстный менеджер."""
     async with get_session_factory()() as session:
         yield session
+
+
+def _unauthorized(message: str = "нужен вход в систему") -> HTTPException:
+    return HTTPException(
+        status_code=status.HTTP_401_UNAUTHORIZED,
+        detail={"code": "Unauthorized", "message": message},
+        headers={"WWW-Authenticate": "Bearer"},
+    )
+
+
+async def get_current_user(
+    request: Request,
+    session: AsyncSession = Depends(get_session),
+) -> Principal:
+    """Пользователь по `Authorization: Bearer <token>`.
+
+    Без токена: в local/test и при `AUTH_ALLOW_ANONYMOUS=true` — локальный
+    администратор, иначе 401. В production анонимный доступ закрыт всегда.
+    """
+    settings: Settings = request.app.state.settings
+    header = request.headers.get("authorization", "")
+    scheme, _, token = header.partition(" ")
+    if scheme.lower() != "bearer" or not token.strip():
+        if settings.auth_allow_anonymous and settings.environment in ("local", "test"):
+            return _ANONYMOUS
+        raise _unauthorized()
+
+    row = await session.scalar(
+        select(UserSession).where(UserSession.token_hash == token_hash(token.strip()))
+    )
+    now = datetime.now(UTC)
+    expires_at = row.expires_at if row is not None else None
+    if expires_at is not None and expires_at.tzinfo is None:
+        # SQLite не хранит таймзону; значения пишутся в UTC.
+        expires_at = expires_at.replace(tzinfo=UTC)
+    if row is None or expires_at is None or expires_at <= now:
+        raise _unauthorized("сессия истекла или не найдена")
+    user = await session.get(User, row.user_id)
+    if user is None or not user.is_active:
+        raise _unauthorized("учётная запись недоступна")
+    return Principal(
+        id=user.id,
+        email=user.email,
+        display_name=user.display_name,
+        is_admin=user.is_admin,
+    )
+
+
+class DiagramAccess:
+    """Проверяет роль текущего пользователя на `{diagram_id}`.
+
+    Зависимость ставится на роут: до выполнения обработчика она загружает
+    диаграмму (404 если нет) и требует указанную роль (403 если не хватает).
+    """
+
+    def __init__(self, minimum: Role) -> None:
+        self.minimum = minimum
+
+    async def __call__(
+        self,
+        request: Request,
+        session: AsyncSession = Depends(get_session),
+        principal: Principal = Depends(get_current_user),
+    ) -> Diagram:
+        diagram_id = request.path_params.get("diagram_id")
+        if not diagram_id:
+            raise _unauthorized()
+        diagram = await session.get(Diagram, diagram_id)
+        if diagram is None:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND, detail="диаграмма не найдена"
+            )
+        await ensure_diagram_access(session, diagram, principal, self.minimum)
+        request.state.diagram = diagram
+        request.state.principal = principal
+        return diagram
+
+
+viewer_access = DiagramAccess("viewer")
+commenter_access = DiagramAccess("commenter")
+editor_access = DiagramAccess("editor")
+owner_access = DiagramAccess("owner")
+
+
+__all__ = [
+    "LOCAL_USER_ID",
+    "DiagramAccess",
+    "commenter_access",
+    "editor_access",
+    "get_current_user",
+    "get_session",
+    "owner_access",
+    "viewer_access",
+]
