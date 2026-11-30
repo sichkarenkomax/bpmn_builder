@@ -57,9 +57,30 @@ ANNOTATION_XML = """<?xml version="1.0" encoding="UTF-8"?>
 """
 
 
+CUSTOM_TYPE_XML = """<?xml version="1.0" encoding="UTF-8"?>
+<bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL"
+                  xmlns:bpmndi="http://www.omg.org/spec/BPMN/20100524/DI"
+                  xmlns:dc="http://www.omg.org/spec/DD/20100524/DC"
+                  xmlns:bs="https://bpmn-studio.dev/schema/1.0"
+                  id="Definitions_1" targetNamespace="http://bpmn.io/schema/bpmn">
+  <bpmn:process id="Process_1" isExecutable="false">
+    <bpmn:userTask id="Task_1" name="Согласовать" bs:custom-type="approval" />
+  </bpmn:process>
+  <bpmndi:BPMNDiagram id="BPMNDiagram_1">
+    <bpmndi:BPMNPlane id="BPMNPlane_1" bpmnElement="Process_1">
+      <bpmndi:BPMNShape id="Task_1_di" bpmnElement="Task_1">
+        <dc:Bounds x="100" y="100" width="100" height="80" />
+      </bpmndi:BPMNShape>
+    </bpmndi:BPMNPlane>
+  </bpmndi:BPMNDiagram>
+</bpmn:definitions>
+"""
+
+
 def test_typed_properties_pass_xsd() -> None:
     validate_bpmn_xsd(TYPED_XML)
     validate_bpmn_xsd(ANNOTATION_XML)
+    validate_bpmn_xsd(CUSTOM_TYPE_XML)
 
 
 def test_typed_properties_survive_roundtrip() -> None:
@@ -67,3 +88,5 @@ def test_typed_properties_survive_roundtrip() -> None:
     assert serialize_bpmn(document) == TYPED_XML
     annotation_document = parse_bpmn(ANNOTATION_XML)
     assert serialize_bpmn(annotation_document) == ANNOTATION_XML
+    custom_document = parse_bpmn(CUSTOM_TYPE_XML)
+    assert serialize_bpmn(custom_document) == CUSTOM_TYPE_XML

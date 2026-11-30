@@ -131,6 +131,14 @@ import bsModdle from '../lib/bs-moddle.json';
 import { attributeTypeForXml, parseAttributeType } from '../lib/attributes';
 import { savePortalDefaults } from '../lib/portal-defaults';
 import { loadTypePaletteEnabled } from '../lib/type-palette';
+import {
+  loadCustomTypes,
+  readCustomTypeId,
+  saveCustomTypes as persistCustomTypes,
+  type CustomType,
+} from '../lib/custom-types';
+import { customTypesModule } from '../lib/custom-palette';
+import { CustomTypesDialog } from './CustomTypesDialog';
 import { isElementLocked } from '../lib/lock';
 import {
   clearLocalDraft,
@@ -268,6 +276,14 @@ interface CanvasLike {
   viewbox: () => { x: number; y: number; width: number; height: number; scale: number };
   addMarker?: (element: DiagramElement, className: string) => void;
   removeMarker?: (element: DiagramElement, className: string) => void;
+}
+
+interface ElementFactoryLike {
+  createShape: (attrs: { type: string; width?: number; height?: number }) => DiagramElement;
+}
+
+interface AutoPlaceLike {
+  append: (source: DiagramElement, shape: DiagramElement) => DiagramElement;
 }
 
 interface ModelingLike {
@@ -1254,6 +1270,7 @@ function toInspector(element: DiagramElement): InspectorElement {
     id: element.id,
     type: bo.$type,
     name: bo.name ?? '',
+    customType: readCustomTypeId(bo),
     markdown: readAnnotationMarkdown(bo),
     documentation: bo.documentation?.[0]?.text ?? '',
     assignee: bo.assignee ?? '',
@@ -1280,6 +1297,19 @@ function toInspector(element: DiagramElement): InspectorElement {
         type: parseAttributeType(value),
       })),
   };
+}
+
+/** Возвращает id своих типов из XML, которых нет в локальном реестре. */
+function unknownCustomTypeIds(modeler: Modeler): string[] {
+  const known = new Set(loadCustomTypes().map((type) => type.id));
+  const unknown = new Set<string>();
+  for (const element of modeler.get<ElementRegistryLike>('elementRegistry').getAll()) {
+    const id = readCustomTypeId(element.businessObject);
+    if (id && !known.has(id)) {
+      unknown.add(id);
+    }
+  }
+  return [...unknown];
 }
 
 /**
@@ -1756,6 +1786,8 @@ export function DiagramEditor({
   const [exportError, setExportError] = useState<string | null>(null);
   const [themeOpen, setThemeOpen] = useState(false);
   const [resizeSettingsOpen, setResizeSettingsOpen] = useState(false);
+  const [customTypesOpen, setCustomTypesOpen] = useState(false);
+  const [customTypes, setCustomTypes] = useState<CustomType[]>(() => loadCustomTypes());
   const [legendOpen, setLegendOpen] = useState(false);
   const [minimapOpen, setMinimapOpen] = useState(false);
   const [inspectorOpen, setInspectorOpen] = useState(false);
@@ -1780,7 +1812,12 @@ export function DiagramEditor({
 
   shortcutsRef.current = shortcuts;
   overlayOpenRef.current =
-    settingsOpen || exportOpen || themeOpen || resizeSettingsOpen || menu !== null;
+    settingsOpen ||
+    exportOpen ||
+    themeOpen ||
+    resizeSettingsOpen ||
+    customTypesOpen ||
+    menu !== null;
 
   // Переопределение пишется только когда значение отличается от глобального:
   // так схема продолжает следовать за настройками платформы.
@@ -2748,6 +2785,7 @@ export function DiagramEditor({
         lockModule,
         associationRoutingModule,
         associationRoutingBehaviorModule,
+        customTypesModule,
         resizeModule,
         resizeAnchorModule,
         resizableOutlineModule,
@@ -3033,6 +3071,13 @@ export function DiagramEditor({
         const normalized = normalizeImportedLaneBounds(modeler);
         const normalizedAssociations = normalizeImportedAssociations(modeler);
         applyAllStyles(modeler);
+        const unknownTypes = unknownCustomTypeIds(modeler);
+        if (unknownTypes.length > 0) {
+          notify(
+            'info',
+            `Неизвестные свои типы: ${unknownTypes.join(', ')}. Узлы сохранены как стандартные BPMN-элементы.`,
+          );
+        }
         setReady(true);
         // Миграция диагональных связей — реальное изменение, его нужно сохранить.
         setSave({ kind: normalized || normalizedAssociations ? 'dirty' : 'saved' });
@@ -3068,7 +3113,7 @@ export function DiagramEditor({
       commandStack.canUndo();
       modeler.destroy();
     };
-  }, [initialXml, scheduleLocalDraft, scheduleServerSave]);
+  }, [initialXml, notify, scheduleLocalDraft, scheduleServerSave]);
 
   // Полосы этапов живут в координатах холста: следим за зумом/панорамой.
   useEffect(() => {
@@ -3675,9 +3720,22 @@ export function DiagramEditor({
         (value) => value.$type !== 'camunda:Properties',
       );
       if (clean.length > 0) {
+        const properties = clean.map((property) => {
+          const element = moddle.create('camunda:Property', {
+            name: property.name,
+            value: property.value,
+          }) as ModdleProperty;
+          if (property.type) {
+            // `bs:type` хранится в `$attrs`: моддл-расширение на
+            // `camunda:Property` ломало сериализацию тега (`Property` вместо
+            // `property`), и Camunda Modeler не понимал такой XML.
+            (element.$attrs as Record<string, string>)['bs:type'] = property.type;
+          }
+          return element;
+        });
         values.push(
           moddle.create('camunda:Properties', {
-            values: clean.map((property) => moddle.create('camunda:Property', property)),
+            values: properties,
           }) as ModdleProperty,
         );
       }
@@ -4155,6 +4213,13 @@ export function DiagramEditor({
       setDraft(null);
       setSave({ kind: 'dirty' });
       etagRef.current = draft.etag;
+      const unknownTypes = unknownCustomTypeIds(modeler);
+      if (unknownTypes.length > 0) {
+        notify(
+          'info',
+          `Неизвестные свои типы: ${unknownTypes.join(', ')}. Узлы сохранены как стандартные BPMN-элементы.`,
+        );
+      }
       scheduleLocalDraft();
       void persist();
     } catch (error) {
@@ -4170,6 +4235,58 @@ export function DiagramEditor({
   const selectedInspector = selected ? toInspector(selected) : null;
   const selectedPoolStages =
     selected?.type === 'bpmn:Participant' ? stageForPool(stages, selected.id) : [];
+  const addTextAnnotation = () => {
+    const modeler = modelerRef.current;
+    if (!modeler) {
+      return;
+    }
+    const factory = modeler.get<ElementFactoryLike>('elementFactory');
+    const shape = factory.createShape({
+      type: 'bpmn:TextAnnotation',
+      width: 160,
+      height: 40,
+    });
+    const source = selectedRef.current;
+    let created: DiagramElement;
+    try {
+      if (source && source.type !== 'bpmn:TextAnnotation' && source.type !== 'label') {
+        created = modeler.get<AutoPlaceLike>('autoPlace').append(source, shape);
+      } else {
+        const canvas = modeler.get<CanvasLike>('canvas');
+        const viewbox = canvas.viewbox();
+        created = modeler.get<ModelingLike>('modeling').createShape(
+          shape,
+          {
+            x: viewbox.x + viewbox.width / 2 - 80,
+            y: viewbox.y + viewbox.height / 2 - 20,
+          },
+          canvas.getRootElement(),
+        );
+      }
+    } catch {
+      notify('error', 'Не удалось добавить заметку. Выберите элемент процесса и повторите.');
+      return;
+    }
+    modeler.get<CanvasLike>('canvas').scrollToElement(created, 80);
+    modeler.get<SelectionLike>('selection').select([created]);
+    setInspectorOpen(true);
+    notify(
+      'info',
+      'Заметка добавлена. Введите текст в «Свойствах» — Markdown отформатируется на холсте.',
+    );
+  };
+
+  const saveCustomTypeSet = (next: CustomType[]) => {
+    persistCustomTypes(next);
+    setCustomTypes(next);
+    setCustomTypesOpen(false);
+    // Провайдер читает реестр при каждой сборке, а публичного метода
+    // обновления у палитры нет — пересобираем её внутренним вызовом.
+    modelerRef.current?.get<{ _rebuild?: () => void }>('palette')._rebuild?.();
+    setRevision((value) => value + 1);
+    notify('success', `Своих типов в палитре: ${next.length}`);
+  };
+
   const legendItems = (() => {
     const modeler = modelerRef.current;
     if (!ready || !legendOpen || !modeler) {
@@ -4214,6 +4331,30 @@ export function DiagramEditor({
               onClick={() => executeAction('redo')}
             >
               <span aria-hidden="true">↷</span>
+            </button>
+          </div>
+
+          <div className="editor-toolbar__section" role="group" aria-label="Вставка">
+            <span className="editor-toolbar__label">Вставка</span>
+            <button
+              type="button"
+              className="ghost-button ghost-button--small"
+              title="Добавить заметку (Markdown); текст правится в «Свойствах»"
+              aria-label="Заметка"
+              onClick={addTextAnnotation}
+            >
+              <span aria-hidden="true">🗒</span>
+              <span className="ghost-button__label">Заметка</span>
+            </button>
+            <button
+              type="button"
+              className="ghost-button ghost-button--small"
+              title="Свои элементы: добавить типы и открыть их в палитре"
+              aria-label="Свои элементы"
+              onClick={() => setCustomTypesOpen(true)}
+            >
+              <span aria-hidden="true">✚</span>
+              <span className="ghost-button__label">Свои элементы</span>
             </button>
           </div>
 
@@ -4945,6 +5086,12 @@ export function DiagramEditor({
           notify('success', 'Значения сохранены для новых схем');
         }}
         onClose={() => setResizeSettingsOpen(false)}
+      />
+      <CustomTypesDialog
+        open={customTypesOpen}
+        types={customTypes}
+        onSave={saveCustomTypeSet}
+        onClose={() => setCustomTypesOpen(false)}
       />
       <SettingsDialog
         open={settingsOpen}
