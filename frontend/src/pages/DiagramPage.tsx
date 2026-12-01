@@ -1,14 +1,10 @@
 import { useEffect, useState } from 'react';
-import { Link, useNavigate, useParams } from 'react-router-dom';
+import { Link, useParams } from 'react-router-dom';
 
-import demoXml from '../assets/demo-process.bpmn?raw';
 import { DiagramEditor } from '../components/DiagramEditor';
-import { TemplatePicker } from '../components/TemplatePicker';
+import { DiagramTypePicker } from '../components/DiagramTypePicker';
 import { useDiagram } from '../hooks/useDiagram';
-import { createDiagram, updateDiagram, type DiagramSummary } from '../lib/api';
-import { withPortalDefaults } from '../lib/portal-defaults';
-
-const DEMO_TITLE = 'Демонстрационный процесс';
+import { updateDiagram, type DiagramSummary } from '../lib/api';
 
 type DiagramStatus = 'draft' | 'approved' | 'archived';
 
@@ -50,7 +46,7 @@ function DiagramHeader({
   return (
     <div className="page-head page-head--diagram">
       <div className="page-head__text">
-        <span className="page-head__eyebrow">Диаграмма процесса</span>
+        <span className="page-head__eyebrow">Диаграмма</span>
         <h1 className="page-head__title">{draft.title}</h1>
         <p className="page-head__meta">
           <span className={`diagram-card__status diagram-card__status--${draft.status}`}>
@@ -152,45 +148,20 @@ function DiagramWorkspace({ meta, xml }: { meta: DiagramSummary; xml: string }) 
 
 export function DiagramPage() {
   const { diagramId = '' } = useParams<{ diagramId: string }>();
-  const navigate = useNavigate();
-  const [creating, setCreating] = useState(false);
-  const [createError, setCreateError] = useState<string | null>(null);
-
   const isNew = diagramId === 'new';
   const loadable = useDiagram(isNew ? null : diagramId);
-
-  const createDemo = async () => {
-    setCreating(true);
-    setCreateError(null);
-    try {
-      const diagram = await createDiagram(DEMO_TITLE, withPortalDefaults(demoXml));
-      navigate(`/d/${diagram.id}`);
-    } catch (error) {
-      setCreateError(error instanceof Error ? error.message : 'не удалось создать диаграмму');
-    } finally {
-      setCreating(false);
-    }
-  };
 
   if (isNew) {
     return (
       <section className="page page--centered">
         <div className="empty-state">
-          <span className="page-head__eyebrow">Новый процесс</span>
-          <h1 className="page-head__title">Новая диаграмма</h1>
+          <span className="page-head__eyebrow">Новая диаграмма</span>
+          <h1 className="page-head__title">Что моделируем?</h1>
           <p className="empty-state__text">
-            Выберите шаблон или начните с демонстрационного процесса.
+            Процесс описывает последовательность работ, хореография — обмен сообщениями между
+            участниками.
           </p>
-          <TemplatePicker />
-          <button
-            type="button"
-            className="btn btn--primary"
-            onClick={createDemo}
-            disabled={creating}
-          >
-            {creating ? 'Создаю…' : 'Создать демо-процесс'}
-          </button>
-          {createError ? <p className="page-error">{createError}</p> : null}
+          <DiagramTypePicker />
           <Link className="btn btn--ghost" to="/">
             К списку
           </Link>

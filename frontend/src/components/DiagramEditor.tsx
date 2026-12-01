@@ -138,6 +138,14 @@ import {
   type CustomType,
 } from '../lib/custom-types';
 import { customTypesModule } from '../lib/custom-palette';
+import {
+  choreographyKind,
+  prepareForModeler,
+  readChoreographyParticipants,
+  serializeChoreography,
+} from '../lib/choreography';
+import { choreographyModule } from '../lib/choreography-palette';
+import { renderChoreographyShape, styleChoreographyConnection } from '../lib/choreography-render';
 import { CustomTypesDialog } from './CustomTypesDialog';
 import { isElementLocked } from '../lib/lock';
 import {
@@ -1270,6 +1278,10 @@ function toInspector(element: DiagramElement): InspectorElement {
     id: element.id,
     type: bo.$type,
     name: bo.name ?? '',
+    choreography: choreographyKind(bo) ?? '',
+    choreographyParticipants: readChoreographyParticipants(bo)
+      .map((participant) => participant.name)
+      .join(' → '),
     customType: readCustomTypeId(bo),
     markdown: readAnnotationMarkdown(bo),
     documentation: bo.documentation?.[0]?.text ?? '',
@@ -1348,6 +1360,22 @@ function findDefinitions(modeler: Modeler): DefinitionsLike | undefined {
     businessObject = businessObject.$parent;
   }
   return undefined;
+}
+
+/**
+ * Сериализует диаграмму для хранения: хореография хранится настоящим
+ * `bpmn:choreography`, а в памяти bpmn-js она остаётся процессом с маркерами.
+ */
+async function saveXmlForStorage(modeler: Modeler, format: boolean): Promise<{ xml?: string }> {
+  const result = (await modeler.saveXML({ format })) as { xml?: string };
+  if (!result.xml) {
+    return result;
+  }
+  return { ...result, xml: serializeChoreography(result.xml) };
+}
+
+function rebuildPalette(modeler: Modeler): void {
+  modeler.get<{ _rebuild?: () => void }>('palette')._rebuild?.();
 }
 
 function shapeBounds(element: DiagramElement | undefined) {
@@ -1697,6 +1725,8 @@ export function DiagramEditor({
         gfx.dataset['locked'] = isElementLocked(element.di) ? 'true' : '';
       }
       applyStyleToGfx(gfx, element.di, element.type);
+      renderChoreographyShape(gfx, element);
+      styleChoreographyConnection(gfx, element.businessObject);
       if (element.businessObject.$type === 'bpmn:TextAnnotation') {
         const annotationStyle = readExtendedStyle(element.di);
         renderAnnotationMarkdown(
@@ -1787,6 +1817,8 @@ export function DiagramEditor({
   const [themeOpen, setThemeOpen] = useState(false);
   const [resizeSettingsOpen, setResizeSettingsOpen] = useState(false);
   const [customTypesOpen, setCustomTypesOpen] = useState(false);
+  // Редактор работает в одном из двух режимов: процесс или хореография.
+  const [choreographyDiagram, setChoreographyDiagram] = useState(false);
   const [customTypes, setCustomTypes] = useState<CustomType[]>(() => loadCustomTypes());
   const [legendOpen, setLegendOpen] = useState(false);
   const [minimapOpen, setMinimapOpen] = useState(false);
@@ -1868,7 +1900,7 @@ export function DiagramEditor({
     saveAbortRef.current = controller;
     const timeout = window.setTimeout(() => controller.abort(), 20_000);
     try {
-      const result = (await modeler.saveXML({ format: true })) as { xml?: string };
+      const result = await saveXmlForStorage(modeler, true);
       if (!result.xml) {
         throw new Error('bpmn-js вернул пустой XML');
       }
@@ -1921,7 +1953,7 @@ export function DiagramEditor({
     const stem = `bpmn-${diagramId.slice(0, 8)}`;
     const done = (label: string) => notify('success', `Экспорт ${label} готов`);
     try {
-      const xmlResult = (await modeler.saveXML({ format: true })) as { xml?: string };
+      const xmlResult = await saveXmlForStorage(modeler, true);
       if (!xmlResult.xml) {
         throw new Error('bpmn-js вернул пустой XML');
       }
@@ -2020,7 +2052,7 @@ export function DiagramEditor({
     const scheduledAt = Date.now();
     localTimerRef.current = window.setTimeout(() => {
       localTimerRef.current = null;
-      void modeler.saveXML({ format: false }).then((result: { xml?: string }) => {
+      void saveXmlForStorage(modeler, false).then((result) => {
         // За время снимка могло пройти ручное сохранение: его черновик не нужен,
         // иначе после перезагрузки появится баннер «найден локальный черновик».
         if (result.xml && lastServerSaveRef.current <= scheduledAt) {
@@ -2786,6 +2818,7 @@ export function DiagramEditor({
         associationRoutingModule,
         associationRoutingBehaviorModule,
         customTypesModule,
+        choreographyModule,
         resizeModule,
         resizeAnchorModule,
         resizableOutlineModule,
@@ -2979,6 +3012,11 @@ export function DiagramEditor({
         scheduleFrameBackgrounds(modeler);
       }
       const changed = event.element;
+      if (changed) {
+        const changedGfx = event.gfx ?? elementRegistry.getGraphics(changed);
+        renderChoreographyShape(changedGfx, changed);
+        styleChoreographyConnection(changedGfx, changed.businessObject);
+      }
       if (changed?.businessObject?.$type === 'bpmn:TextAnnotation') {
         const style = readExtendedStyle(changed.di);
         renderAnnotationMarkdown(
@@ -3044,12 +3082,18 @@ export function DiagramEditor({
       scheduleServerSave();
     });
 
+    const prepared = prepareForModeler(initialXml);
+    setChoreographyDiagram(prepared.choreography);
+    if (prepared.choreography) {
+      setSimulationOpen(false);
+    }
     modeler
-      .importXML(initialXml)
+      .importXML(prepared.xml)
       .then(() => {
         if (disposed) {
           return;
         }
+        rebuildPalette(modeler);
         modeler.get<CanvasLike>('canvas').zoom('fit-viewport');
         setMinimapOpen(modeler.get<MinimapLike>('minimap').isOpen());
         const stored = readDiagramSettings(findDefinitions(modeler), resizeDefaultsRef.current);
@@ -3486,7 +3530,7 @@ export function DiagramEditor({
         case 'changeType': {
           const element = modeler.get<SelectionLike>('selection').get()[0];
           const provider = modeler.get<ReplaceMenuProviderLike>('replaceMenuProvider', false);
-          if (!element || !provider) {
+          if (!element || !provider || choreographyKind(element.businessObject)) {
             return;
           }
           try {
@@ -3835,6 +3879,11 @@ export function DiagramEditor({
       try {
         replaceEntries = Object.values(replaceProvider?.getPopupMenuEntries(target) ?? {});
       } catch {
+        replaceEntries = [];
+      }
+      // Хореография — отдельный класс элементов: менять её тип на задачу
+      // процесса (и наоборот) нельзя.
+      if (choreographyKind(target.businessObject)) {
         replaceEntries = [];
       }
 
@@ -4207,7 +4256,10 @@ export function DiagramEditor({
       return;
     }
     try {
-      await modeler.importXML(draft.xml);
+      const prepared = prepareForModeler(draft.xml);
+      setChoreographyDiagram(prepared.choreography);
+      await modeler.importXML(prepared.xml);
+      rebuildPalette(modeler);
       modeler.get<CanvasLike>('canvas').zoom('fit-viewport');
       setReady(true);
       setDraft(null);
@@ -4346,16 +4398,18 @@ export function DiagramEditor({
               <span aria-hidden="true">🗒</span>
               <span className="ghost-button__label">Заметка</span>
             </button>
-            <button
-              type="button"
-              className="ghost-button ghost-button--small"
-              title="Свои элементы: добавить типы и открыть их в палитре"
-              aria-label="Свои элементы"
-              onClick={() => setCustomTypesOpen(true)}
-            >
-              <span aria-hidden="true">✚</span>
-              <span className="ghost-button__label">Свои элементы</span>
-            </button>
+            {choreographyDiagram ? null : (
+              <button
+                type="button"
+                className="ghost-button ghost-button--small"
+                title="Свои элементы: добавить типы и открыть их в палитре"
+                aria-label="Свои элементы"
+                onClick={() => setCustomTypesOpen(true)}
+              >
+                <span aria-hidden="true">✚</span>
+                <span className="ghost-button__label">Свои элементы</span>
+              </button>
+            )}
           </div>
 
           <div className="editor-toolbar__section" role="group" aria-label="Вид">
@@ -4428,26 +4482,28 @@ export function DiagramEditor({
             >
               {validationStatusLabel}
             </span>
-            <button
-              type="button"
-              className={
-                simulationOpen
-                  ? 'ghost-button ghost-button--small ghost-button--active'
-                  : 'ghost-button ghost-button--small'
-              }
-              title="Симуляция процесса: прогон токена по схеме"
-              aria-label="Симуляция процесса"
-              aria-pressed={simulationOpen}
-              onClick={() => {
-                setSimulationOpen((value) => !value);
-                if (!simulation) {
-                  void runSimulation();
+            {choreographyDiagram ? null : (
+              <button
+                type="button"
+                className={
+                  simulationOpen
+                    ? 'ghost-button ghost-button--small ghost-button--active'
+                    : 'ghost-button ghost-button--small'
                 }
-              }}
-            >
-              <span aria-hidden="true">▶</span>
-              <span className="ghost-button__label">Симуляция</span>
-            </button>
+                title="Симуляция процесса: прогон токена по схеме"
+                aria-label="Симуляция процесса"
+                aria-pressed={simulationOpen}
+                onClick={() => {
+                  setSimulationOpen((value) => !value);
+                  if (!simulation) {
+                    void runSimulation();
+                  }
+                }}
+              >
+                <span aria-hidden="true">▶</span>
+                <span className="ghost-button__label">Симуляция</span>
+              </button>
+            )}
           </div>
 
           <div className="editor-toolbar__section" role="group" aria-label="Панели">

@@ -35,6 +35,8 @@ class NodeType(StrEnum):
     INCLUSIVE_GATEWAY = "inclusiveGateway"
     EVENT_BASED_GATEWAY = "eventBasedGateway"
     SUB_PROCESS = "subProcess"
+    CHOREOGRAPHY_TASK = "choreographyTask"
+    SUB_CHOREOGRAPHY = "subChoreography"
 
 
 class TimerKind(StrEnum):
@@ -131,6 +133,12 @@ class Node(DiagramElement):
     timer: TimerDefinition | None = None
     #: Ссылка на корневой `bpmn:error` у события-ошибки.
     error_ref: str | None = None
+    #: Участники задачи хореографии (`participantRef`).
+    participant_refs: list[str] = Field(default_factory=list)
+    #: Инициатор задачи хореографии (`initiatingParticipantRef`, обязателен).
+    initiating_participant_ref: str | None = None
+    #: Ссылки на message flow задачи хореографии (`messageFlowRef`).
+    message_flow_refs: list[str] = Field(default_factory=list)
     #: Вложенные элементы раскрытого подпроцесса; у остальных типов пусто.
     nodes: list[Node] = Field(default_factory=list)
     flows: list[Flow] = Field(default_factory=list)
@@ -154,8 +162,25 @@ class Node(DiagramElement):
         if (self.script or self.script_format) and self.type is not NodeType.SCRIPT_TASK:
             msg = "script допустим только для скрипт-задачи"
             raise ValueError(msg)
-        if self.is_expanded is not None and self.type is not NodeType.SUB_PROCESS:
-            msg = "isExpanded допустим только для подпроцесса"
+        if self.is_expanded is not None and self.type not in {
+            NodeType.SUB_PROCESS,
+            NodeType.SUB_CHOREOGRAPHY,
+        }:
+            msg = "isExpanded допустим только для подпроцесса и подхореографии"
+            raise ValueError(msg)
+        choreography_types = {NodeType.CHOREOGRAPHY_TASK, NodeType.SUB_CHOREOGRAPHY}
+        if self.participant_refs and self.type not in choreography_types:
+            msg = "participantRef допустим только для элемента хореографии"
+            raise ValueError(msg)
+        if self.type is NodeType.CHOREOGRAPHY_TASK:
+            if len(self.participant_refs) < 2:
+                msg = "задаче хореографии нужны минимум два участника"
+                raise ValueError(msg)
+            if not self.initiating_participant_ref:
+                msg = "задаче хореографии нужен initiatingParticipantRef"
+                raise ValueError(msg)
+        if self.initiating_participant_ref and self.type not in choreography_types:
+            msg = "initiatingParticipantRef допустим только для элемента хореографии"
             raise ValueError(msg)
         if self.cancel_activity is not None and self.type is not NodeType.BOUNDARY_EVENT:
             msg = "cancelActivity допустим только для граничного события"
@@ -269,6 +294,24 @@ class Collaboration(BaseModel):
     diagram_id: str | None = None
 
 
+class Choreography(BaseModel):
+    """Хореография: задачи и подхореографии с участниками и message flow.
+
+    Хореография — не процесс: она описывает обмен сообщениями между
+    участниками, поэтому живёт отдельно от `processes` и не исполняется
+    симулятором.
+    """
+
+    id: str = Field(min_length=1, max_length=255)
+    name: str | None = None
+    participants: list[Participant] = Field(default_factory=list)
+    nodes: list[Node] = Field(default_factory=list)
+    flows: list[Flow] = Field(default_factory=list)
+    message_flows: list[Flow] = Field(default_factory=list)
+    plane_id: str | None = None
+    diagram_id: str | None = None
+
+
 class BpmnDocument(BaseModel):
     """Корень: `bpmn:definitions` + то, что нам нужно для работы."""
 
@@ -278,6 +321,7 @@ class BpmnDocument(BaseModel):
     target_namespace: str = "http://bpmn-studio.dev/schema"
     exporter: str | None = None
     processes: list[Process] = Field(default_factory=list)
+    choreographies: list[Choreography] = Field(default_factory=list)
     collaboration: Collaboration | None = None
     #: Корневые определения ошибок, на которые ссылаются события.
     errors: list[ErrorDefinition] = Field(default_factory=list)

@@ -111,6 +111,19 @@ async def _simulate_diagram(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail={"code": type(exc).__name__, **exc.as_detail()},
         ) from exc
+    if document.choreographies:
+        # Хореография описывает обмен сообщениями между участниками и не имеет
+        # последовательности процесса, поэтому симулятор её не исполняет.
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail={
+                "code": "ChoreographyNotExecutable",
+                "message": (
+                    "это хореография: симуляция исполняет процесс, а не обмен "
+                    "сообщениями между участниками"
+                ),
+            },
+        )
     try:
         report = simulate(
             document,

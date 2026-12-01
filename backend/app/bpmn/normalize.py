@@ -26,6 +26,17 @@ def normalize(document: BpmnDocument) -> BpmnDocument:
         _normalize_flows(process.associations, process.nodes)
         _normalize_groups(process)
         _normalize_artifacts(process.artifacts)
+    for choreography in normalized.choreographies:
+        diagram_id, plane_id = plane_ids(choreography.id)
+        choreography.diagram_id = choreography.diagram_id or diagram_id
+        choreography.plane_id = choreography.plane_id or plane_id
+        bounds = {participant.id: participant.bounds for participant in choreography.participants}
+        bounds.update((node.id, node.bounds) for node in _walk_nodes(choreography.nodes))
+        for flow in [*choreography.flows, *choreography.message_flows]:
+            if len(flow.waypoints) < 2:
+                flow.waypoints = fallback_waypoints(
+                    bounds.get(flow.source_ref), bounds.get(flow.target_ref)
+                )
     collaboration = normalized.collaboration
     if collaboration is not None:
         diagram_id, plane_id = plane_ids(collaboration.id)
@@ -45,6 +56,16 @@ def _has_pools(document: BpmnDocument) -> bool:
     return collaboration is not None and any(
         participant.process_ref for participant in collaboration.participants
     )
+
+
+def _walk_nodes(nodes: list[Node]) -> list[Node]:
+    result: list[Node] = []
+    stack = list(reversed(nodes))
+    while stack:
+        node = stack.pop()
+        result.append(node)
+        stack.extend(reversed(node.nodes))
+    return result
 
 
 def _normalize_nodes(nodes: list[Node]) -> None:

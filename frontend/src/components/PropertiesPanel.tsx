@@ -389,8 +389,14 @@ export function PropertiesPanel({
       </Field>
     ),
     type: (
-      <Field label="Тип" hint={element.type}>
-        <output className="inspector__readonly">{elementTypeLabel(element.type)}</output>
+      <Field label="Тип" hint={element.choreography ? undefined : element.type}>
+        <output className="inspector__readonly">
+          {element.choreography === 'choreographyTask'
+            ? 'Задача хореографии'
+            : element.choreography === 'subChoreography'
+              ? 'Подхореография'
+              : elementTypeLabel(element.type)}
+        </output>
       </Field>
     ),
     documentation: (
@@ -437,6 +443,16 @@ export function PropertiesPanel({
           {fieldNodes[fieldId]}
         </InspectorFieldBlock>
       ))}
+      {element.choreography ? (
+        <Field
+          label="Участники"
+          hint="Инициатор — первый участник; дорожки задаются типом схемы, а не свойствами задачи."
+        >
+          <output className="inspector__readonly">
+            {element.choreographyParticipants || 'участники не заданы'}
+          </output>
+        </Field>
+      ) : null}
       {element.customType ? (
         <Field
           label="Свой тип"
@@ -695,93 +711,95 @@ export function PropertiesPanel({
     </InspectorBlock>
   );
 
-  blocks.attributes = (
-    <InspectorBlock id="attributes" label="Атрибуты" handlers={handlers}>
-      {element.customProperties.length === 0 ? (
-        <p className="inspector__hint">
-          Свои пары «ключ — значение» сохраняются в расширении camunda:properties. Тип значения
-          (строка, число, дата, ссылка) пишется в атрибут bs:type и переживает сохранение.
-        </p>
-      ) : null}
-      <div className="attr-list">
-        {attrDraft.map((property, index) => {
-          const error = validateAttributeValue(property.type, property.value);
-          return (
-            <div className="attr-row" key={index}>
-              <input
-                aria-label="Имя атрибута"
-                value={property.name}
-                placeholder="ключ"
-                onChange={(event) => {
-                  commitAttributes(
-                    attrDraft.map((item, itemIndex) =>
-                      itemIndex === index ? { ...item, name: event.target.value } : item,
-                    ),
-                  );
-                }}
-              />
-              <select
-                aria-label="Тип атрибута"
-                value={property.type}
-                title="Тип значения"
-                onChange={(event) => {
-                  commitAttributes(
-                    attrDraft.map((item, itemIndex) =>
-                      itemIndex === index
-                        ? { ...item, type: event.target.value as AttributeType }
-                        : item,
-                    ),
-                  );
-                }}
-              >
-                {ATTRIBUTE_TYPES.map((item) => (
-                  <option key={item.value} value={item.value}>
-                    {item.label}
-                  </option>
-                ))}
-              </select>
-              <input
-                aria-label="Значение атрибута"
-                value={property.value}
-                className={error ? 'attr-row__value--invalid' : undefined}
-                placeholder={attributeValuePlaceholder(property.type)}
-                onChange={(event) => {
-                  commitAttributes(
-                    attrDraft.map((item, itemIndex) =>
-                      itemIndex === index ? { ...item, value: event.target.value } : item,
-                    ),
-                  );
-                }}
-              />
-              <button
-                type="button"
-                className="ghost-button ghost-button--small"
-                title="Удалить атрибут"
-                aria-label="Удалить атрибут"
-                onClick={() =>
-                  commitAttributes(attrDraft.filter((_item, itemIndex) => itemIndex !== index))
-                }
-              >
-                ×
-              </button>
-              {error ? (
-                <p className="attr-row__error" role="alert">
-                  {error}
-                </p>
-              ) : null}
-            </div>
-          );
-        })}
-      </div>
-      <button
-        type="button"
-        className="ghost-button ghost-button--small"
-        onClick={() => setAttrDraft([...attrDraft, { name: '', value: '', type: 'string' }])}
-      >
-        Добавить атрибут
-      </button>
-    </InspectorBlock>
-  );
+  if (!element.choreography) {
+    blocks.attributes = (
+      <InspectorBlock id="attributes" label="Атрибуты" handlers={handlers}>
+        {element.customProperties.length === 0 ? (
+          <p className="inspector__hint">
+            Свои пары «ключ — значение» сохраняются в расширении camunda:properties. Тип значения
+            (строка, число, дата, ссылка) пишется в атрибут bs:type и переживает сохранение.
+          </p>
+        ) : null}
+        <div className="attr-list">
+          {attrDraft.map((property, index) => {
+            const error = validateAttributeValue(property.type, property.value);
+            return (
+              <div className="attr-row" key={index}>
+                <input
+                  aria-label="Имя атрибута"
+                  value={property.name}
+                  placeholder="ключ"
+                  onChange={(event) => {
+                    commitAttributes(
+                      attrDraft.map((item, itemIndex) =>
+                        itemIndex === index ? { ...item, name: event.target.value } : item,
+                      ),
+                    );
+                  }}
+                />
+                <select
+                  aria-label="Тип атрибута"
+                  value={property.type}
+                  title="Тип значения"
+                  onChange={(event) => {
+                    commitAttributes(
+                      attrDraft.map((item, itemIndex) =>
+                        itemIndex === index
+                          ? { ...item, type: event.target.value as AttributeType }
+                          : item,
+                      ),
+                    );
+                  }}
+                >
+                  {ATTRIBUTE_TYPES.map((item) => (
+                    <option key={item.value} value={item.value}>
+                      {item.label}
+                    </option>
+                  ))}
+                </select>
+                <input
+                  aria-label="Значение атрибута"
+                  value={property.value}
+                  className={error ? 'attr-row__value--invalid' : undefined}
+                  placeholder={attributeValuePlaceholder(property.type)}
+                  onChange={(event) => {
+                    commitAttributes(
+                      attrDraft.map((item, itemIndex) =>
+                        itemIndex === index ? { ...item, value: event.target.value } : item,
+                      ),
+                    );
+                  }}
+                />
+                <button
+                  type="button"
+                  className="ghost-button ghost-button--small"
+                  title="Удалить атрибут"
+                  aria-label="Удалить атрибут"
+                  onClick={() =>
+                    commitAttributes(attrDraft.filter((_item, itemIndex) => itemIndex !== index))
+                  }
+                >
+                  ×
+                </button>
+                {error ? (
+                  <p className="attr-row__error" role="alert">
+                    {error}
+                  </p>
+                ) : null}
+              </div>
+            );
+          })}
+        </div>
+        <button
+          type="button"
+          className="ghost-button ghost-button--small"
+          onClick={() => setAttrDraft([...attrDraft, { name: '', value: '', type: 'string' }])}
+        >
+          Добавить атрибут
+        </button>
+      </InspectorBlock>
+    );
+  }
 
   if (isUserTaskType(element.type)) {
     blocks.assignee = (
@@ -845,7 +863,7 @@ export function PropertiesPanel({
     );
   }
 
-  if (isTaskType(element.type)) {
+  if (isTaskType(element.type) && !element.choreography) {
     blocks.behavior = (
       <InspectorBlock id="behavior" label="Поведение" handlers={handlers}>
         <Checkbox

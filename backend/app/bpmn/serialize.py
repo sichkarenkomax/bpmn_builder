@@ -16,6 +16,7 @@ from app.bpmn.model import (
     ArtifactType,
     Bounds,
     BpmnDocument,
+    Choreography,
     Collaboration,
     ErrorDefinition,
     Flow,
@@ -71,6 +72,8 @@ def serialize_bpmn(document: BpmnDocument) -> str:
         _emit_error(definitions, error)
     if document.collaboration is not None:
         _emit_collaboration(definitions, document.collaboration)
+    for choreography in document.choreographies:
+        _emit_choreography(definitions, choreography)
     for process in document.processes:
         _emit_process(definitions, process)
 
@@ -83,6 +86,8 @@ def serialize_bpmn(document: BpmnDocument) -> str:
     else:
         for process in document.processes:
             _emit_plane(definitions, process)
+        for choreography in document.choreographies:
+            _emit_choreography_plane(definitions, choreography)
         if document.collaboration is not None:
             _emit_collaboration_plane(definitions, document.collaboration, [])
 
@@ -135,6 +140,20 @@ def _emit_collaboration(parent: etree._Element, collaboration: Collaboration) ->
         if participant.process_ref:
             node.set("processRef", participant.process_ref)
     for flow in collaboration.message_flows:
+        _emit_flow(element, flow)
+
+
+def _emit_choreography(parent: etree._Element, choreography: Choreography) -> None:
+    element = _sub(parent, "choreography", id=choreography.id, name=choreography.name)
+    for participant in choreography.participants:
+        _sub(element, "participant", id=participant.id, name=participant.name)
+    # По XSD messageFlow идёт до flowElement, хотя хореографические задачи сами
+    # ссылаются на них через messageFlowRef.
+    for flow in choreography.message_flows:
+        _emit_flow(element, flow)
+    for node in choreography.nodes:
+        _emit_node(element, node)
+    for flow in choreography.flows:
         _emit_flow(element, flow)
 
 
@@ -204,7 +223,13 @@ def _emit_node(parent: etree._Element, node: Node) -> None:
         _sub(definition, node.timer.kind.value).text = node.timer.expression
     if node.error_ref is not None:
         _sub(element, "errorEventDefinition", errorRef=node.error_ref)
-    if node.type is NodeType.SUB_PROCESS:
+    if node.initiating_participant_ref:
+        element.set("initiatingParticipantRef", node.initiating_participant_ref)
+    for ref in node.participant_refs:
+        _sub(element, "participantRef").text = ref
+    for ref in node.message_flow_refs:
+        _sub(element, "messageFlowRef").text = ref
+    if node.type in {NodeType.SUB_PROCESS, NodeType.SUB_CHOREOGRAPHY}:
         for child in node.nodes:
             _emit_node(element, child)
         for flow in node.flows:
@@ -284,6 +309,24 @@ def _emit_process_content(plane: etree._Element, process: Process) -> None:
         _emit_shape(plane, artifact.id, artifact.bounds)
     bounds = {node.id: node.bounds for node in nodes}
     for flow in [*_walk_flows(process.nodes, process.flows), *process.associations]:
+        _emit_edge(plane, flow, bounds)
+
+
+def _emit_choreography_plane(parent: etree._Element, choreography: Choreography) -> None:
+    _diagram, plane = _new_plane(
+        parent,
+        element_ref=choreography.id,
+        diagram_id=choreography.diagram_id,
+        plane_id=choreography.plane_id,
+        suffix=choreography.id,
+    )
+    for participant in choreography.participants:
+        _emit_shape(plane, participant.id, participant.bounds)
+    nodes = list(_walk_nodes(choreography.nodes))
+    for node in nodes:
+        _emit_shape(plane, node.id, node.bounds, is_expanded=node.is_expanded)
+    bounds = {node.id: node.bounds for node in nodes}
+    for flow in [*_walk_flows(choreography.nodes, choreography.flows), *choreography.message_flows]:
         _emit_edge(plane, flow, bounds)
 
 

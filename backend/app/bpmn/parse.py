@@ -15,6 +15,7 @@ from app.bpmn.model import (
     ArtifactType,
     Bounds,
     BpmnDocument,
+    Choreography,
     Collaboration,
     ErrorDefinition,
     Flow,
@@ -143,6 +144,10 @@ def parse_bpmn(payload: str | bytes, *, root: etree._Element | None = None) -> B
     collaboration = (
         _parse_collaboration(collaboration_el, di) if collaboration_el is not None else None
     )
+    choreographies = [
+        _parse_choreography(element, di, index)
+        for index, element in enumerate(root.findall(q(BPMN, "choreography")))
+    ]
     errors = [
         ErrorDefinition(
             id=element.get("id") or f"Error_{index + 1}",
@@ -157,6 +162,7 @@ def parse_bpmn(payload: str | bytes, *, root: etree._Element | None = None) -> B
         target_namespace=root.get("targetNamespace") or "http://bpmn-studio.dev/schema",
         exporter=root.get("exporter"),
         processes=processes,
+        choreographies=choreographies,
         collaboration=collaboration,
         errors=errors,
     )
@@ -216,6 +222,41 @@ def _parse_process(element: etree._Element, di: _DiDocument, index: int) -> Proc
         associations=associations,
         lanes=lanes,
         artifacts=artifacts,
+        plane_id=plane[1] if plane else None,
+        diagram_id=plane[0] if plane else None,
+    )
+
+
+def _parse_choreography(element: etree._Element, di: _DiDocument, index: int) -> Choreography:
+    choreography_id = element.get("id") or f"Choreography_{index + 1}"
+    plane_index = di.index_for(choreography_id)
+    participants = [
+        Participant(
+            id=participant.get("id") or "Participant_1",
+            name=participant.get("name"),
+            bounds=plane_index.bounds.get(participant.get("id") or ""),
+        )
+        for participant in element.findall(q(BPMN, "participant"))
+    ]
+    nodes: list[Node] = []
+    flows: list[Flow] = []
+    message_flows: list[Flow] = []
+    for child in element:
+        local = etree.QName(child).localname
+        if local in _NODE_TYPES:
+            nodes.append(_parse_node(child, _NODE_TYPES[local], plane_index))
+        elif local == "sequenceFlow":
+            flows.append(_parse_flow(child, FlowType.SEQUENCE, plane_index))
+        elif local == "messageFlow":
+            message_flows.append(_parse_flow(child, FlowType.MESSAGE, plane_index))
+    plane = di.planes.get(choreography_id)
+    return Choreography(
+        id=choreography_id,
+        name=element.get("name"),
+        participants=participants,
+        nodes=nodes,
+        flows=flows,
+        message_flows=message_flows,
         plane_id=plane[1] if plane else None,
         diagram_id=plane[0] if plane else None,
     )
@@ -281,10 +322,21 @@ def _parse_node(element: etree._Element, node_type: NodeType, di: _DiIndex) -> N
         script_format=element.get("scriptFormat"),
         script=script.text if script is not None and script.text else None,
         default_flow=element.get("default"),
+        participant_refs=[
+            ref.text.strip()
+            for ref in element.findall(q(BPMN, "participantRef"))
+            if ref.text and ref.text.strip()
+        ],
+        initiating_participant_ref=element.get("initiatingParticipantRef"),
+        message_flow_refs=[
+            ref.text.strip()
+            for ref in element.findall(q(BPMN, "messageFlowRef"))
+            if ref.text and ref.text.strip()
+        ],
         timer=_parse_timer(element),
         error_ref=_parse_error_ref(element),
     )
-    if node_type is NodeType.SUB_PROCESS:
+    if node_type in {NodeType.SUB_PROCESS, NodeType.SUB_CHOREOGRAPHY}:
         node.nodes, node.flows = _parse_inner(element, di)
     return node
 

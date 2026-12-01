@@ -4,6 +4,10 @@ export interface InspectorElement {
   id: string;
   type: string;
   name: string;
+  /** Вид элемента хореографии; пусто у обычных BPMN-элементов. */
+  choreography: 'choreographyTask' | 'subChoreography' | '';
+  /** Подписи участников задачи хореографии по порядку дорожек. */
+  choreographyParticipants: string;
   customType: string;
   markdown: string;
   documentation: string;

@@ -1,0 +1,55 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL"
+                  xmlns:bpmndi="http://www.omg.org/spec/BPMN/20100524/DI"
+                  xmlns:dc="http://www.omg.org/spec/DD/20100524/DC"
+                  xmlns:di="http://www.omg.org/spec/DD/20100524/DI"
+                  id="Definitions_1"
+                  targetNamespace="http://bpmn-studio.dev/schema">
+  <bpmn:choreography id="Choreography_1" name="Заказ товара">
+    <bpmn:participant id="Participant_1" name="Покупатель" />
+    <bpmn:participant id="Participant_2" name="Поставщик" />
+    <bpmn:messageFlow id="MessageFlow_1" sourceRef="Participant_1" targetRef="Participant_2" />
+    <bpmn:messageFlow id="MessageFlow_2" sourceRef="Participant_2" targetRef="Participant_1" />
+    <bpmn:choreographyTask id="ChoreographyTask_1" name="Оформить заказ"
+                           initiatingParticipantRef="Participant_1">
+      <bpmn:participantRef>Participant_1</bpmn:participantRef>
+      <bpmn:participantRef>Participant_2</bpmn:participantRef>
+      <bpmn:messageFlowRef>MessageFlow_1</bpmn:messageFlowRef>
+    </bpmn:choreographyTask>
+    <bpmn:choreographyTask id="ChoreographyTask_2" name="Отгрузить товар"
+                           initiatingParticipantRef="Participant_2">
+      <bpmn:participantRef>Participant_1</bpmn:participantRef>
+      <bpmn:participantRef>Participant_2</bpmn:participantRef>
+      <bpmn:messageFlowRef>MessageFlow_2</bpmn:messageFlowRef>
+    </bpmn:choreographyTask>
+    <bpmn:sequenceFlow id="Flow_1" sourceRef="ChoreographyTask_1" targetRef="ChoreographyTask_2" />
+  </bpmn:choreography>
+  <bpmndi:BPMNDiagram id="BPMNDiagram_1">
+    <bpmndi:BPMNPlane id="BPMNPlane_1" bpmnElement="Choreography_1">
+      <bpmndi:BPMNShape id="Participant_1_di" bpmnElement="Participant_1" isHorizontal="true">
+        <dc:Bounds x="100" y="100" width="800" height="0" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Participant_2_di" bpmnElement="Participant_2" isHorizontal="true">
+        <dc:Bounds x="100" y="100" width="800" height="0" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="ChoreographyTask_1_di" bpmnElement="ChoreographyTask_1">
+        <dc:Bounds x="160" y="140" width="160" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="ChoreographyTask_2_di" bpmnElement="ChoreographyTask_2">
+        <dc:Bounds x="420" y="140" width="160" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNEdge id="MessageFlow_1_di" bpmnElement="MessageFlow_1">
+        <di:waypoint x="300" y="100" />
+        <di:waypoint x="360" y="100" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="MessageFlow_2_di" bpmnElement="MessageFlow_2">
+        <di:waypoint x="600" y="240" />
+        <di:waypoint x="660" y="240" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_1_di" bpmnElement="Flow_1">
+        <di:waypoint x="320" y="180" />
+        <di:waypoint x="420" y="180" />
+      </bpmndi:BPMNEdge>
+    </bpmndi:BPMNPlane>
+  </bpmndi:BPMNDiagram>
+</bpmn:definitions>

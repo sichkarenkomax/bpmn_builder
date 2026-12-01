@@ -53,6 +53,14 @@ def _all_ids(document: BpmnDocument) -> list[tuple[str, str | None]]:
         items.extend((flow.id, flow.name) for flow in process.flows)
         items.extend((artifact.id, artifact.name) for artifact in process.artifacts)
         items.extend((lane.id, lane.name) for lane in _flatten_lanes(process.lanes))
+    for choreography in document.choreographies:
+        items.append((choreography.id, choreography.name))
+        items.extend((node.id, node.name) for node in choreography.nodes)
+        items.extend((flow.id, flow.name) for flow in choreography.flows)
+        items.extend((flow.id, flow.name) for flow in choreography.message_flows)
+        items.extend(
+            (participant.id, participant.name) for participant in choreography.participants
+        )
     collaboration = document.collaboration
     if collaboration is not None:
         items.append((collaboration.id, None))
