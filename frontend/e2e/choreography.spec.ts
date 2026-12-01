@@ -33,7 +33,9 @@ test('хореография: дорожки участников, палитр�
 
     const paletteEntry = page.locator('.djs-palette [data-action="create-choreography-task"]');
     await expect(paletteEntry).toBeVisible();
-    await expect(page.locator('.djs-palette [data-action="create-sub-choreography"]')).toBeVisible();
+    await expect(
+      page.locator('.djs-palette [data-action="create-sub-choreography"]'),
+    ).toBeVisible();
     // Хореография — отдельный режим: элементов процесса в палитре нет.
     await expect(page.locator('.djs-palette [data-action="create.task"]')).toHaveCount(0);
     await expect(page.locator('.djs-palette [data-action="create.start-event"]')).toHaveCount(0);
@@ -46,7 +48,9 @@ test('хореография: дорожки участников, палитр�
     await expect(inspector.getByText('Покупатель → Поставщик', { exact: true })).toBeVisible();
     await expect(inspector.getByText('Атрибуты', { exact: true })).toHaveCount(0);
     await expect(inspector.getByText('Поведение', { exact: true })).toHaveCount(0);
-    // Задаче хореографии нельзя назначить тип задачи процесса.
+    // Задаче хореографии нельзя назначить тип задачи процесса: ни в ПКМ-меню,
+    // ни кнопкой context pad.
+    await expect(page.locator('.djs-context-pad [data-action="replace"]')).toHaveCount(0);
     const box = await first.boundingBox();
     await first.dispatchEvent('contextmenu', {
       bubbles: true,
@@ -122,9 +126,7 @@ test('создание схемы: выбор типа вместо шаблон
   await page.getByLabel('Тип схемы').selectOption('choreography');
   await page.getByRole('button', { name: 'Создать', exact: true }).click();
   await expect(page).toHaveURL(/\/d\/[\w-]+/);
-  await expect(
-    page.locator('.djs-palette [data-action="create-choreography-task"]'),
-  ).toBeVisible();
+  await expect(page.locator('.djs-palette [data-action="create-choreography-task"]')).toBeVisible();
 
   const id = newDiagramId(page);
   if (id) {
