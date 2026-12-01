@@ -45,10 +45,12 @@ def test_choreography_is_parsed_with_participants_and_flows() -> None:
     assert first.message_flow_refs == ["MessageFlow_1"]
     assert first.bounds is not None
     assert first.bounds.width == 160
+    assert [message.name for message in document.messages] == ["Заказ", "Подтверждение"]
     assert [flow.id for flow in choreography.message_flows] == [
         "MessageFlow_1",
         "MessageFlow_2",
     ]
+    assert choreography.message_flows[0].message_ref == "Message_1"
     assert [flow.id for flow in choreography.flows] == [
         "Flow_0",
         "Flow_1",

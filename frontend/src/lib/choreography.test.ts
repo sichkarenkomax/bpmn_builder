@@ -8,10 +8,12 @@ import bsModdle from './bs-moddle.json';
 
 import {
   CHOREO_ATTR,
+  CHOREO_MESSAGES_ATTR,
   CHOREO_PARTICIPANTS_ATTR,
   choreographyKind,
   isChoreographyXml,
   prepareForModeler,
+  readChoreographyMessages,
   readChoreographyParticipants,
   serializeChoreography,
 } from './choreography';
@@ -108,6 +110,58 @@ describe('хореография (1.6.3)', () => {
     ).toBe('Choreography_1');
   });
 
+  it('читает и возвращает инициирующее сообщение и ответ', () => {
+    const prepared = prepareForModeler(buildChoreographyDiagram());
+    const doc = parse(prepared.xml);
+    const first = tasks(doc)[0];
+    const messages = readChoreographyMessages({
+      $attrs: { [CHOREO_MESSAGES_ATTR]: first?.getAttribute(CHOREO_MESSAGES_ATTR) ?? '' },
+    });
+    expect(messages.map((message) => [message.kind, message.name])).toEqual([
+      ['initiating', 'Заказ'],
+    ]);
+
+    const restored = parse(serializeChoreography(prepared.xml));
+    expect(
+      [...restored.getElementsByTagNameNS(BPMN_NS, 'message')].map((message) => [
+        message.getAttribute('id'),
+        message.getAttribute('name'),
+      ]),
+    ).toEqual([
+      ['Message_1', 'Заказ'],
+      ['Message_2', 'Подтверждение'],
+    ]);
+    const flow = [...restored.getElementsByTagNameNS(BPMN_NS, 'messageFlow')].find(
+      (node) => node.getAttribute('id') === 'MessageFlow_1',
+    );
+    expect(flow?.getAttribute('messageRef')).toBe('Message_1');
+  });
+
+  it('ставит новое bpmn:message до BPMNDiagram, иначе XSD отклоняет файл', () => {
+    const prepared = prepareForModeler(buildChoreographyDiagram());
+    const doc = parse(prepared.xml);
+    tasks(doc)[0]?.setAttribute(
+      CHOREO_MESSAGES_ATTR,
+      JSON.stringify([
+        {
+          flowId: 'MessageFlow_1',
+          messageId: 'Message_new',
+          name: 'Новое сообщение',
+          kind: 'initiating',
+        },
+      ]),
+    );
+
+    const restored = parse(serializeChoreography(new XMLSerializer().serializeToString(doc)));
+    const root = restored.documentElement;
+    const children = [...root.children].map((child) => child.localName);
+    expect(children.indexOf('message')).toBeLessThan(children.indexOf('BPMNDiagram'));
+    const message = [...restored.getElementsByTagNameNS(BPMN_NS, 'message')].find(
+      (node) => node.getAttribute('id') === 'Message_new',
+    );
+    expect(message?.getAttribute('name')).toBe('Новое сообщение');
+  });
+
   it('синтезирует message flow для задачи без ссылки и не теряет её', () => {
     const prepared = prepareForModeler(buildChoreographyDiagram());
     const doc = parse(prepared.xml);
@@ -123,8 +177,9 @@ describe('хореография (1.6.3)', () => {
       (node) => node.getAttribute('id') === flowId,
     );
     expect(flow).not.toBeUndefined();
-    expect(flow?.getAttribute('sourceRef')).toBe('Participant_1');
-    expect(flow?.getAttribute('targetRef')).toBe('Participant_2');
+    // Сообщение уходит от инициатора второй задачи, а не от первого участника.
+    expect(flow?.getAttribute('sourceRef')).toBe('Participant_2');
+    expect(flow?.getAttribute('targetRef')).toBe('Participant_1');
   });
 
   it('сохраняет маркеры хореографии через bpmn-moddle, как это делает bpmn-js', async () => {
@@ -132,7 +187,10 @@ describe('хореография (1.6.3)', () => {
     const prepared = prepareForModeler(buildChoreographyDiagram());
     const { rootElement } = await moddle.fromXML(prepared.xml);
 
-    const task = rootElement.rootElements[0]?.flowElements.find(
+    const processElement = rootElement.rootElements.find(
+      (element) => (element as { $type?: string }).$type === 'bpmn:Process',
+    );
+    const task = processElement?.flowElements.find(
       (element) => element.$attrs['bs:choreo'] === 'choreographyTask',
     );
     expect(task?.$attrs['bs:participants']).toContain('Покупатель');

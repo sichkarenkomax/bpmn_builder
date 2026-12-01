@@ -8,6 +8,16 @@ export interface InspectorElement {
   choreography: 'choreographyTask' | 'subChoreography' | '';
   /** Подписи участников задачи хореографии по порядку дорожек. */
   choreographyParticipants: string;
+  /** Все участники документа хореографии. */
+  choreographyParticipantList: { id: string; name: string }[];
+  /** Участники конкретной задачи: только из них выбирается инициатор. */
+  choreographyTaskParticipants: { id: string; name: string }[];
+  /** ID инициатора задачи хореографии. */
+  choreographyInitiator: string;
+  /** Название инициирующего сообщения. */
+  choreographyInitiatingMessage: string;
+  /** Название сообщения-ответа; пусто — ответа нет. */
+  choreographyResponseMessage: string;
   customType: string;
   markdown: string;
   documentation: string;

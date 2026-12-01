@@ -22,6 +22,7 @@ from app.bpmn.model import (
     Flow,
     FlowType,
     Lane,
+    MessageDefinition,
     Node,
     NodeType,
     Process,
@@ -70,6 +71,8 @@ def serialize_bpmn(document: BpmnDocument) -> str:
     _emit_categories(definitions, document)
     for error in document.errors:
         _emit_error(definitions, error)
+    for message in document.messages:
+        _emit_message(definitions, message)
     if document.collaboration is not None:
         _emit_collaboration(definitions, document.collaboration)
     for choreography in document.choreographies:
@@ -240,6 +243,10 @@ def _emit_error(parent: etree._Element, error: ErrorDefinition) -> None:
     _sub(parent, "error", id=error.id, name=error.name, errorCode=error.error_code)
 
 
+def _emit_message(parent: etree._Element, message: MessageDefinition) -> None:
+    _sub(parent, "message", id=message.id, name=message.name)
+
+
 def _emit_flow(parent: etree._Element, flow: Flow) -> None:
     # У ассоциации в BPMN нет атрибута name — только id, концы и направление.
     name = None if flow.type is FlowType.ASSOCIATION else flow.name
@@ -247,6 +254,8 @@ def _emit_flow(parent: etree._Element, flow: Flow) -> None:
     _emit_documentation(element, flow.documentation)
     element.set("sourceRef", flow.source_ref)
     element.set("targetRef", flow.target_ref)
+    if flow.message_ref:
+        element.set("messageRef", flow.message_ref)
     if flow.condition is not None:
         condition = _sub(element, "conditionExpression")
         condition.set(

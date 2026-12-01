@@ -446,12 +446,51 @@ export function PropertiesPanel({
       {element.choreography ? (
         <Field
           label="Участники"
-          hint="Инициатор — первый участник; дорожки задаются типом схемы, а не свойствами задачи."
+          hint="Участники задачи показаны дорожками; править список — в «Участниках» на панели."
         >
           <output className="inspector__readonly">
             {element.choreographyParticipants || 'участники не заданы'}
           </output>
         </Field>
+      ) : null}
+      {element.choreography === 'choreographyTask' ? (
+        <>
+          <Field label="Инициатор" hint="Участник, который отправляет инициирующее сообщение.">
+            <select
+              aria-label="Инициатор"
+              value={element.choreographyInitiator}
+              onChange={(event) => onChange({ choreographyInitiator: event.target.value })}
+            >
+              {element.choreographyTaskParticipants.map((participant) => (
+                <option key={participant.id} value={participant.id}>
+                  {participant.name || participant.id}
+                </option>
+              ))}
+            </select>
+          </Field>
+          <Field
+            label="Инициирующее сообщение"
+            hint="Название сообщения запроса. Хранится в bpmn:message и не теряется при сохранении."
+          >
+            <input
+              aria-label="Инициирующее сообщение"
+              value={element.choreographyInitiatingMessage}
+              placeholder="например, Заказ"
+              onChange={(event) => onChange({ choreographyInitiatingMessage: event.target.value })}
+            />
+          </Field>
+          <Field
+            label="Сообщение-ответ"
+            hint="Необязательный ответ второго участника. Очистите поле, чтобы оставить только запрос."
+          >
+            <input
+              aria-label="Сообщение-ответ"
+              value={element.choreographyResponseMessage}
+              placeholder="пусто — без ответа"
+              onChange={(event) => onChange({ choreographyResponseMessage: event.target.value })}
+            />
+          </Field>
+        </>
       ) : null}
       {element.customType ? (
         <Field
