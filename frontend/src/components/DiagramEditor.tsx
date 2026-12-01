@@ -158,6 +158,7 @@ import {
 import { choreographyModule } from '../lib/choreography-palette';
 import { choreographyRestrictionsModule } from '../lib/choreography-restrictions';
 import { renderChoreographyShape, styleChoreographyConnection } from '../lib/choreography-render';
+import { ChoreographyParticipantNameDialog } from './ChoreographyParticipantNameDialog';
 import { ChoreographyParticipantsDialog } from './ChoreographyParticipantsDialog';
 import { CustomTypesDialog } from './CustomTypesDialog';
 import { isElementLocked } from '../lib/lock';
@@ -1828,7 +1829,7 @@ export function DiagramEditor({
           applyAnnotationStyle(gfx, { fill, stroke });
         } else {
           for (const child of gfx?.querySelectorAll<SVGElement>('.djs-visual > *') ?? []) {
-            if (child.tagName === 'text') {
+            if (child.tagName === 'text' || child.hasAttribute('data-bs-choreo')) {
               continue;
             }
             if (fill) {
@@ -1879,6 +1880,7 @@ export function DiagramEditor({
   const [resizeSettingsOpen, setResizeSettingsOpen] = useState(false);
   const [customTypesOpen, setCustomTypesOpen] = useState(false);
   const [participantsOpen, setParticipantsOpen] = useState(false);
+  const [participantEditor, setParticipantEditor] = useState<ChoreographyParticipant | null>(null);
   // Редактор работает в одном из двух режимов: процесс или хореография.
   const [choreographyDiagram, setChoreographyDiagram] = useState(false);
   const [customTypes, setCustomTypes] = useState<CustomType[]>(() => loadCustomTypes());
@@ -1941,6 +1943,53 @@ export function DiagramEditor({
     setMouseMode(loadCanvasMouseMode());
     setReplaceMenu(null);
   };
+
+  // Двойной клик по дорожке участника на холсте открывает переименование.
+  // Слушаем на window, а не на самой полосе: bpmn-js перерисовывает фигуру
+  // после первого клика, и обработчик на пересозданном SVG-узле терялся бы.
+  useEffect(() => {
+    const onDoubleClick = (event: MouseEvent) => {
+      const target = event.target;
+      if (!(target instanceof Element)) {
+        return;
+      }
+      if (target.closest('input, textarea, select, [contenteditable="true"]')) {
+        return;
+      }
+      const node = target.closest('[data-element-id]');
+      const id = node?.getAttribute('data-element-id');
+      const modeler = modelerRef.current;
+      if (!node || !id || !modeler) {
+        return;
+      }
+      const element = modeler.get<ElementRegistryLike>('elementRegistry').get(id);
+      if (!element || !choreographyKind(element.businessObject)) {
+        return;
+      }
+      const participants = readChoreographyParticipants(element.businessObject);
+      if (participants.length === 0) {
+        return;
+      }
+      const box = node.getBoundingClientRect();
+      if (box.height <= 0) {
+        return;
+      }
+      const relativeY = (event.clientY - box.top) / box.height;
+      const band = relativeY < 0.3 ? participants[0] : relativeY > 0.7 ? participants[1] : null;
+      if (!band) {
+        return;
+      }
+      event.preventDefault();
+      event.stopPropagation();
+      const definitionsNode = findDefinitions(modeler);
+      const participant =
+        readChoreographyParticipantRegistry(definitionsNode).find((item) => item.id === band.id) ??
+        band;
+      setParticipantEditor(participant);
+    };
+    window.addEventListener('dblclick', onDoubleClick, true);
+    return () => window.removeEventListener('dblclick', onDoubleClick, true);
+  }, []);
 
   const persist = useCallback(async () => {
     const modeler = modelerRef.current;
@@ -4431,6 +4480,20 @@ export function DiagramEditor({
     );
   };
 
+  const renameChoreographyParticipant = (name: string) => {
+    const modeler = modelerRef.current;
+    if (!modeler || !participantEditor) {
+      return;
+    }
+    const definitionsNode = findDefinitions(modeler);
+    const registry = readChoreographyParticipantRegistry(definitionsNode);
+    const next = registry.map((participant) =>
+      participant.id === participantEditor.id ? { ...participant, name } : participant,
+    );
+    setParticipantEditor(null);
+    saveChoreographyParticipants(next);
+  };
+
   const saveChoreographyParticipants = (next: ChoreographyParticipant[]) => {
     const modeler = modelerRef.current;
     if (!modeler) {
@@ -5306,6 +5369,11 @@ export function DiagramEditor({
           notify('success', 'Значения сохранены для новых схем');
         }}
         onClose={() => setResizeSettingsOpen(false)}
+      />
+      <ChoreographyParticipantNameDialog
+        participant={participantEditor}
+        onSave={renameChoreographyParticipant}
+        onClose={() => setParticipantEditor(null)}
       />
       <ChoreographyParticipantsDialog
         open={participantsOpen}

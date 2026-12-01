@@ -363,6 +363,11 @@ export function applyThemeToGfx(
   // оставаться обычной толщины.
   let isBorder = isEndEvent;
   for (const child of visual.querySelectorAll<SVGElement>(':scope > *')) {
+    // Полосы, конверты и хит-зоны хореографии рисуются отдельным слоем и
+    // имеют собственные цвета; тема не должна заливать их белым.
+    if (child.hasAttribute('data-bs-choreo')) {
+      continue;
+    }
     if (child.tagName === 'text' || child.classList.contains('djs-label')) {
       continue;
     }

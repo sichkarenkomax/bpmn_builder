@@ -66,6 +66,25 @@ test('хореография: дорожки участников, палитр�
     await participantsDialog.getByLabel('Название участника 1').fill('Клиент');
     await participantsDialog.getByRole('button', { name: 'Сохранить участников' }).click();
     await expect(first.locator('text', { hasText: 'Клиент' })).toHaveCount(1);
+    // Инициатор выделен стрелкой, подписью и белой дорожкой; получатель серый.
+    await expect(first.locator('text', { hasText: '▶ Поставщик' })).toHaveCount(1);
+    await expect(first.locator('text', { hasText: 'инициатор' })).toHaveCount(1);
+    // Внешние углы задачи остаются скруглёнными: полосы рисуются путём, не rect.
+    const topBand = first.locator('path[data-bs-band-fill="top"]');
+    await expect(topBand).toHaveCount(1);
+    await expect(topBand).toHaveAttribute('d', /Q/);
+
+    // Участника можно переименовать прямо с холста двойным кликом по дорожке.
+    const bandBox = await first.locator('[data-bs-participant-id]').first().boundingBox();
+    await page.mouse.dblclick(
+      (bandBox?.x ?? 0) + (bandBox?.width ?? 0) / 2,
+      (bandBox?.y ?? 0) + (bandBox?.height ?? 0) / 2,
+    );
+    const nameDialog = page.getByRole('dialog', { name: 'Название участника' });
+    await expect(nameDialog.getByLabel('Имя участника')).toHaveValue('Клиент');
+    await nameDialog.getByLabel('Имя участника').fill('Заказчик');
+    await nameDialog.getByRole('button', { name: 'Сохранить имя' }).click();
+    await expect(first.locator('text', { hasText: 'Заказчик' })).toHaveCount(1);
     await expect(inspector.getByText('Атрибуты', { exact: true })).toHaveCount(0);
     await expect(inspector.getByText('Поведение', { exact: true })).toHaveCount(0);
     // Задаче хореографии нельзя назначить тип задачи процесса: ни в ПКМ-меню,
@@ -94,7 +113,7 @@ test('хореография: дорожки участников, палитр�
     expect(newId).toBeTruthy();
     const added = page.locator(`[data-element-id="${newId}"]`).first();
     await expect(added).toBeVisible();
-    await expect(added.locator('text', { hasText: 'Клиент' })).toHaveCount(1);
+    await expect(added.locator('text', { hasText: 'Заказчик' })).toHaveCount(1);
 
     // События в хореографии допустимы и должны переживать сохранение.
     await page.locator('.djs-palette [data-action="create.start-event"]').click();
@@ -117,7 +136,7 @@ test('хореография: дорожки участников, палитр�
     expect(savedXml).toContain('<bpmn:choreography');
     expect(savedXml).toContain('<bpmn:participantRef>Participant_1</bpmn:participantRef>');
     expect(savedXml).toContain('initiatingParticipantRef="Participant_2"');
-    expect(savedXml).toContain('name="Клиент"');
+    expect(savedXml).toContain('name="Заказчик"');
     expect(savedXml).toContain('<bpmn:messageFlowRef>');
     expect(savedXml).toMatch(/<bpmn:message[^>]*name="Запрос"/);
     expect(savedXml).toMatch(/<bpmn:message[^>]*name="Ответ"/);
@@ -132,10 +151,16 @@ test('хореография: дорожки участников, палитр�
     const restored = page.locator(`[data-element-id="${newId}"]`).first();
     await expect(restored).toBeVisible();
     await expect(restored).toContainText('Задача хореографии');
-    await expect(restored.locator('text', { hasText: 'Клиент' })).toHaveCount(1);
-    const taskBox = await page.locator('[data-element-id="ChoreographyTask_1"]').first().boundingBox();
+    await expect(restored.locator('text', { hasText: 'Заказчик' })).toHaveCount(1);
+    const taskBox = await page
+      .locator('[data-element-id="ChoreographyTask_1"]')
+      .first()
+      .boundingBox();
     expect(taskBox).not.toBeNull();
-    await page.mouse.click((taskBox?.x ?? 0) + 12, (taskBox?.y ?? 0) + 12);
+    await page.mouse.click(
+      (taskBox?.x ?? 0) + (taskBox?.width ?? 0) - 20,
+      (taskBox?.y ?? 0) + (taskBox?.height ?? 0) / 2,
+    );
     await expect(inspector.getByLabel('Инициатор')).toHaveValue('Participant_2');
     await expect(inspector.getByLabel('Инициирующее сообщение')).toHaveValue('Запрос');
     await expect(inspector.getByLabel('Сообщение-ответ')).toHaveValue('Ответ');
@@ -143,7 +168,7 @@ test('хореография: дорожки участников, палитр�
       page
         .locator('[data-element-id="ChoreographyTask_1"]')
         .first()
-        .locator('text', { hasText: 'Клиент' }),
+        .locator('text', { hasText: 'Заказчик' }),
     ).toHaveCount(1);
 
     const simulation = await request.post(`${API}/diagrams/${diagram.id}/simulate`, {
