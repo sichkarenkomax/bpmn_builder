@@ -36,9 +36,16 @@ test('хореография: дорожки участников, палитр�
     await expect(
       page.locator('.djs-palette [data-action="create-sub-choreography"]'),
     ).toBeVisible();
-    // Хореография — отдельный режим: элементов процесса в палитре нет.
+    // В хореографии есть события, шлюзы и артефакты, но нет задачи/пула процесса.
+    await expect(page.locator('.djs-palette [data-action="create.start-event"]')).toBeVisible();
+    await expect(page.locator('.djs-palette [data-action="create.end-event"]')).toBeVisible();
+    await expect(
+      page.locator('.djs-palette [data-action="create.exclusive-gateway"]'),
+    ).toBeVisible();
     await expect(page.locator('.djs-palette [data-action="create.task"]')).toHaveCount(0);
-    await expect(page.locator('.djs-palette [data-action="create.start-event"]')).toHaveCount(0);
+    await expect(
+      page.locator('.djs-palette [data-action="create.participant-expanded"]'),
+    ).toHaveCount(0);
 
     // У задачи хореографии нет свойств задачи процесса.
     await first.click();
@@ -76,6 +83,16 @@ test('хореография: дорожки участников, палитр�
     await expect(added).toBeVisible();
     await expect(added.locator('text', { hasText: 'Покупатель' })).toHaveCount(1);
 
+    // События в хореографии допустимы и должны переживать сохранение.
+    await page.locator('.djs-palette [data-action="create.start-event"]').click();
+    await page.locator('.djs-container').click({ position: { x: 700, y: 420 } });
+    const withEvent = await page
+      .locator('[data-element-id]')
+      .evaluateAll((nodes) => nodes.map((node) => node.getAttribute('data-element-id')));
+    const eventId = withEvent.find((id) => id && !afterIds.includes(id));
+    expect(eventId).toBeTruthy();
+    await expect(page.locator(`[data-element-id="${eventId}"]`).first()).toBeVisible();
+
     await Promise.all([
       page.waitForResponse(
         (response) =>
@@ -93,9 +110,11 @@ test('хореография: дорожки участников, палитр�
     expect(savedXml).toContain('<bpmn:messageFlowRef>');
     expect(savedXml).not.toContain('bs:choreo');
     expect(savedXml.match(/<bpmn:choreographyTask/g)).toHaveLength(3);
+    expect(savedXml).toContain('<bpmn:startEvent');
 
     await page.reload();
     await expect(page.locator('[data-element-id="ChoreographyTask_1"]').first()).toBeVisible();
+    await expect(page.locator(`[data-element-id="${eventId}"]`).first()).toBeVisible();
     const restored = page.locator(`[data-element-id="${newId}"]`).first();
     await expect(restored).toBeVisible();
     await expect(restored).toContainText('Задача хореографии');

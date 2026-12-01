@@ -10,19 +10,25 @@
     <bpmn:participant id="Participant_2" name="Поставщик" />
     <bpmn:messageFlow id="MessageFlow_1" sourceRef="Participant_1" targetRef="Participant_2" />
     <bpmn:messageFlow id="MessageFlow_2" sourceRef="Participant_2" targetRef="Participant_1" />
+    <bpmn:startEvent id="Start_1" name="Начало" />
     <bpmn:choreographyTask id="ChoreographyTask_1" name="Оформить заказ"
                            initiatingParticipantRef="Participant_1">
       <bpmn:participantRef>Participant_1</bpmn:participantRef>
       <bpmn:participantRef>Participant_2</bpmn:participantRef>
       <bpmn:messageFlowRef>MessageFlow_1</bpmn:messageFlowRef>
     </bpmn:choreographyTask>
+    <bpmn:exclusiveGateway id="Gateway_1" name="Заказ подтверждён?" />
     <bpmn:choreographyTask id="ChoreographyTask_2" name="Отгрузить товар"
                            initiatingParticipantRef="Participant_2">
       <bpmn:participantRef>Participant_1</bpmn:participantRef>
       <bpmn:participantRef>Participant_2</bpmn:participantRef>
       <bpmn:messageFlowRef>MessageFlow_2</bpmn:messageFlowRef>
     </bpmn:choreographyTask>
-    <bpmn:sequenceFlow id="Flow_1" sourceRef="ChoreographyTask_1" targetRef="ChoreographyTask_2" />
+    <bpmn:endEvent id="End_1" name="Завершено" />
+    <bpmn:sequenceFlow id="Flow_0" sourceRef="Start_1" targetRef="ChoreographyTask_1" />
+    <bpmn:sequenceFlow id="Flow_1" sourceRef="ChoreographyTask_1" targetRef="Gateway_1" />
+    <bpmn:sequenceFlow id="Flow_2" sourceRef="Gateway_1" targetRef="ChoreographyTask_2" />
+    <bpmn:sequenceFlow id="Flow_3" sourceRef="ChoreographyTask_2" targetRef="End_1" />
   </bpmn:choreography>
   <bpmndi:BPMNDiagram id="BPMNDiagram_1">
     <bpmndi:BPMNPlane id="BPMNPlane_1" bpmnElement="Choreography_1">
@@ -32,11 +38,20 @@
       <bpmndi:BPMNShape id="Participant_2_di" bpmnElement="Participant_2" isHorizontal="true">
         <dc:Bounds x="100" y="100" width="800" height="0" />
       </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Start_1_di" bpmnElement="Start_1">
+        <dc:Bounds x="100" y="162" width="36" height="36" />
+      </bpmndi:BPMNShape>
       <bpmndi:BPMNShape id="ChoreographyTask_1_di" bpmnElement="ChoreographyTask_1">
-        <dc:Bounds x="160" y="140" width="160" height="80" />
+        <dc:Bounds x="180" y="140" width="160" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Gateway_1_di" bpmnElement="Gateway_1">
+        <dc:Bounds x="390" y="155" width="50" height="50" />
       </bpmndi:BPMNShape>
       <bpmndi:BPMNShape id="ChoreographyTask_2_di" bpmnElement="ChoreographyTask_2">
-        <dc:Bounds x="420" y="140" width="160" height="80" />
+        <dc:Bounds x="490" y="140" width="160" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="End_1_di" bpmnElement="End_1">
+        <dc:Bounds x="700" y="162" width="36" height="36" />
       </bpmndi:BPMNShape>
       <bpmndi:BPMNEdge id="MessageFlow_1_di" bpmnElement="MessageFlow_1">
         <di:waypoint x="300" y="100" />
@@ -46,9 +61,21 @@
         <di:waypoint x="600" y="240" />
         <di:waypoint x="660" y="240" />
       </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_0_di" bpmnElement="Flow_0">
+        <di:waypoint x="136" y="180" />
+        <di:waypoint x="180" y="180" />
+      </bpmndi:BPMNEdge>
       <bpmndi:BPMNEdge id="Flow_1_di" bpmnElement="Flow_1">
-        <di:waypoint x="320" y="180" />
-        <di:waypoint x="420" y="180" />
+        <di:waypoint x="340" y="180" />
+        <di:waypoint x="390" y="180" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_2_di" bpmnElement="Flow_2">
+        <di:waypoint x="440" y="180" />
+        <di:waypoint x="490" y="180" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="Flow_3_di" bpmnElement="Flow_3">
+        <di:waypoint x="650" y="180" />
+        <di:waypoint x="700" y="180" />
       </bpmndi:BPMNEdge>
     </bpmndi:BPMNPlane>
   </bpmndi:BPMNDiagram>

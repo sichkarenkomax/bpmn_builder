@@ -59,19 +59,12 @@ const SUB_ICON =
       '<path d="M9 11v4M7.5 13.5h3" stroke="#1f2937" stroke-width="0.8"/></svg>',
   );
 
-/** Штатные элементы процесса в хореографии не нужны — убираем их из палитры. */
-const PROCESS_ENTRIES = [
-  'create.start-event',
-  'create.intermediate-event',
-  'create.end-event',
-  'create.exclusive-gateway',
-  'create.task',
-  'create.data-object',
-  'create.data-store',
-  'create.subprocess-expanded',
-  'create.participant-expanded',
-  'create.group',
-];
+/**
+ * В хореографии допустимы события, шлюзы, артефакты и сами хореографические
+ * активности, а обычная задача/подпроцесс процесса и пул — нет: их роль здесь
+ * играют задача хореографии и участники-дорожки.
+ */
+const HIDDEN_ENTRIES = ['create.task', 'create.subprocess-expanded', 'create.participant-expanded'];
 
 export class ChoreographyPaletteProvider {
   static $inject = ['palette', 'create', 'elementFactory'];
@@ -93,7 +86,7 @@ export class ChoreographyPaletteProvider {
       return {};
     }
     return (entries) => {
-      for (const key of PROCESS_ENTRIES) {
+      for (const key of HIDDEN_ENTRIES) {
         delete entries[key];
       }
       return { ...entries, ...this.entries() };

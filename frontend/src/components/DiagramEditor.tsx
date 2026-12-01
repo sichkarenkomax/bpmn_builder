@@ -140,6 +140,7 @@ import {
 import { customTypesModule } from '../lib/custom-palette';
 import {
   choreographyKind,
+  isChoreographyMode,
   prepareForModeler,
   readChoreographyParticipants,
   serializeChoreography,
@@ -1373,6 +1374,16 @@ async function saveXmlForStorage(modeler: Modeler, format: boolean): Promise<{ x
     return result;
   }
   return { ...result, xml: serializeChoreography(result.xml) };
+}
+
+/** В хореографии заменять события/шлюзы на задачи процесса нельзя. */
+const PROCESS_ONLY_REPLACE =
+  /(?:^|-)(?:task|subprocess|participant|transaction)(?:-|$)|call-activity|ad-hoc/;
+
+function replaceEntryList(entries: Record<string, ReplaceEntry>): ReplaceEntry[] {
+  return Object.entries(entries)
+    .filter(([key]) => !isChoreographyMode() || !PROCESS_ONLY_REPLACE.test(key))
+    .map(([, entry]) => entry);
 }
 
 function rebuildPalette(modeler: Modeler): void {
@@ -3536,7 +3547,7 @@ export function DiagramEditor({
             return;
           }
           try {
-            const entries = Object.values(provider.getPopupMenuEntries(element));
+            const entries = replaceEntryList(provider.getPopupMenuEntries(element));
             if (entries.length > 0) {
               const point = pointerRef.current ?? { x: 240, y: 160 };
               setMenu(null);
@@ -3879,7 +3890,7 @@ export function DiagramEditor({
       const replaceProvider = modeler.get<ReplaceMenuProviderLike>('replaceMenuProvider', false);
       let replaceEntries: ReplaceEntry[] = [];
       try {
-        replaceEntries = Object.values(replaceProvider?.getPopupMenuEntries(target) ?? {});
+        replaceEntries = replaceEntryList(replaceProvider?.getPopupMenuEntries(target) ?? {});
       } catch {
         replaceEntries = [];
       }
