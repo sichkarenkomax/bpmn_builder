@@ -30,11 +30,16 @@ def test_choreography_is_parsed_with_participants_and_flows() -> None:
         "Покупатель",
         "Поставщик",
     ]
+    # В хореографии живут не только активности: события и шлюзы тоже допустимы.
     assert [node.type for node in choreography.nodes] == [
+        NodeType.START_EVENT,
         NodeType.CHOREOGRAPHY_TASK,
+        NodeType.EXCLUSIVE_GATEWAY,
         NodeType.CHOREOGRAPHY_TASK,
+        NodeType.END_EVENT,
     ]
-    first = choreography.nodes[0]
+    first = choreography.nodes[1]
+    assert first is not None
     assert first.participant_refs == ["Participant_1", "Participant_2"]
     assert first.initiating_participant_ref == "Participant_1"
     assert first.message_flow_refs == ["MessageFlow_1"]
@@ -44,7 +49,12 @@ def test_choreography_is_parsed_with_participants_and_flows() -> None:
         "MessageFlow_1",
         "MessageFlow_2",
     ]
-    assert [flow.id for flow in choreography.flows] == ["Flow_1"]
+    assert [flow.id for flow in choreography.flows] == [
+        "Flow_0",
+        "Flow_1",
+        "Flow_2",
+        "Flow_3",
+    ]
 
 
 def test_choreography_source_is_returned_byte_for_byte() -> None:
