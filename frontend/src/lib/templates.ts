@@ -1,6 +1,6 @@
 import { buildEmptyDiagram, escapeXml, TARGET_NAMESPACE } from './empty-diagram';
 
-export type TemplateId = 'empty' | 'approval' | 'onboarding' | 'procurement';
+export type TemplateId = 'empty' | 'approval' | 'onboarding' | 'procurement' | 'choreography';
 
 export interface DiagramTemplate {
   id: TemplateId;
@@ -82,12 +82,66 @@ ${edgeXml.join('\n')}
 </bpmn:definitions>`;
 }
 
+/**
+ * Хореография: два участника и две задачи обмена сообщениями.
+ * Файл — настоящий `bpmn:choreography`, поэтому его понимают и другие редакторы.
+ */
+export function buildChoreographyDiagram(name = 'Хореография заказа'): string {
+  return `<?xml version="1.0" encoding="UTF-8"?>
+<bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL"
+                  xmlns:bpmndi="http://www.omg.org/spec/BPMN/20100524/DI"
+                  xmlns:dc="http://www.omg.org/spec/DD/20100524/DC"
+                  xmlns:di="http://www.omg.org/spec/DD/20100524/DI"
+                  id="Definitions_1"
+                  targetNamespace="${TARGET_NAMESPACE}">
+  <bpmn:choreography id="Choreography_1" name="${escapeXml(name)}">
+    <bpmn:participant id="Participant_1" name="Покупатель" />
+    <bpmn:participant id="Participant_2" name="Поставщик" />
+    <bpmn:messageFlow id="MessageFlow_1" sourceRef="Participant_1" targetRef="Participant_2" />
+    <bpmn:messageFlow id="MessageFlow_2" sourceRef="Participant_2" targetRef="Participant_1" />
+    <bpmn:choreographyTask id="ChoreographyTask_1" name="Оформить заказ"
+                           initiatingParticipantRef="Participant_1">
+      <bpmn:participantRef>Participant_1</bpmn:participantRef>
+      <bpmn:participantRef>Participant_2</bpmn:participantRef>
+      <bpmn:messageFlowRef>MessageFlow_1</bpmn:messageFlowRef>
+    </bpmn:choreographyTask>
+    <bpmn:choreographyTask id="ChoreographyTask_2" name="Отгрузить товар"
+                           initiatingParticipantRef="Participant_2">
+      <bpmn:participantRef>Participant_1</bpmn:participantRef>
+      <bpmn:participantRef>Participant_2</bpmn:participantRef>
+      <bpmn:messageFlowRef>MessageFlow_2</bpmn:messageFlowRef>
+    </bpmn:choreographyTask>
+    <bpmn:sequenceFlow id="Flow_1" sourceRef="ChoreographyTask_1" targetRef="ChoreographyTask_2" />
+  </bpmn:choreography>
+  <bpmndi:BPMNDiagram id="BPMNDiagram_1">
+    <bpmndi:BPMNPlane id="BPMNPlane_1" bpmnElement="Choreography_1">
+      <bpmndi:BPMNShape id="ChoreographyTask_1_di" bpmnElement="ChoreographyTask_1">
+        <dc:Bounds x="160" y="140" width="200" height="90" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="ChoreographyTask_2_di" bpmnElement="ChoreographyTask_2">
+        <dc:Bounds x="460" y="140" width="200" height="90" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNEdge id="Flow_1_di" bpmnElement="Flow_1">
+        <di:waypoint x="360" y="185" />
+        <di:waypoint x="460" y="185" />
+      </bpmndi:BPMNEdge>
+    </bpmndi:BPMNPlane>
+  </bpmndi:BPMNDiagram>
+</bpmn:definitions>`;
+}
+
 export const DIAGRAM_TEMPLATES: DiagramTemplate[] = [
   {
     id: 'empty',
     title: 'Пустой процесс',
     description: 'Чистый холст без элементов',
     build: () => buildEmptyDiagram('Новый процесс'),
+  },
+  {
+    id: 'choreography',
+    title: 'Хореография',
+    description: 'Два участника и задачи обмена сообщениями',
+    build: () => buildChoreographyDiagram(),
   },
   {
     id: 'approval',

@@ -7,13 +7,26 @@ function parse(xml: string): Document {
 }
 
 describe('DIAGRAM_TEMPLATES', () => {
-  it('все шаблоны — корректный XML с процессом и плоскостью', () => {
+  it('все шаблоны — корректный XML с корнем и плоскостью', () => {
     for (const template of DIAGRAM_TEMPLATES) {
       const document = parse(template.build());
       expect(document.querySelector('parsererror')).toBeNull();
-      expect(document.getElementsByTagName('bpmn:process')).toHaveLength(1);
+      const roots =
+        document.getElementsByTagName('bpmn:process').length +
+        document.getElementsByTagName('bpmn:choreography').length;
+      expect(roots).toBe(1);
       expect(document.getElementsByTagName('bpmndi:BPMNPlane')).toHaveLength(1);
     }
+  });
+
+  it('шаблон хореографии создаёт участников и задачи', () => {
+    const document = parse(
+      DIAGRAM_TEMPLATES.find((template) => template.id === 'choreography')?.build() ?? '',
+    );
+
+    expect(document.getElementsByTagName('bpmn:participant')).toHaveLength(2);
+    expect(document.getElementsByTagName('bpmn:choreographyTask')).toHaveLength(2);
+    expect(document.getElementsByTagName('bpmn:messageFlowRef')).toHaveLength(2);
   });
 
   it('линейный шаблон создаёт старт, задачи, конец и связи', () => {

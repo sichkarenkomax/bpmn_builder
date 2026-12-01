@@ -138,6 +138,9 @@ import {
   type CustomType,
 } from '../lib/custom-types';
 import { customTypesModule } from '../lib/custom-palette';
+import { prepareForModeler, serializeChoreography } from '../lib/choreography';
+import { choreographyModule } from '../lib/choreography-palette';
+import { renderChoreographyShape, styleChoreographyConnection } from '../lib/choreography-render';
 import { CustomTypesDialog } from './CustomTypesDialog';
 import { isElementLocked } from '../lib/lock';
 import {
@@ -1350,6 +1353,22 @@ function findDefinitions(modeler: Modeler): DefinitionsLike | undefined {
   return undefined;
 }
 
+/**
+ * Сериализует диаграмму для хранения: хореография хранится настоящим
+ * `bpmn:choreography`, а в памяти bpmn-js она остаётся процессом с маркерами.
+ */
+async function saveXmlForStorage(modeler: Modeler, format: boolean): Promise<{ xml?: string }> {
+  const result = (await modeler.saveXML({ format })) as { xml?: string };
+  if (!result.xml) {
+    return result;
+  }
+  return { ...result, xml: serializeChoreography(result.xml) };
+}
+
+function rebuildPalette(modeler: Modeler): void {
+  modeler.get<{ _rebuild?: () => void }>('palette')._rebuild?.();
+}
+
 function shapeBounds(element: DiagramElement | undefined) {
   if (
     !element ||
@@ -1697,6 +1716,8 @@ export function DiagramEditor({
         gfx.dataset['locked'] = isElementLocked(element.di) ? 'true' : '';
       }
       applyStyleToGfx(gfx, element.di, element.type);
+      renderChoreographyShape(gfx, element);
+      styleChoreographyConnection(gfx, element.businessObject);
       if (element.businessObject.$type === 'bpmn:TextAnnotation') {
         const annotationStyle = readExtendedStyle(element.di);
         renderAnnotationMarkdown(
@@ -1868,7 +1889,7 @@ export function DiagramEditor({
     saveAbortRef.current = controller;
     const timeout = window.setTimeout(() => controller.abort(), 20_000);
     try {
-      const result = (await modeler.saveXML({ format: true })) as { xml?: string };
+      const result = await saveXmlForStorage(modeler, true);
       if (!result.xml) {
         throw new Error('bpmn-js вернул пустой XML');
       }
@@ -1921,7 +1942,7 @@ export function DiagramEditor({
     const stem = `bpmn-${diagramId.slice(0, 8)}`;
     const done = (label: string) => notify('success', `Экспорт ${label} готов`);
     try {
-      const xmlResult = (await modeler.saveXML({ format: true })) as { xml?: string };
+      const xmlResult = await saveXmlForStorage(modeler, true);
       if (!xmlResult.xml) {
         throw new Error('bpmn-js вернул пустой XML');
       }
@@ -2020,7 +2041,7 @@ export function DiagramEditor({
     const scheduledAt = Date.now();
     localTimerRef.current = window.setTimeout(() => {
       localTimerRef.current = null;
-      void modeler.saveXML({ format: false }).then((result: { xml?: string }) => {
+      void saveXmlForStorage(modeler, false).then((result) => {
         // За время снимка могло пройти ручное сохранение: его черновик не нужен,
         // иначе после перезагрузки появится баннер «найден локальный черновик».
         if (result.xml && lastServerSaveRef.current <= scheduledAt) {
@@ -2786,6 +2807,7 @@ export function DiagramEditor({
         associationRoutingModule,
         associationRoutingBehaviorModule,
         customTypesModule,
+        choreographyModule,
         resizeModule,
         resizeAnchorModule,
         resizableOutlineModule,
@@ -2979,6 +3001,11 @@ export function DiagramEditor({
         scheduleFrameBackgrounds(modeler);
       }
       const changed = event.element;
+      if (changed) {
+        const changedGfx = event.gfx ?? elementRegistry.getGraphics(changed);
+        renderChoreographyShape(changedGfx, changed);
+        styleChoreographyConnection(changedGfx, changed.businessObject);
+      }
       if (changed?.businessObject?.$type === 'bpmn:TextAnnotation') {
         const style = readExtendedStyle(changed.di);
         renderAnnotationMarkdown(
@@ -3044,12 +3071,14 @@ export function DiagramEditor({
       scheduleServerSave();
     });
 
+    const prepared = prepareForModeler(initialXml);
     modeler
-      .importXML(initialXml)
+      .importXML(prepared.xml)
       .then(() => {
         if (disposed) {
           return;
         }
+        rebuildPalette(modeler);
         modeler.get<CanvasLike>('canvas').zoom('fit-viewport');
         setMinimapOpen(modeler.get<MinimapLike>('minimap').isOpen());
         const stored = readDiagramSettings(findDefinitions(modeler), resizeDefaultsRef.current);
@@ -4207,7 +4236,8 @@ export function DiagramEditor({
       return;
     }
     try {
-      await modeler.importXML(draft.xml);
+      await modeler.importXML(prepareForModeler(draft.xml).xml);
+      rebuildPalette(modeler);
       modeler.get<CanvasLike>('canvas').zoom('fit-viewport');
       setReady(true);
       setDraft(null);

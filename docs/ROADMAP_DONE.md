@@ -730,6 +730,33 @@
       кнопками «Заметка» и «Свои элементы»; заметка сразу открывает свойства
       для ввода Markdown. 1.6.2 — PR #41 стеком поверх PR #40.
 
+- [x] 1.6.3 Элементы хореографии: `bpmn:Choreography`, `bpmn:ChoreographyTask`,
+      `bpmn:SubChoreography` и участники с message flow; палитра, рендер,
+      переименование, сохранение и round-trip XML. **Закрыто 01.12.2026:**
+      `bpmn-js` не поддерживает хореографию корнем плоскости (BpmnTreeWalker
+      падает на `bpmn:Choreography`), поэтому добавлен адаптер
+      `lib/choreography.ts`. При загрузке хореография переводится в процесс с
+      маркерами `bs:choreo`/`bs:participants`/`bs:initiating`/`bs:message-flows`,
+      а `bs:choreography-message-flows` на `definitions` сохраняет потоки между
+      участниками — их концы не являются фигурами процесса. При сохранении
+      документ собирается обратно в настоящий `bpmn:choreography` с
+      `participant`, `choreographyTask`, `subChoreography`, `participantRef`,
+      `initiatingParticipantRef` и `messageFlowRef`; для новой задачи без
+      ссылки синтезируется message flow, иначе XSD не пропускает файл.
+      Геометрия (`BPMNShape`/`BPMNEdge`) переносится без изменений. Задачи
+      рисуются дорожками участников (`lib/choreography-render.ts`), палитра
+      даёт «Задачу хореографии» и «Подхореографию», шаблон «Хореография»
+      создаёт двух участников и две задачи. Backend — `Choreography` в модели,
+      разбор и сериализация, `messageFlow` в round-trip; валидация не считает
+      хореографию нарушением процесса, симуляция отвечает 400
+      `ChoreographyNotExecutable`. **Проверки:** 7 vitest (включая
+      bpmn-moddle round-trip маркеров), 5 pytest (разбор, XSD round-trip,
+      валидация, симуляция), E2E `choreography.spec.ts` (дорожки участников,
+      палитра, сохранение без `bs:choreo`, reload, сообщение симуляции),
+      `make check` — зелёные. **DoD:** хореография рисуется, сохраняется и
+      открывается заново без потери геометрии и участников; валидация молчит;
+      симуляция объясняет ограничение вместо 500.
+
 ### Спринт 2.1, 2.2, 2.4 — валидация: правила, API и отчёт
 
 - [x] 2.1.4 Правила шлюзов и событий: ветка exclusive/inclusive без условия,
