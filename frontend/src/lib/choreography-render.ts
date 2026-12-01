@@ -3,9 +3,12 @@
 // Всё рисуется в SVG внутри `.djs-visual`, поэтому попадает в SVG/PNG/PDF.
 
 import {
+  CHOREO_INITIATOR_ATTR,
   choreographyKind,
+  readChoreographyMessages,
   readChoreographyParticipants,
   type ChoreographyParticipant,
+  type ChoreographyMessage,
 } from './choreography';
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
@@ -18,6 +21,7 @@ interface ShapeLike {
 }
 
 const BAND_FILL = '#f1f5f9';
+const INITIATOR_FILL = '#ffffff';
 const BAND_LINE = '#94a3b8';
 const BAND_TEXT = '#334155';
 
@@ -38,16 +42,37 @@ export function renderChoreographyShape(gfx: SVGGElement | undefined, element: S
     return;
   }
 
-  const participants = readChoreographyParticipants(
-    element.businessObject as { $attrs?: Record<string, string> },
-  );
+  const carrier = element.businessObject as { $attrs?: Record<string, string> };
+  const participants = readChoreographyParticipants(carrier);
+  const initiator = carrier.$attrs?.[CHOREO_INITIATOR_ATTR] ?? participants[0]?.id ?? '';
   const band = Math.min(24, Math.max(18, Math.round(height / 4)));
 
   if (participants[0]) {
-    drawBand(visual, 0, width, band, participants[0], 'top');
+    drawBand(
+      visual,
+      0,
+      width,
+      band,
+      participants[0],
+      'top',
+      participants[0].id === initiator ? INITIATOR_FILL : BAND_FILL,
+    );
   }
   if (participants[1]) {
-    drawBand(visual, height - band, width, band, participants[1], 'bottom');
+    drawBand(
+      visual,
+      height - band,
+      width,
+      band,
+      participants[1],
+      'bottom',
+      participants[1].id === initiator ? INITIATOR_FILL : BAND_FILL,
+    );
+  }
+
+  const messages = readChoreographyMessages(carrier);
+  if (kind === 'choreographyTask' && messages.length > 0 && width >= 120) {
+    drawMessages(visual, width, band, messages);
   }
 
   if (kind === 'subChoreography') {
@@ -75,6 +100,7 @@ function drawBand(
   height: number,
   participant: ChoreographyParticipant,
   side: 'top' | 'bottom',
+  fill: string,
 ): void {
   const rect = document.createElementNS(SVG_NS, 'rect');
   rect.setAttribute(MARKER, side);
@@ -82,7 +108,7 @@ function drawBand(
   rect.setAttribute('y', String(y));
   rect.setAttribute('width', String(width));
   rect.setAttribute('height', String(height));
-  rect.setAttribute('fill', BAND_FILL);
+  rect.setAttribute('fill', fill);
   rect.setAttribute('stroke', 'none');
   rect.style.pointerEvents = 'none';
   visual.appendChild(rect);
@@ -106,6 +132,52 @@ function drawBand(
   text.style.pointerEvents = 'none';
   text.textContent = truncate(participant.name, width);
   visual.appendChild(text);
+}
+
+function drawMessages(
+  visual: SVGGElement,
+  width: number,
+  band: number,
+  messages: ChoreographyMessage[],
+): void {
+  messages.forEach((message, index) => {
+    const x = width - 10;
+    const y = band + 14 + index * 15;
+
+    const envelope = document.createElementNS(SVG_NS, 'rect');
+    envelope.setAttribute(MARKER, 'message');
+    envelope.setAttribute('x', String(x - 16));
+    envelope.setAttribute('y', String(y - 9));
+    envelope.setAttribute('width', '16');
+    envelope.setAttribute('height', '11');
+    envelope.setAttribute('fill', '#ffffff');
+    envelope.setAttribute('stroke', BAND_TEXT);
+    envelope.setAttribute('stroke-width', '0.8');
+    envelope.style.pointerEvents = 'none';
+    visual.appendChild(envelope);
+
+    const flap = document.createElementNS(SVG_NS, 'path');
+    flap.setAttribute(MARKER, 'message');
+    flap.setAttribute('d', `M${x - 16},${y - 8} L${x - 8},${y - 3} L${x},${y - 8}`);
+    flap.setAttribute('fill', 'none');
+    flap.setAttribute('stroke', BAND_TEXT);
+    flap.setAttribute('stroke-width', '0.8');
+    flap.style.pointerEvents = 'none';
+    visual.appendChild(flap);
+
+    const label = document.createElementNS(SVG_NS, 'text');
+    label.setAttribute(MARKER, 'message');
+    label.setAttribute('x', String(x - 21));
+    label.setAttribute('y', String(y + 2));
+    label.setAttribute('text-anchor', 'end');
+    label.setAttribute('font-size', '10');
+    label.setAttribute('fill', BAND_TEXT);
+    label.setAttribute('xml:space', 'preserve');
+    label.style.pointerEvents = 'none';
+    const prefix = message.kind === 'response' ? '↩ ' : '';
+    label.textContent = `${prefix}${truncate(message.name || 'сообщение', width / 2)}`;
+    visual.appendChild(label);
+  });
 }
 
 function drawCollapsedMarker(visual: SVGGElement, width: number, height: number): void {

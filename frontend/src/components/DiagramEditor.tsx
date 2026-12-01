@@ -139,15 +139,26 @@ import {
 } from '../lib/custom-types';
 import { customTypesModule } from '../lib/custom-palette';
 import {
+  CHOREO_INITIATOR_ATTR,
+  CHOREO_MESSAGES_ATTR,
+  CHOREO_MESSAGE_FLOWS_ATTR,
+  CHOREO_PARTICIPANTS_ATTR,
+  CHOREO_REGISTRY_ATTR,
   choreographyKind,
+  setChoreographyContext,
   isChoreographyMode,
   prepareForModeler,
+  readChoreographyMessages,
+  readChoreographyParticipantRegistry,
   readChoreographyParticipants,
   serializeChoreography,
+  type ChoreographyMessage,
+  type ChoreographyParticipant,
 } from '../lib/choreography';
 import { choreographyModule } from '../lib/choreography-palette';
 import { choreographyRestrictionsModule } from '../lib/choreography-restrictions';
 import { renderChoreographyShape, styleChoreographyConnection } from '../lib/choreography-render';
+import { ChoreographyParticipantsDialog } from './ChoreographyParticipantsDialog';
 import { CustomTypesDialog } from './CustomTypesDialog';
 import { isElementLocked } from '../lib/lock';
 import {
@@ -1270,8 +1281,12 @@ type SaveState =
 const AUTOSAVE_DEBOUNCE_MS = 1500;
 const LOCAL_DRAFT_DEBOUNCE_MS = 400;
 
-function toInspector(element: DiagramElement): InspectorElement {
+function toInspector(element: DiagramElement, definitions?: DefinitionsLike): InspectorElement {
   const bo = element.businessObject;
+  const participants = readChoreographyParticipants(bo);
+  const messages = readChoreographyMessages(bo);
+  const initiating = messages.find((message) => message.kind === 'initiating');
+  const response = messages.find((message) => message.kind === 'response');
   const loop = bo.loopCharacteristics;
   const isDefaultFlow =
     bo.$type === 'bpmn:SequenceFlow' && element.source?.businessObject.default?.id === bo.id;
@@ -1281,9 +1296,15 @@ function toInspector(element: DiagramElement): InspectorElement {
     type: bo.$type,
     name: bo.name ?? '',
     choreography: choreographyKind(bo) ?? '',
-    choreographyParticipants: readChoreographyParticipants(bo)
-      .map((participant) => participant.name)
-      .join(' → '),
+    choreographyParticipants: participants.map((participant) => participant.name).join(' → '),
+    choreographyParticipantList:
+      readChoreographyParticipantRegistry(definitions).length > 0
+        ? readChoreographyParticipantRegistry(definitions)
+        : participants,
+    choreographyTaskParticipants: participants,
+    choreographyInitiator: bo.$attrs?.[CHOREO_INITIATOR_ATTR] ?? participants[0]?.id ?? '',
+    choreographyInitiatingMessage: initiating?.name ?? '',
+    choreographyResponseMessage: response?.name ?? '',
     customType: readCustomTypeId(bo),
     markdown: readAnnotationMarkdown(bo),
     documentation: bo.documentation?.[0]?.text ?? '',
@@ -1384,6 +1405,34 @@ function replaceEntryList(entries: Record<string, ReplaceEntry>): ReplaceEntry[]
   return Object.entries(entries)
     .filter(([key]) => !isChoreographyMode() || !PROCESS_ONLY_REPLACE.test(key))
     .map(([, entry]) => entry);
+}
+
+/**
+ * Пишет `bs:*` атрибуты одной undo-командой. Штатный modeling.updateProperties
+ * не умеет менять содержимое `$attrs`, поэтому используем тот же приём, что и
+ * для Markdown заметок.
+ */
+function writeChoreographyAttrs(
+  modeler: Modeler,
+  element: DiagramElement,
+  patch: Record<string, string | undefined>,
+): void {
+  const attrs = (element.businessObject.$attrs ??= {});
+  const target = {
+    get: (name: string) => attrs[name],
+    set: (name: string, value: unknown) => {
+      if (value === undefined || value === '') {
+        delete attrs[name];
+      } else {
+        attrs[name] = String(value);
+      }
+    },
+  };
+  modeler.get<CommandStackLike>('commandStack').execute('element.updateModdleProperties', {
+    element,
+    moddleElement: target,
+    properties: patch,
+  });
 }
 
 function rebuildPalette(modeler: Modeler): void {
@@ -1829,6 +1878,7 @@ export function DiagramEditor({
   const [themeOpen, setThemeOpen] = useState(false);
   const [resizeSettingsOpen, setResizeSettingsOpen] = useState(false);
   const [customTypesOpen, setCustomTypesOpen] = useState(false);
+  const [participantsOpen, setParticipantsOpen] = useState(false);
   // Редактор работает в одном из двух режимов: процесс или хореография.
   const [choreographyDiagram, setChoreographyDiagram] = useState(false);
   const [customTypes, setCustomTypes] = useState<CustomType[]>(() => loadCustomTypes());
@@ -3697,6 +3747,44 @@ export function DiagramEditor({
         },
       });
     }
+    if (choreographyKind(bo)) {
+      const attrsPatch: Record<string, string | undefined> = {};
+      if (patch.choreographyInitiator !== undefined) {
+        attrsPatch[CHOREO_INITIATOR_ATTR] = patch.choreographyInitiator || undefined;
+      }
+      if (
+        patch.choreographyInitiatingMessage !== undefined ||
+        patch.choreographyResponseMessage !== undefined
+      ) {
+        const current = readChoreographyMessages(bo);
+        const initiating = current.find((message) => message.kind === 'initiating');
+        const response = current.find((message) => message.kind === 'response');
+        const taskId = bo.id ?? element.id;
+        const initiatingName = patch.choreographyInitiatingMessage ?? initiating?.name ?? '';
+        const responseName = patch.choreographyResponseMessage ?? response?.name ?? '';
+        const messages: ChoreographyMessage[] = [
+          {
+            flowId: initiating?.flowId || `${taskId}_MessageFlow_1`,
+            messageId: initiating?.messageId || `Message_${taskId}_1`,
+            name: initiatingName,
+            kind: 'initiating',
+          },
+        ];
+        if (responseName.trim()) {
+          messages.push({
+            flowId: response?.flowId || `${taskId}_MessageFlow_2`,
+            messageId: response?.messageId || `Message_${taskId}_2`,
+            name: responseName,
+            kind: 'response',
+          });
+        }
+        attrsPatch[CHOREO_MESSAGES_ATTR] = JSON.stringify(messages);
+        attrsPatch[CHOREO_MESSAGE_FLOWS_ATTR] = messages.map((message) => message.flowId).join(',');
+      }
+      if (Object.keys(attrsPatch).length > 0) {
+        writeChoreographyAttrs(modeler, element, attrsPatch);
+      }
+    }
     if (patch.assignee !== undefined) {
       props['assignee'] = patch.assignee || undefined;
     }
@@ -4297,7 +4385,9 @@ export function DiagramEditor({
     setDraft(null);
   };
 
-  const selectedInspector = selected ? toInspector(selected) : null;
+  const definitions = modelerRef.current ? findDefinitions(modelerRef.current) : undefined;
+  const selectedInspector = selected ? toInspector(selected, definitions) : null;
+  const choreographyParticipantsDoc = readChoreographyParticipantRegistry(definitions);
   const selectedPoolStages =
     selected?.type === 'bpmn:Participant' ? stageForPool(stages, selected.id) : [];
   const addTextAnnotation = () => {
@@ -4339,6 +4429,56 @@ export function DiagramEditor({
       'info',
       'Заметка добавлена. Введите текст в «Свойствах» — Markdown отформатируется на холсте.',
     );
+  };
+
+  const saveChoreographyParticipants = (next: ChoreographyParticipant[]) => {
+    const modeler = modelerRef.current;
+    if (!modeler) {
+      return;
+    }
+    const definitionsNode = findDefinitions(modeler);
+    if (definitionsNode) {
+      const attrs = (definitionsNode.$attrs ??= {});
+      attrs[CHOREO_REGISTRY_ATTR] = JSON.stringify(next);
+    }
+    const registry = modeler.get<ElementRegistryLike>('elementRegistry');
+    for (const element of registry.getAll()) {
+      const bo = element.businessObject;
+      if (!choreographyKind(bo)) {
+        continue;
+      }
+      const own = readChoreographyParticipants(bo);
+      const merged = own
+        .map((participant) => next.find((item) => item.id === participant.id))
+        .filter((participant): participant is ChoreographyParticipant => Boolean(participant));
+      for (const participant of next) {
+        if (merged.length >= 2) {
+          break;
+        }
+        if (!merged.some((item) => item.id === participant.id)) {
+          merged.push(participant);
+        }
+      }
+      if (merged.length < 2) {
+        continue;
+      }
+      const currentInitiator = bo.$attrs?.[CHOREO_INITIATOR_ATTR];
+      const initiator = merged.some((item) => item.id === currentInitiator)
+        ? currentInitiator
+        : merged[0]?.id;
+      writeChoreographyAttrs(modeler, element, {
+        [CHOREO_PARTICIPANTS_ATTR]: JSON.stringify(merged),
+        [CHOREO_INITIATOR_ATTR]: initiator,
+      });
+    }
+    setChoreographyContext(true, next);
+    rebuildPalette(modeler);
+    setParticipantsOpen(false);
+    setRevision((value) => value + 1);
+    setSave({ kind: 'dirty' });
+    scheduleLocalDraft();
+    scheduleServerSave();
+    notify('success', `Участников хореографии: ${next.length}`);
   };
 
   const saveCustomTypeSet = (next: CustomType[]) => {
@@ -4411,7 +4551,18 @@ export function DiagramEditor({
               <span aria-hidden="true">🗒</span>
               <span className="ghost-button__label">Заметка</span>
             </button>
-            {choreographyDiagram ? null : (
+            {choreographyDiagram ? (
+              <button
+                type="button"
+                className="ghost-button ghost-button--small"
+                title="Участники хореографии: добавить, переименовать, удалить"
+                aria-label="Участники"
+                onClick={() => setParticipantsOpen(true)}
+              >
+                <span aria-hidden="true">👥</span>
+                <span className="ghost-button__label">Участники</span>
+              </button>
+            ) : (
               <button
                 type="button"
                 className="ghost-button ghost-button--small"
@@ -5155,6 +5306,12 @@ export function DiagramEditor({
           notify('success', 'Значения сохранены для новых схем');
         }}
         onClose={() => setResizeSettingsOpen(false)}
+      />
+      <ChoreographyParticipantsDialog
+        open={participantsOpen}
+        participants={choreographyParticipantsDoc}
+        onSave={saveChoreographyParticipants}
+        onClose={() => setParticipantsOpen(false)}
       />
       <CustomTypesDialog
         open={customTypesOpen}

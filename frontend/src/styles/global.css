@@ -4572,6 +4572,34 @@ code {
   background: color-mix(in srgb, var(--error) 10%, transparent);
 }
 
+.choreography-participants {
+  display: grid;
+  gap: 8px;
+  margin: 12px 0 16px;
+}
+
+.choreography-participants__row {
+  display: grid;
+  grid-template-columns: 22px minmax(0, 1fr) auto 32px;
+  align-items: center;
+  gap: 8px;
+}
+
+.choreography-participants__row input {
+  width: 100%;
+}
+
+.choreography-participants__row code {
+  color: var(--muted);
+  font-size: 11px;
+}
+
+.choreography-participants__index {
+  color: var(--muted);
+  font-size: 12px;
+  text-align: right;
+}
+
 @media (max-width: 720px) {
   .custom-types {
     grid-template-columns: 1fr;

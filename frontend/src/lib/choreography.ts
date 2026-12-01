@@ -15,6 +15,8 @@ export const CHOREO_MESSAGE_FLOWS_ATTR = 'bs:message-flows';
 export const CHOREO_DIAGRAM_ATTR = 'bs:choreography';
 export const CHOREO_REGISTRY_ATTR = 'bs:choreography-participants';
 export const CHOREO_MESSAGE_REGISTRY_ATTR = 'bs:choreography-message-flows';
+export const CHOREO_MESSAGES_ATTR = 'bs:messages';
+export const CHOREO_MESSAGE_ROOT_REGISTRY_ATTR = 'bs:choreography-messages';
 
 export type ChoreographyElementKind = 'choreographyTask' | 'subChoreography';
 
@@ -28,6 +30,20 @@ export interface ChoreographyMessageFlow {
   sourceRef: string;
   targetRef: string;
   name?: string;
+  messageRef?: string;
+}
+
+/** Сообщение, привязанное к задаче хореографии: запрос или ответ. */
+export interface ChoreographyMessage {
+  flowId: string;
+  messageId: string;
+  name: string;
+  kind: 'initiating' | 'response';
+}
+
+export interface ChoreographyMessageRoot {
+  id: string;
+  name: string;
 }
 
 export interface ChoreographyPreparation {
@@ -75,6 +91,15 @@ export function prepareForModeler(xml: string): ChoreographyPreparation {
   const names = new Map(participants.map((participant) => [participant.id, participant.name]));
   const participantIds = new Set(participants.map((participant) => participant.id));
   const messageFlows: ChoreographyMessageFlow[] = [];
+  const allFlows = new Map<string, ChoreographyMessageFlow>();
+  for (const child of choreographyChildrenByLocal(choreography, 'messageFlow')) {
+    const flow = readFlowElement(child);
+    if (flow) {
+      allFlows.set(flow.id, flow);
+    }
+  }
+  const messageRoots = choreographyMessageRoots(definitions);
+  const messageNames = new Map(messageRoots.map((message) => [message.id, message.name]));
 
   const processEl = doc.createElementNS(BPMN_NS, 'bpmn:process');
   const choreographyId = choreography.getAttribute('id') || 'Choreography_1';
@@ -101,7 +126,7 @@ export function prepareForModeler(xml: string): ChoreographyPreparation {
       });
       continue;
     }
-    const converted = convertChoreographyChild(doc, child, names);
+    const converted = convertChoreographyChild(doc, child, names, allFlows, messageNames);
     if (converted) {
       processEl.appendChild(converted);
     }
@@ -112,6 +137,7 @@ export function prepareForModeler(xml: string): ChoreographyPreparation {
   definitions.setAttribute(CHOREO_DIAGRAM_ATTR, 'true');
   definitions.setAttribute(CHOREO_REGISTRY_ATTR, JSON.stringify(participants));
   definitions.setAttribute(CHOREO_MESSAGE_REGISTRY_ATTR, JSON.stringify(messageFlows));
+  definitions.setAttribute(CHOREO_MESSAGE_ROOT_REGISTRY_ATTR, JSON.stringify(messageRoots));
   updatePlane(doc, choreographyId);
 
   setChoreographyContext(true, participants);
@@ -149,19 +175,12 @@ export function serializeChoreography(xml: string): string {
 
   // Сообщения, которых нет в модели, синтезируем: по XSD у задачи хореографии
   // должен быть хотя бы один messageFlowRef.
-  const synthesized = new Map<string, string[]>();
+  const state: SerializeState = {
+    participants,
+    flows: new Map(readMessageRegistry(definitions).map((flow) => [flow.id, flow])),
+    messages: new Map(readMessageRootRegistry(definitions).map((message) => [message.id, message])),
+  };
 
-  const messageFlows: Element[] = [];
-  for (const flow of readMessageRegistry(definitions)) {
-    const element = doc.createElementNS(BPMN_NS, 'bpmn:messageFlow');
-    element.setAttribute('id', flow.id);
-    element.setAttribute('sourceRef', flow.sourceRef);
-    element.setAttribute('targetRef', flow.targetRef);
-    if (flow.name) {
-      element.setAttribute('name', flow.name);
-    }
-    messageFlows.push(element);
-  }
   const activities: Element[] = [];
   const trailing: Element[] = [];
   for (const child of [...processEl.children]) {
@@ -169,28 +188,48 @@ export function serializeChoreography(xml: string): string {
     if (child.localName === 'sequenceFlow' && kind === 'messageFlow') {
       const converted = renameFlow(doc, child, 'bpmn:messageFlow');
       const id = converted.getAttribute('id');
-      if (!messageFlows.some((flow) => flow.getAttribute('id') === id)) {
-        messageFlows.push(converted);
+      if (id && !state.flows.has(id)) {
+        state.flows.set(id, readFlowElement(converted) ?? { id, sourceRef: '', targetRef: '' });
       }
     } else if (isChoreographyActivity(child)) {
-      activities.push(convertActivityBack(doc, child, participants, synthesized));
+      activities.push(convertActivityBack(doc, child, state));
     } else {
       trailing.push(doc.importNode(child, true));
     }
   }
-  for (const flow of messageFlows) {
-    choreography.appendChild(flow);
+  for (const flow of state.flows.values()) {
+    const element = doc.createElementNS(BPMN_NS, 'bpmn:messageFlow');
+    element.setAttribute('id', flow.id);
+    element.setAttribute('sourceRef', flow.sourceRef);
+    element.setAttribute('targetRef', flow.targetRef);
+    if (flow.name) {
+      element.setAttribute('name', flow.name);
+    }
+    if (flow.messageRef) {
+      element.setAttribute('messageRef', flow.messageRef);
+    }
+    choreography.appendChild(element);
   }
-  for (const [taskId, flowIds] of synthesized) {
-    for (const flowId of flowIds) {
-      if (messageFlows.some((flow) => flow.getAttribute('id') === flowId)) {
-        continue;
-      }
-      const flow = doc.createElementNS(BPMN_NS, 'bpmn:messageFlow');
-      flow.setAttribute('id', flowId);
-      flow.setAttribute('sourceRef', participants[0]?.id ?? taskId);
-      flow.setAttribute('targetRef', participants[1]?.id ?? participants[0]?.id ?? taskId);
-      choreography.appendChild(flow);
+  for (const message of state.messages.values()) {
+    if (!message.id) {
+      continue;
+    }
+    const existing = [...definitions.children].find(
+      (child) => child.localName === 'message' && child.getAttribute('id') === message.id,
+    );
+    const element = existing ?? doc.createElementNS(BPMN_NS, 'bpmn:message');
+    element.setAttribute('id', message.id);
+    if (message.name) {
+      element.setAttribute('name', message.name);
+    } else {
+      element.removeAttribute('name');
+    }
+    if (!existing) {
+      // rootElement должны идти до BPMNDiagram: иначе XSD отклоняет файл.
+      const firstDiagram = [...definitions.children].find(
+        (child) => child.localName === 'BPMNDiagram',
+      );
+      definitions.insertBefore(element, firstDiagram ?? null);
     }
   }
   for (const activity of activities) {
@@ -204,6 +243,7 @@ export function serializeChoreography(xml: string): string {
   definitions.removeAttribute(CHOREO_DIAGRAM_ATTR);
   definitions.removeAttribute(CHOREO_REGISTRY_ATTR);
   definitions.removeAttribute(CHOREO_MESSAGE_REGISTRY_ATTR);
+  definitions.removeAttribute(CHOREO_MESSAGE_ROOT_REGISTRY_ATTR);
   updatePlane(doc, choreographyId);
 
   return new XMLSerializer().serializeToString(doc);
@@ -238,6 +278,44 @@ export function readChoreographyParticipants(
   }
 }
 
+export function readChoreographyMessages(carrier: CarrierLike | undefined): ChoreographyMessage[] {
+  const raw = carrier?.$attrs?.[CHOREO_MESSAGES_ATTR];
+  if (!raw) {
+    return [];
+  }
+  try {
+    const parsed: unknown = JSON.parse(raw);
+    if (!Array.isArray(parsed)) {
+      return [];
+    }
+    return parsed.filter(
+      (item): item is ChoreographyMessage =>
+        typeof item === 'object' &&
+        item !== null &&
+        typeof (item as ChoreographyMessage).flowId === 'string' &&
+        ((item as ChoreographyMessage).kind === 'initiating' ||
+          (item as ChoreographyMessage).kind === 'response'),
+    );
+  } catch {
+    return [];
+  }
+}
+
+export function readChoreographyParticipantRegistry(
+  carrier: CarrierLike | undefined,
+): ChoreographyParticipant[] {
+  const raw = carrier?.$attrs?.[CHOREO_REGISTRY_ATTR];
+  if (!raw) {
+    return [];
+  }
+  try {
+    const parsed: unknown = JSON.parse(raw);
+    return Array.isArray(parsed) ? (parsed as ChoreographyParticipant[]) : [];
+  } catch {
+    return [];
+  }
+}
+
 export function isChoreographyXml(xml: string): boolean {
   return /<bpmn:choreography[\s>]/.test(xml) || /<choreography[\s>]/.test(xml);
 }
@@ -253,10 +331,18 @@ function isChoreographyDefinitions(definitions: Element): boolean {
   );
 }
 
+interface SerializeState {
+  participants: ChoreographyParticipant[];
+  flows: Map<string, ChoreographyMessageFlow>;
+  messages: Map<string, ChoreographyMessageRoot>;
+}
+
 function convertChoreographyChild(
   doc: Document,
   child: Element,
   names: Map<string, string>,
+  flows: Map<string, ChoreographyMessageFlow>,
+  messageNames: Map<string, string>,
 ): Element | null {
   const local = child.localName;
   if (local === 'participant') {
@@ -266,10 +352,26 @@ function convertChoreographyChild(
     return renameFlow(doc, child, 'bpmn:sequenceFlow', 'messageFlow');
   }
   if (local === 'choreographyTask') {
-    return convertActivityToModeler(doc, child, 'bpmn:task', 'choreographyTask', names);
+    return convertActivityToModeler(
+      doc,
+      child,
+      'bpmn:task',
+      'choreographyTask',
+      names,
+      flows,
+      messageNames,
+    );
   }
   if (local === 'subChoreography') {
-    return convertActivityToModeler(doc, child, 'bpmn:subProcess', 'subChoreography', names);
+    return convertActivityToModeler(
+      doc,
+      child,
+      'bpmn:subProcess',
+      'subChoreography',
+      names,
+      flows,
+      messageNames,
+    );
   }
   return doc.importNode(child, true);
 }
@@ -280,6 +382,8 @@ function convertActivityToModeler(
   tag: string,
   kind: ChoreographyElementKind,
   names: Map<string, string>,
+  flows: Map<string, ChoreographyMessageFlow>,
+  messageNames: Map<string, string>,
 ): Element {
   const element = doc.createElementNS(BPMN_NS, tag);
   copyIdentity(source, element);
@@ -304,10 +408,32 @@ function convertActivityToModeler(
   if (messageFlowRefs.length > 0) {
     element.setAttribute(CHOREO_MESSAGE_FLOWS_ATTR, messageFlowRefs.join(','));
   }
+  if (kind === 'choreographyTask' && messageFlowRefs.length > 0) {
+    const messages = messageFlowRefs.map((flowId, index): ChoreographyMessage => {
+      const flow = flows.get(flowId);
+      const messageId = flow?.messageRef ?? '';
+      const fallbackKind: ChoreographyMessage['kind'] = index === 0 ? 'initiating' : 'response';
+      const flowKind: ChoreographyMessage['kind'] =
+        flow && initiator
+          ? flow.sourceRef === initiator
+            ? 'initiating'
+            : flow.targetRef === initiator
+              ? 'response'
+              : fallbackKind
+          : fallbackKind;
+      return {
+        flowId,
+        messageId,
+        name: messageId ? (messageNames.get(messageId) ?? flow?.name ?? '') : (flow?.name ?? ''),
+        kind: flowKind,
+      };
+    });
+    element.setAttribute(CHOREO_MESSAGES_ATTR, JSON.stringify(messages));
+  }
 
   if (kind === 'subChoreography') {
     for (const child of [...source.children]) {
-      const converted = convertChoreographyChild(doc, child, names);
+      const converted = convertChoreographyChild(doc, child, names, flows, messageNames);
       if (converted) {
         element.appendChild(converted);
       }
@@ -316,12 +442,8 @@ function convertActivityToModeler(
   return element;
 }
 
-function convertActivityBack(
-  doc: Document,
-  source: Element,
-  participants: ChoreographyParticipant[],
-  synthesized: Map<string, string[]>,
-): Element {
+function convertActivityBack(doc: Document, source: Element, state: SerializeState): Element {
+  const participants = state.participants;
   const kind = source.getAttribute(CHOREO_ATTR);
   const tag = kind === 'subChoreography' ? 'bpmn:subChoreography' : 'bpmn:choreographyTask';
   const element = doc.createElementNS(BPMN_NS, tag);
@@ -341,15 +463,52 @@ function convertActivityBack(
   }
 
   if (tag === 'bpmn:choreographyTask') {
-    let flowRefs = (source.getAttribute(CHOREO_MESSAGE_FLOWS_ATTR) ?? '')
-      .split(',')
-      .map((value) => value.trim())
-      .filter(Boolean);
-    if (flowRefs.length === 0) {
-      const taskId = source.getAttribute('id') || 'ChoreographyTask_1';
-      const flowId = `${taskId}_MessageFlow_1`;
-      flowRefs = [flowId];
-      synthesized.set(taskId, flowRefs);
+    const taskId = source.getAttribute('id') || 'ChoreographyTask_1';
+    const receiver = refs.find((participant) => participant.id !== initiator)?.id ?? initiator;
+    const messages = readMessagesAttr(source);
+    let flowRefs: string[];
+
+    if (messages.length > 0) {
+      flowRefs = messages.map((message, index) => {
+        const flowId = message.flowId || `${taskId}_MessageFlow_${index + 1}`;
+        const existing = state.flows.get(flowId);
+        const flow: ChoreographyMessageFlow = existing ?? {
+          id: flowId,
+          sourceRef: '',
+          targetRef: '',
+        };
+        // Инициатор мог измениться: направление потока всегда следует за ролью
+        // сообщения, иначе запрос уйдёт не от того участника.
+        flow.sourceRef = message.kind === 'response' ? receiver : initiator;
+        flow.targetRef = message.kind === 'response' ? initiator : receiver;
+        if (!existing) {
+          state.flows.set(flowId, flow);
+        }
+        if (message.name.trim() || message.messageId) {
+          const messageId = message.messageId || `Message_${flowId}`;
+          flow.messageRef = messageId;
+          state.messages.set(messageId, { id: messageId, name: message.name });
+        }
+        return flowId;
+      });
+    } else {
+      flowRefs = (source.getAttribute(CHOREO_MESSAGE_FLOWS_ATTR) ?? '')
+        .split(',')
+        .map((value) => value.trim())
+        .filter(Boolean);
+      if (flowRefs.length === 0) {
+        flowRefs = [`${taskId}_MessageFlow_1`];
+      }
+      for (const [index, flowId] of flowRefs.entries()) {
+        if (!state.flows.has(flowId)) {
+          state.flows.set(flowId, {
+            id: flowId,
+            sourceRef: initiator,
+            targetRef: receiver,
+            ...(index === 0 ? {} : { name: 'Ответ' }),
+          });
+        }
+      }
     }
     for (const flowId of flowRefs) {
       const ref = doc.createElementNS(BPMN_NS, 'bpmn:messageFlowRef');
@@ -362,11 +521,11 @@ function convertActivityBack(
       if (local === 'sequenceFlow' || local === 'task') {
         const converted =
           local === 'task' && child.getAttribute(CHOREO_ATTR) === 'choreographyTask'
-            ? convertActivityBack(doc, child, participants, synthesized)
+            ? convertActivityBack(doc, child, state)
             : doc.importNode(child, true);
         element.appendChild(converted);
       } else if (isChoreographyActivity(child)) {
-        element.appendChild(convertActivityBack(doc, child, participants, synthesized));
+        element.appendChild(convertActivityBack(doc, child, state));
       }
     }
   }
@@ -402,6 +561,59 @@ function copyIdentity(source: Element, target: Element): void {
     if (value) {
       target.setAttribute(attribute, value);
     }
+  }
+}
+
+function readMessagesAttr(element: Element): ChoreographyMessage[] {
+  const raw = element.getAttribute(CHOREO_MESSAGES_ATTR);
+  if (!raw) {
+    return [];
+  }
+  try {
+    const parsed: unknown = JSON.parse(raw);
+    return Array.isArray(parsed) ? (parsed as ChoreographyMessage[]) : [];
+  } catch {
+    return [];
+  }
+}
+
+function readFlowElement(element: Element): ChoreographyMessageFlow | null {
+  const id = element.getAttribute('id');
+  if (!id) {
+    return null;
+  }
+  return {
+    id,
+    sourceRef: element.getAttribute('sourceRef') ?? '',
+    targetRef: element.getAttribute('targetRef') ?? '',
+    ...(element.getAttribute('name') ? { name: element.getAttribute('name') ?? '' } : {}),
+    ...(element.getAttribute('messageRef')
+      ? { messageRef: element.getAttribute('messageRef') ?? '' }
+      : {}),
+  };
+}
+
+function choreographyChildrenByLocal(parent: Element, localName: string): Element[] {
+  return [...parent.children].filter((child) => child.localName === localName);
+}
+
+function choreographyMessageRoots(definitions: Element): ChoreographyMessageRoot[] {
+  return choreographyChildrenByLocal(definitions, 'message').map((message) => ({
+    id: message.getAttribute('id') ?? '',
+    name: message.getAttribute('name') ?? '',
+  }));
+}
+
+function readMessageRootRegistry(definitions: Element): ChoreographyMessageRoot[] {
+  const raw = definitions.getAttribute(CHOREO_MESSAGE_ROOT_REGISTRY_ATTR);
+  if (!raw) {
+    return [];
+  }
+  try {
+    const parsed: unknown = JSON.parse(raw);
+    return Array.isArray(parsed) ? (parsed as ChoreographyMessageRoot[]) : [];
+  } catch {
+    return [];
   }
 }
 

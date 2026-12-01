@@ -53,6 +53,19 @@ test('хореография: дорожки участников, палитр�
     await expect(inspector.getByText('Задача хореографии', { exact: true })).toBeVisible();
     await expect(inspector.getByText('Участники', { exact: true })).toBeVisible();
     await expect(inspector.getByText('Покупатель → Поставщик', { exact: true })).toBeVisible();
+    await expect(inspector.getByLabel('Инициатор')).toHaveValue('Participant_1');
+    await expect(inspector.getByLabel('Инициирующее сообщение')).toHaveValue('Заказ');
+    await inspector.getByLabel('Инициатор').selectOption('Participant_2');
+    await inspector.getByLabel('Инициирующее сообщение').fill('Запрос');
+    await inspector.getByLabel('Сообщение-ответ').fill('Ответ');
+    await expect(first.locator('text', { hasText: '↩ Ответ' })).toHaveCount(1);
+
+    // Участники редактируются целиком: имена меняются во всех задачах.
+    await page.getByRole('button', { name: 'Участники', exact: true }).click();
+    const participantsDialog = page.getByRole('dialog', { name: 'Участники хореографии' });
+    await participantsDialog.getByLabel('Название участника 1').fill('Клиент');
+    await participantsDialog.getByRole('button', { name: 'Сохранить участников' }).click();
+    await expect(first.locator('text', { hasText: 'Клиент' })).toHaveCount(1);
     await expect(inspector.getByText('Атрибуты', { exact: true })).toHaveCount(0);
     await expect(inspector.getByText('Поведение', { exact: true })).toHaveCount(0);
     // Задаче хореографии нельзя назначить тип задачи процесса: ни в ПКМ-меню,
@@ -81,7 +94,7 @@ test('хореография: дорожки участников, палитр�
     expect(newId).toBeTruthy();
     const added = page.locator(`[data-element-id="${newId}"]`).first();
     await expect(added).toBeVisible();
-    await expect(added.locator('text', { hasText: 'Покупатель' })).toHaveCount(1);
+    await expect(added.locator('text', { hasText: 'Клиент' })).toHaveCount(1);
 
     // События в хореографии допустимы и должны переживать сохранение.
     await page.locator('.djs-palette [data-action="create.start-event"]').click();
@@ -93,21 +106,22 @@ test('хореография: дорожки участников, палитр�
     expect(eventId).toBeTruthy();
     await expect(page.locator(`[data-element-id="${eventId}"]`).first()).toBeVisible();
 
-    await Promise.all([
-      page.waitForResponse(
-        (response) =>
-          response.url().includes(`/diagrams/${diagram.id}/bpmn`) &&
-          response.request().method() === 'PUT' &&
-          response.ok(),
-      ),
-      page.keyboard.press('ControlOrMeta+s'),
-    ]);
+    await page.keyboard.press('ControlOrMeta+s');
+    await expect
+      .poll(async () => (await request.get(`${API}/diagrams/${diagram.id}/bpmn`)).text(), {
+        timeout: 15_000,
+      })
+      .toContain('name="Запрос"');
 
     const savedXml = await (await request.get(`${API}/diagrams/${diagram.id}/bpmn`)).text();
     expect(savedXml).toContain('<bpmn:choreography');
     expect(savedXml).toContain('<bpmn:participantRef>Participant_1</bpmn:participantRef>');
-    expect(savedXml).toContain('initiatingParticipantRef="Participant_1"');
+    expect(savedXml).toContain('initiatingParticipantRef="Participant_2"');
+    expect(savedXml).toContain('name="Клиент"');
     expect(savedXml).toContain('<bpmn:messageFlowRef>');
+    expect(savedXml).toMatch(/<bpmn:message[^>]*name="Запрос"/);
+    expect(savedXml).toMatch(/<bpmn:message[^>]*name="Ответ"/);
+    expect(savedXml).toContain('messageRef=');
     expect(savedXml).not.toContain('bs:choreo');
     expect(savedXml.match(/<bpmn:choreographyTask/g)).toHaveLength(3);
     expect(savedXml).toContain('<bpmn:startEvent');
@@ -118,12 +132,18 @@ test('хореография: дорожки участников, палитр�
     const restored = page.locator(`[data-element-id="${newId}"]`).first();
     await expect(restored).toBeVisible();
     await expect(restored).toContainText('Задача хореографии');
-    await expect(restored.locator('text', { hasText: 'Покупатель' })).toHaveCount(1);
+    await expect(restored.locator('text', { hasText: 'Клиент' })).toHaveCount(1);
+    const taskBox = await page.locator('[data-element-id="ChoreographyTask_1"]').first().boundingBox();
+    expect(taskBox).not.toBeNull();
+    await page.mouse.click((taskBox?.x ?? 0) + 12, (taskBox?.y ?? 0) + 12);
+    await expect(inspector.getByLabel('Инициатор')).toHaveValue('Participant_2');
+    await expect(inspector.getByLabel('Инициирующее сообщение')).toHaveValue('Запрос');
+    await expect(inspector.getByLabel('Сообщение-ответ')).toHaveValue('Ответ');
     await expect(
       page
         .locator('[data-element-id="ChoreographyTask_1"]')
         .first()
-        .locator('text', { hasText: 'Покупатель' }),
+        .locator('text', { hasText: 'Клиент' }),
     ).toHaveCount(1);
 
     const simulation = await request.post(`${API}/diagrams/${diagram.id}/simulate`, {

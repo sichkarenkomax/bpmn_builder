@@ -21,6 +21,7 @@ from app.bpmn.model import (
     Flow,
     FlowType,
     Lane,
+    MessageDefinition,
     Node,
     NodeType,
     Participant,
@@ -156,6 +157,13 @@ def parse_bpmn(payload: str | bytes, *, root: etree._Element | None = None) -> B
         )
         for index, element in enumerate(root.findall(q(BPMN, "error")))
     ]
+    messages = [
+        MessageDefinition(
+            id=element.get("id") or f"Message_{index + 1}",
+            name=element.get("name"),
+        )
+        for index, element in enumerate(root.findall(q(BPMN, "message")))
+    ]
 
     document = BpmnDocument(
         id=root.get("id") or "Definitions_1",
@@ -165,6 +173,7 @@ def parse_bpmn(payload: str | bytes, *, root: etree._Element | None = None) -> B
         choreographies=choreographies,
         collaboration=collaboration,
         errors=errors,
+        messages=messages,
     )
     return document.keep_source(raw.decode("utf-8"))
 
@@ -380,6 +389,7 @@ def _parse_flow(element: etree._Element, flow_type: FlowType, di: _DiIndex) -> F
         source_ref=source,
         target_ref=target,
         condition=condition.text.strip() if condition is not None and condition.text else None,
+        message_ref=element.get("messageRef"),
         waypoints=di.waypoints.get(flow_id, []),
     )
 

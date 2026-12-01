@@ -66,6 +66,15 @@ class ErrorDefinition(BaseModel):
     error_code: str | None = Field(default=None, max_length=255)
 
 
+class MessageDefinition(BaseModel):
+    """Корневое `bpmn:message`, на которое ссылается message flow."""
+
+    model_config = ConfigDict(str_strip_whitespace=True, frozen=True)
+
+    id: str = Field(min_length=1, max_length=255)
+    name: str | None = None
+
+
 class FlowType(StrEnum):
     SEQUENCE = "sequenceFlow"
     MESSAGE = "messageFlow"
@@ -213,6 +222,8 @@ class Flow(DiagramElement):
     source_ref: str
     target_ref: str
     condition: str | None = None
+    #: `messageRef` у message flow: ссылка на корневое `bpmn:message`.
+    message_ref: str | None = None
     waypoints: list[Waypoint] = Field(default_factory=list)
 
     @field_validator("condition")
@@ -325,6 +336,8 @@ class BpmnDocument(BaseModel):
     collaboration: Collaboration | None = None
     #: Корневые определения ошибок, на которые ссылаются события.
     errors: list[ErrorDefinition] = Field(default_factory=list)
+    #: Корневые сообщения, на которые ссылаются message flow хореографии.
+    messages: list[MessageDefinition] = Field(default_factory=list)
 
     _source_xml: str | None = PrivateAttr(default=None)
 
