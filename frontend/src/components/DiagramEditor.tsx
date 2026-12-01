@@ -145,6 +145,7 @@ import {
   serializeChoreography,
 } from '../lib/choreography';
 import { choreographyModule } from '../lib/choreography-palette';
+import { choreographyRestrictionsModule } from '../lib/choreography-restrictions';
 import { renderChoreographyShape, styleChoreographyConnection } from '../lib/choreography-render';
 import { CustomTypesDialog } from './CustomTypesDialog';
 import { isElementLocked } from '../lib/lock';
@@ -2819,6 +2820,7 @@ export function DiagramEditor({
         associationRoutingBehaviorModule,
         customTypesModule,
         choreographyModule,
+        choreographyRestrictionsModule,
         resizeModule,
         resizeAnchorModule,
         resizableOutlineModule,
