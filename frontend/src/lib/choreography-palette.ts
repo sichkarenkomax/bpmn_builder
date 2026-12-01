@@ -40,22 +40,38 @@ export interface PaletteEntry {
   };
 }
 
+// Штрих 0.8 и внутренние отступы подобраны под штатные иконки bpmn-js:
+// толстые линии и фигуры вплотную к краю выглядят крупнее остальных.
 const TASK_ICON =
   'data:image/svg+xml;utf8,' +
   encodeURIComponent(
-    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16">' +
-      '<rect x="1" y="3" width="14" height="10" rx="2" fill="none" stroke="#334155"/>' +
-      '<path d="M1 6.5h14M1 9.5h14" stroke="#334155"/></svg>',
+    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 18 18">' +
+      '<rect x="2.5" y="4.5" width="13" height="9" rx="1.5" fill="none" stroke="#1f2937" stroke-width="0.8"/>' +
+      '<path d="M2.5 7.4h13M2.5 10.6h13" stroke="#1f2937" stroke-width="0.8"/></svg>',
   );
 
 const SUB_ICON =
   'data:image/svg+xml;utf8,' +
   encodeURIComponent(
-    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16">' +
-      '<rect x="1" y="2" width="14" height="12" rx="1" fill="none" stroke="#334155"/>' +
-      '<rect x="5" y="6" width="6" height="4" rx="1" fill="none" stroke="#334155"/>' +
-      '<path d="M8 10v4M6 12h4" stroke="#334155"/></svg>',
+    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 18 18">' +
+      '<rect x="2.5" y="3.5" width="13" height="11" rx="1" fill="none" stroke="#1f2937" stroke-width="0.8"/>' +
+      '<rect x="6" y="7" width="6" height="4" rx="1" fill="none" stroke="#1f2937" stroke-width="0.8"/>' +
+      '<path d="M9 11v4M7.5 13.5h3" stroke="#1f2937" stroke-width="0.8"/></svg>',
   );
+
+/** Штатные элементы процесса в хореографии не нужны — убираем их из палитры. */
+const PROCESS_ENTRIES = [
+  'create.start-event',
+  'create.intermediate-event',
+  'create.end-event',
+  'create.exclusive-gateway',
+  'create.task',
+  'create.data-object',
+  'create.data-store',
+  'create.subprocess-expanded',
+  'create.participant-expanded',
+  'create.group',
+];
 
 export class ChoreographyPaletteProvider {
   static $inject = ['palette', 'create', 'elementFactory'];
@@ -69,11 +85,22 @@ export class ChoreographyPaletteProvider {
     palette.registerProvider(this);
   }
 
-  getPaletteEntries(): Record<string, PaletteEntry> {
+  getPaletteEntries():
+    | Record<string, PaletteEntry>
+    | ((entries: Record<string, PaletteEntry>) => Record<string, PaletteEntry>) {
     const participants = choreographyParticipants();
     if (!isChoreographyMode() || participants.length < 2) {
       return {};
     }
+    return (entries) => {
+      for (const key of PROCESS_ENTRIES) {
+        delete entries[key];
+      }
+      return { ...entries, ...this.entries() };
+    };
+  }
+
+  private entries(): Record<string, PaletteEntry> {
     return {
       'create-choreography-task': this.entry({
         kind: 'choreographyTask',

@@ -1,11 +1,9 @@
 import { useRef, useState, type ChangeEvent } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 
-import demoXml from '../assets/demo-process.bpmn?raw';
 import { useDiagramList } from '../hooks/useDiagram';
 import { ApiError, createDiagram } from '../lib/api';
-import { withPortalDefaults } from '../lib/portal-defaults';
-import { TemplatePicker } from '../components/TemplatePicker';
+import { DiagramTypePicker } from '../components/DiagramTypePicker';
 
 const MAX_IMPORT_BYTES = 5 * 1024 * 1024;
 
@@ -53,23 +51,9 @@ function importErrorMessage(reason: unknown): string {
 export function DiagramListPage() {
   const loadable = useDiagramList();
   const navigate = useNavigate();
-  const [creating, setCreating] = useState(false);
   const [importing, setImporting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const importInput = useRef<HTMLInputElement>(null);
-
-  const createDemo = async () => {
-    setCreating(true);
-    setError(null);
-    try {
-      const diagram = await createDiagram('Демонстрационный процесс', withPortalDefaults(demoXml));
-      navigate(`/d/${diagram.id}`);
-    } catch (reason) {
-      setError(reason instanceof Error ? reason.message : 'не удалось создать диаграмму');
-    } finally {
-      setCreating(false);
-    }
-  };
 
   const importBpmn = async (event: ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0];
@@ -105,12 +89,12 @@ export function DiagramListPage() {
           </p>
         </div>
         <div className="page-head__actions">
-          <TemplatePicker compact />
+          <DiagramTypePicker compact />
           <button
             type="button"
             className="btn btn--ghost"
             onClick={() => importInput.current?.click()}
-            disabled={creating || importing}
+            disabled={importing}
           >
             {importing ? 'Импортирую…' : 'Импорт BPMN'}
           </button>
@@ -122,14 +106,6 @@ export function DiagramListPage() {
             hidden
             onChange={importBpmn}
           />
-          <button
-            type="button"
-            className="btn btn--primary"
-            onClick={createDemo}
-            disabled={creating || importing}
-          >
-            {creating ? 'Создаю…' : 'Демо-процесс'}
-          </button>
         </div>
       </header>
 
@@ -147,8 +123,8 @@ export function DiagramListPage() {
         <div className="empty-state">
           <h2 className="empty-state__title">Пока пусто</h2>
           <p className="empty-state__text">
-            Создайте демо-процесс или импортируйте BPMN — диаграмма сохранится в API с историей
-            версий.
+            Создайте процесс или хореографию либо импортируйте BPMN — диаграмма сохранится в API с
+            историей версий.
           </p>
         </div>
       ) : null}

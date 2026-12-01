@@ -1,3 +1,4 @@
+import { isChoreographyMode } from './choreography';
 import {
   CUSTOM_TYPE_ATTR,
   customPaletteGroup,
@@ -64,6 +65,10 @@ export class CustomPaletteProvider {
 
   getPaletteEntries(): Record<string, PaletteEntry> {
     const entries: Record<string, PaletteEntry> = {};
+    // В хореографии свои типы задач процесса не применяются.
+    if (isChoreographyMode()) {
+      return entries;
+    }
     for (const type of loadCustomTypes()) {
       entries[`create-custom-${type.id}`] = this.entryFor(type);
     }

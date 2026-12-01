@@ -2,24 +2,31 @@ import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 
 import { createDiagram } from '../lib/api';
+import {
+  buildNewDiagram,
+  diagramKindTitle,
+  DIAGRAM_KINDS,
+  type DiagramKind,
+} from '../lib/diagram-types';
 import { withPortalDefaults } from '../lib/portal-defaults';
-import { DIAGRAM_TEMPLATES, type TemplateId } from '../lib/templates';
 
-export function TemplatePicker({ compact = false }: { compact?: boolean }) {
+/**
+ * Создание схемы: сначала выбираем, что моделируем — процесс или хореографию.
+ * Шаблоны готовых схем больше не нужны: пустой документ нужного типа
+ * собирается сразу.
+ */
+export function DiagramTypePicker({ compact = false }: { compact?: boolean }) {
   const navigate = useNavigate();
-  const [templateId, setTemplateId] = useState<TemplateId>('approval');
+  const [kind, setKind] = useState<DiagramKind>('process');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const create = async () => {
-    const template = DIAGRAM_TEMPLATES.find((item) => item.id === templateId);
-    if (!template) {
-      return;
-    }
     setBusy(true);
     setError(null);
     try {
-      const diagram = await createDiagram(template.title, withPortalDefaults(template.build()));
+      const title = diagramKindTitle(kind);
+      const diagram = await createDiagram(title, withPortalDefaults(buildNewDiagram(kind)));
       navigate(`/d/${diagram.id}`);
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : 'не удалось создать диаграмму');
@@ -29,17 +36,21 @@ export function TemplatePicker({ compact = false }: { compact?: boolean }) {
   };
 
   return (
-    <div className={compact ? 'template-picker template-picker--compact' : 'template-picker'}>
+    <div
+      className={
+        compact ? 'diagram-type-picker diagram-type-picker--compact' : 'diagram-type-picker'
+      }
+    >
       <label>
-        <span>Шаблон</span>
+        <span>Тип схемы</span>
         <select
-          value={templateId}
+          value={kind}
           disabled={busy}
-          onChange={(event) => setTemplateId(event.target.value as TemplateId)}
+          onChange={(event) => setKind(event.target.value as DiagramKind)}
         >
-          {DIAGRAM_TEMPLATES.map((template) => (
-            <option key={template.id} value={template.id}>
-              {template.title}
+          {DIAGRAM_KINDS.map((item) => (
+            <option key={item.id} value={item.id}>
+              {item.title}
             </option>
           ))}
         </select>
@@ -54,7 +65,7 @@ export function TemplatePicker({ compact = false }: { compact?: boolean }) {
       </button>
       {!compact ? (
         <span className="page__subtitle">
-          {DIAGRAM_TEMPLATES.find((item) => item.id === templateId)?.description}
+          {DIAGRAM_KINDS.find((item) => item.id === kind)?.description}
         </span>
       ) : null}
       {error ? <p className="canvas__overlay--error">{error}</p> : null}

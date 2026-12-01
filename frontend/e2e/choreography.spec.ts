@@ -9,6 +9,10 @@ import { expect, test } from '@playwright/test';
  * создаёт задачи из палитры и сохраняется настоящим `bpmn:choreography`.
  */
 
+function newDiagramId(page: { url: () => string }): string {
+  return page.url().split('/d/')[1] ?? '';
+}
+
 const here = dirname(fileURLToPath(import.meta.url));
 const choreographyXml = readFileSync(resolve(here, 'fixtures/choreography.bpmn'), 'utf8');
 const API = '/api/v1';
@@ -29,6 +33,30 @@ test('хореография: дорожки участников, палитр�
 
     const paletteEntry = page.locator('.djs-palette [data-action="create-choreography-task"]');
     await expect(paletteEntry).toBeVisible();
+    await expect(page.locator('.djs-palette [data-action="create-sub-choreography"]')).toBeVisible();
+    // Хореография — отдельный режим: элементов процесса в палитре нет.
+    await expect(page.locator('.djs-palette [data-action="create.task"]')).toHaveCount(0);
+    await expect(page.locator('.djs-palette [data-action="create.start-event"]')).toHaveCount(0);
+
+    // У задачи хореографии нет свойств задачи процесса.
+    await first.click();
+    const inspector = page.locator('.inspector');
+    await expect(inspector.getByText('Задача хореографии', { exact: true })).toBeVisible();
+    await expect(inspector.getByText('Участники', { exact: true })).toBeVisible();
+    await expect(inspector.getByText('Покупатель → Поставщик', { exact: true })).toBeVisible();
+    await expect(inspector.getByText('Атрибуты', { exact: true })).toHaveCount(0);
+    await expect(inspector.getByText('Поведение', { exact: true })).toHaveCount(0);
+    // Задаче хореографии нельзя назначить тип задачи процесса.
+    const box = await first.boundingBox();
+    await first.dispatchEvent('contextmenu', {
+      bubbles: true,
+      clientX: (box?.x ?? 0) + (box?.width ?? 0) / 2,
+      clientY: (box?.y ?? 0) + (box?.height ?? 0) / 2,
+    });
+    await expect(page.getByRole('menuitem', { name: 'Сменить тип' })).toHaveCount(0);
+    await page.keyboard.press('Escape');
+    // Свои типы задач процесса в хореографии не нужны.
+    await expect(page.getByRole('button', { name: 'Свои элементы' })).toHaveCount(0);
 
     const beforeIds = await page
       .locator('[data-element-id]')
@@ -82,5 +110,24 @@ test('хореография: дорожки участников, палитр�
     expect((await simulation.json()).detail.code).toBe('ChoreographyNotExecutable');
   } finally {
     await request.delete(`${API}/diagrams/${diagram.id}`);
+  }
+});
+
+test('создание схемы: выбор типа вместо шаблонов', async ({ page, request }) => {
+  await page.goto('/d/new');
+  await expect(page.getByText('Шаблон', { exact: true })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Создать демо-процесс' })).toHaveCount(0);
+  await expect(page.getByLabel('Тип схемы')).toBeVisible();
+
+  await page.getByLabel('Тип схемы').selectOption('choreography');
+  await page.getByRole('button', { name: 'Создать', exact: true }).click();
+  await expect(page).toHaveURL(/\/d\/[\w-]+/);
+  await expect(
+    page.locator('.djs-palette [data-action="create-choreography-task"]'),
+  ).toBeVisible();
+
+  const id = newDiagramId(page);
+  if (id) {
+    await request.delete(`${API}/diagrams/${id}`);
   }
 });

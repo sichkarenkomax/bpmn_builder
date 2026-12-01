@@ -138,7 +138,12 @@ import {
   type CustomType,
 } from '../lib/custom-types';
 import { customTypesModule } from '../lib/custom-palette';
-import { prepareForModeler, serializeChoreography } from '../lib/choreography';
+import {
+  choreographyKind,
+  prepareForModeler,
+  readChoreographyParticipants,
+  serializeChoreography,
+} from '../lib/choreography';
 import { choreographyModule } from '../lib/choreography-palette';
 import { renderChoreographyShape, styleChoreographyConnection } from '../lib/choreography-render';
 import { CustomTypesDialog } from './CustomTypesDialog';
@@ -1273,6 +1278,10 @@ function toInspector(element: DiagramElement): InspectorElement {
     id: element.id,
     type: bo.$type,
     name: bo.name ?? '',
+    choreography: choreographyKind(bo) ?? '',
+    choreographyParticipants: readChoreographyParticipants(bo)
+      .map((participant) => participant.name)
+      .join(' → '),
     customType: readCustomTypeId(bo),
     markdown: readAnnotationMarkdown(bo),
     documentation: bo.documentation?.[0]?.text ?? '',
@@ -1808,6 +1817,8 @@ export function DiagramEditor({
   const [themeOpen, setThemeOpen] = useState(false);
   const [resizeSettingsOpen, setResizeSettingsOpen] = useState(false);
   const [customTypesOpen, setCustomTypesOpen] = useState(false);
+  // Редактор работает в одном из двух режимов: процесс или хореография.
+  const [choreographyDiagram, setChoreographyDiagram] = useState(false);
   const [customTypes, setCustomTypes] = useState<CustomType[]>(() => loadCustomTypes());
   const [legendOpen, setLegendOpen] = useState(false);
   const [minimapOpen, setMinimapOpen] = useState(false);
@@ -3072,6 +3083,10 @@ export function DiagramEditor({
     });
 
     const prepared = prepareForModeler(initialXml);
+    setChoreographyDiagram(prepared.choreography);
+    if (prepared.choreography) {
+      setSimulationOpen(false);
+    }
     modeler
       .importXML(prepared.xml)
       .then(() => {
@@ -3515,7 +3530,7 @@ export function DiagramEditor({
         case 'changeType': {
           const element = modeler.get<SelectionLike>('selection').get()[0];
           const provider = modeler.get<ReplaceMenuProviderLike>('replaceMenuProvider', false);
-          if (!element || !provider) {
+          if (!element || !provider || choreographyKind(element.businessObject)) {
             return;
           }
           try {
@@ -3864,6 +3879,11 @@ export function DiagramEditor({
       try {
         replaceEntries = Object.values(replaceProvider?.getPopupMenuEntries(target) ?? {});
       } catch {
+        replaceEntries = [];
+      }
+      // Хореография — отдельный класс элементов: менять её тип на задачу
+      // процесса (и наоборот) нельзя.
+      if (choreographyKind(target.businessObject)) {
         replaceEntries = [];
       }
 
@@ -4236,7 +4256,9 @@ export function DiagramEditor({
       return;
     }
     try {
-      await modeler.importXML(prepareForModeler(draft.xml).xml);
+      const prepared = prepareForModeler(draft.xml);
+      setChoreographyDiagram(prepared.choreography);
+      await modeler.importXML(prepared.xml);
       rebuildPalette(modeler);
       modeler.get<CanvasLike>('canvas').zoom('fit-viewport');
       setReady(true);
@@ -4376,16 +4398,18 @@ export function DiagramEditor({
               <span aria-hidden="true">🗒</span>
               <span className="ghost-button__label">Заметка</span>
             </button>
-            <button
-              type="button"
-              className="ghost-button ghost-button--small"
-              title="Свои элементы: добавить типы и открыть их в палитре"
-              aria-label="Свои элементы"
-              onClick={() => setCustomTypesOpen(true)}
-            >
-              <span aria-hidden="true">✚</span>
-              <span className="ghost-button__label">Свои элементы</span>
-            </button>
+            {choreographyDiagram ? null : (
+              <button
+                type="button"
+                className="ghost-button ghost-button--small"
+                title="Свои элементы: добавить типы и открыть их в палитре"
+                aria-label="Свои элементы"
+                onClick={() => setCustomTypesOpen(true)}
+              >
+                <span aria-hidden="true">✚</span>
+                <span className="ghost-button__label">Свои элементы</span>
+              </button>
+            )}
           </div>
 
           <div className="editor-toolbar__section" role="group" aria-label="Вид">
@@ -4458,26 +4482,28 @@ export function DiagramEditor({
             >
               {validationStatusLabel}
             </span>
-            <button
-              type="button"
-              className={
-                simulationOpen
-                  ? 'ghost-button ghost-button--small ghost-button--active'
-                  : 'ghost-button ghost-button--small'
-              }
-              title="Симуляция процесса: прогон токена по схеме"
-              aria-label="Симуляция процесса"
-              aria-pressed={simulationOpen}
-              onClick={() => {
-                setSimulationOpen((value) => !value);
-                if (!simulation) {
-                  void runSimulation();
+            {choreographyDiagram ? null : (
+              <button
+                type="button"
+                className={
+                  simulationOpen
+                    ? 'ghost-button ghost-button--small ghost-button--active'
+                    : 'ghost-button ghost-button--small'
                 }
-              }}
-            >
-              <span aria-hidden="true">▶</span>
-              <span className="ghost-button__label">Симуляция</span>
-            </button>
+                title="Симуляция процесса: прогон токена по схеме"
+                aria-label="Симуляция процесса"
+                aria-pressed={simulationOpen}
+                onClick={() => {
+                  setSimulationOpen((value) => !value);
+                  if (!simulation) {
+                    void runSimulation();
+                  }
+                }}
+              >
+                <span aria-hidden="true">▶</span>
+                <span className="ghost-button__label">Симуляция</span>
+              </button>
+            )}
           </div>
 
           <div className="editor-toolbar__section" role="group" aria-label="Панели">

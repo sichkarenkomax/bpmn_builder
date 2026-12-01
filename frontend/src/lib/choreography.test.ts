@@ -1,3 +1,6 @@
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+
 import { BpmnModdle } from 'bpmn-moddle';
 import { describe, expect, it } from 'vitest';
 
@@ -12,7 +15,11 @@ import {
   readChoreographyParticipants,
   serializeChoreography,
 } from './choreography';
-import { buildChoreographyDiagram } from './templates';
+const CHOREOGRAPHY_XML = readFileSync(resolve('e2e/fixtures/choreography.bpmn'), 'utf8');
+
+function buildChoreographyDiagram(): string {
+  return CHOREOGRAPHY_XML;
+}
 
 const BPMN_NS = 'http://www.omg.org/spec/BPMN/20100524/MODEL';
 
