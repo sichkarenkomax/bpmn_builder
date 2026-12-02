@@ -505,6 +505,94 @@ code {
 
 /* --- Карточки диаграмм --- */
 
+.library-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  margin-bottom: var(--space-3);
+}
+
+.library-toolbar__search {
+  flex: 1 1 240px;
+  min-width: 0;
+}
+
+.library-toolbar__sort {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--text-subtle);
+  font-size: 13px;
+}
+
+.library-toolbar__view {
+  display: inline-flex;
+  gap: 4px;
+}
+
+.segmented {
+  padding: 6px 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-pill);
+  background: var(--surface);
+  color: var(--text-subtle);
+  cursor: pointer;
+  font: inherit;
+  font-size: 13px;
+}
+
+.segmented--active {
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 10%, var(--surface));
+  color: var(--text);
+}
+
+.diagram-table-wrap {
+  overflow-x: auto;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+}
+
+.diagram-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 14px;
+}
+
+.diagram-table th,
+.diagram-table td {
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--border);
+  text-align: left;
+  white-space: nowrap;
+}
+
+.diagram-table th {
+  background: var(--surface-muted);
+  color: var(--text-subtle);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.diagram-table tbody tr:last-child td {
+  border-bottom: none;
+}
+
+.diagram-table tbody tr:hover {
+  background: var(--surface-muted);
+}
+
+.diagram-table__title {
+  color: var(--text);
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.diagram-table__title:hover {
+  text-decoration: underline;
+}
+
 .diagram-grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));

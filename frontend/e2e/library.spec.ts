@@ -11,6 +11,45 @@ const choreographyXml = readFileSync(
   'utf8',
 );
 
+test('вид списка, поиск и сохранение выбора (1.8.2)', async ({ page, request }) => {
+  const title = `E2E таблица ${Date.now()}`;
+  const created = await request.post(`${API}/diagrams`, {
+    data: { title, bpmn_xml: simpleXml },
+  });
+  expect(created.ok()).toBeTruthy();
+  const id = ((await created.json()) as { id: string }).id;
+
+  try {
+    await page.goto('/');
+    await page.getByRole('button', { name: 'Таблица' }).click();
+    const table = page.locator('.diagram-table');
+    await expect(table).toBeVisible();
+    await expect(table.getByRole('columnheader')).toHaveText([
+      'Название',
+      'Тип',
+      'Нотация',
+      'Изменена',
+      'Владелец',
+    ]);
+    const row = table.locator('tbody tr', { hasText: title });
+    await expect(row).toContainText('Процесс');
+    await expect(row).toContainText('BPMN 2.0');
+
+    // Поиск фильтрует и в таблице.
+    await page.getByLabel('Поиск по схемам').fill('таблица');
+    await expect(table.locator('tbody tr')).toHaveCount(1);
+
+    // Выбор вида переживает reload.
+    await page.reload();
+    await expect(page.locator('.diagram-table')).toBeVisible();
+
+    await page.getByRole('button', { name: 'Плитка' }).click();
+    await expect(page.locator('.diagram-grid')).toBeVisible();
+  } finally {
+    await request.delete(`${API}/diagrams/${id}`);
+  }
+});
+
 test('тип схемы на карточке и в шапке (1.8.1)', async ({ page, request }) => {
   const suffix = Date.now();
   const processTitle = `E2E процесс ${suffix}`;
