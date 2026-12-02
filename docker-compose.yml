@@ -54,6 +54,10 @@ services:
       - alembic upgrade head && exec uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload
     volumes:
       - ./backend/app:/app/app
+      # Миграции тоже монтируем: иначе новая миграция появляется в образе
+      # только после пересборки, а контейнер со старым образом не стартует
+      # на базе, уже отмеченной новой ревизией.
+      - ./backend/migrations:/app/migrations
     env_file:
       - path: .env
         required: false

@@ -1,6 +1,9 @@
+import { readFileSync } from 'node:fs';
+
 import { expect, test, type Page } from '@playwright/test';
 
 const API = '/api/v1';
+const poolXml = readFileSync(new URL('./fixtures/pool.bpmn', import.meta.url), 'utf8');
 
 /**
  * Bizagi отдаёт дорожку, начинающуюся в координатах пула: её полоса названия
@@ -48,6 +51,38 @@ async function readLane(page: Page) {
     };
   });
 }
+
+test('рамка выделения начинается на фоне пула и не тянет его (1.9.4)', async ({
+  page,
+  request,
+}) => {
+  const created = await request.post(`${API}/diagrams`, {
+    data: { title: `E2E pool marquee ${Date.now()}`, bpmn_xml: poolXml },
+  });
+  expect(created.ok()).toBeTruthy();
+  const diagram = (await created.json()) as { id: string };
+
+  try {
+    await page.goto(`/d/${diagram.id}`);
+    const pool = page.locator('[data-element-id="Pool_1"]').first();
+    await expect(pool).toBeVisible();
+    const before = await pool.getAttribute('transform');
+    const box = await pool.boundingBox();
+    expect(box).not.toBeNull();
+    if (!box) return;
+
+    // Старт — пустая область фона пула справа снизу; рамка накрывает EndEvent.
+    await page.mouse.move(box.x + box.width - 30, box.y + box.height - 15);
+    await page.mouse.down();
+    await page.mouse.move(box.x + 200, box.y + 25, { steps: 10 });
+    await page.mouse.up();
+
+    await expect(page.locator('.djs-shape.selected[data-element-id="EndEvent_1"]')).toBeVisible();
+    expect(await pool.getAttribute('transform')).toBe(before);
+  } finally {
+    await request.delete(`${API}/diagrams/${diagram.id}`);
+  }
+});
 
 test('дорожка из Bizagi начинается после заголовка пула, а название переносится', async ({
   page,

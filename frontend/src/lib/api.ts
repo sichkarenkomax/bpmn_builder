@@ -20,9 +20,20 @@ export interface DiagramSummary {
   description: string | null;
   status: string;
   diagram_type?: DiagramType;
+  folder_id?: string | null;
+  deleted_at?: string | null;
   owner_id: string | null;
   etag: string | null;
   current_version_id: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface FolderSummary {
+  id: string;
+  name: string;
+  owner_id: string;
+  parent_id: string | null;
   created_at: string;
   updated_at: string;
 }
@@ -179,8 +190,65 @@ export function fetchHealth(signal?: AbortSignal): Promise<HealthResponse> {
   return request<HealthResponse>('/health', { signal });
 }
 
-export function fetchDiagrams(signal?: AbortSignal): Promise<DiagramList> {
-  return request<DiagramList>('/diagrams?limit=100', { signal });
+export function fetchDiagrams(
+  signal?: AbortSignal,
+  options: { trashed?: boolean } = {},
+): Promise<DiagramList> {
+  const suffix = options.trashed ? '&trashed=true' : '';
+  return request<DiagramList>(`/diagrams?limit=100${suffix}`, { signal });
+}
+
+export function fetchFolders(signal?: AbortSignal): Promise<FolderSummary[]> {
+  return request<FolderSummary[]>('/folders', { signal });
+}
+
+export function createFolder(name: string, parentId?: string | null): Promise<FolderSummary> {
+  return request<FolderSummary>('/folders', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ name, parent_id: parentId ?? null }),
+  });
+}
+
+export function renameFolder(id: string, name: string): Promise<FolderSummary> {
+  return request<FolderSummary>(`/folders/${id}`, {
+    method: 'PATCH',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ name }),
+  });
+}
+
+export function moveFolder(id: string, parentId: string | null): Promise<FolderSummary> {
+  return request<FolderSummary>(`/folders/${id}`, {
+    method: 'PATCH',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ parent_id: parentId }),
+  });
+}
+
+export function deleteFolder(id: string): Promise<void> {
+  return requestNoContent(`/folders/${id}`, { method: 'DELETE' });
+}
+
+export type DiagramBulkAction = 'delete' | 'restore' | 'move';
+
+export function bulkDiagrams(
+  action: DiagramBulkAction,
+  ids: string[],
+  folderId?: string | null,
+): Promise<{ updated: number }> {
+  const payload: { action: DiagramBulkAction; ids: string[]; folder_id?: string | null } = {
+    action,
+    ids,
+  };
+  if (action === 'move') {
+    payload.folder_id = folderId ?? null;
+  }
+  return request<{ updated: number }>('/diagrams/bulk', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify(payload),
+  });
 }
 
 export function fetchDiagram(id: string, signal?: AbortSignal): Promise<DiagramSummary> {

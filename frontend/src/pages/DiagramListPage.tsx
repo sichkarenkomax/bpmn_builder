@@ -1,11 +1,28 @@
-import { useMemo, useRef, useState, type ChangeEvent } from 'react';
+import { useEffect, useMemo, useRef, useState, type ChangeEvent, type DragEvent } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 
-import { useDiagramList } from '../hooks/useDiagram';
-import { ApiError, createDiagram, diagramTypeLabel } from '../lib/api';
 import { DiagramTypePicker } from '../components/DiagramTypePicker';
+import { FolderDialog } from '../components/FolderDialog';
+import { SelectMenu } from '../components/SelectMenu';
+import { useDiagramList } from '../hooks/useDiagram';
+import {
+  ApiError,
+  bulkDiagrams,
+  createDiagram,
+  createFolder,
+  deleteFolder,
+  diagramTypeLabel,
+  fetchFolders,
+  moveFolder,
+  renameFolder,
+  type FolderSummary,
+} from '../lib/api';
 import {
   LIBRARY_SORT_LABELS,
+  filterFolders,
+  folderPath,
+  folderSubtreeIds,
+  foldersAtLevel,
   loadLibraryPrefs,
   saveLibraryPrefs,
   visibleDiagrams,
@@ -14,6 +31,7 @@ import {
 } from '../lib/library-view';
 
 const MAX_IMPORT_BYTES = 5 * 1024 * 1024;
+const TRASH_RETENTION_DAYS = 30;
 
 const STATUS_LABELS: Record<string, string> = {
   draft: 'Черновик',
@@ -23,6 +41,20 @@ const STATUS_LABELS: Record<string, string> = {
 
 function statusClass(value: string): string {
   return value === 'approved' || value === 'archived' ? value : 'draft';
+}
+
+function formatDate(value: string): string {
+  return new Date(value).toLocaleDateString('ru-RU', {
+    day: '2-digit',
+    month: 'short',
+    year: 'numeric',
+  });
+}
+
+function trashDeadline(deletedAt: string): string {
+  const deadline = new Date(deletedAt);
+  deadline.setDate(deadline.getDate() + TRASH_RETENTION_DAYS);
+  return formatDate(deadline.toISOString());
 }
 
 function importTitle(fileName: string): string {
@@ -56,20 +88,95 @@ function importErrorMessage(reason: unknown): string {
   return reason instanceof Error ? reason.message : 'не удалось импортировать BPMN';
 }
 
+function errorMessage(reason: unknown): string {
+  if (reason instanceof ApiError) {
+    const payload = reason.detail as { detail?: string | { message?: string } } | undefined;
+    const detail = payload?.detail;
+    if (typeof detail === 'string') {
+      return detail;
+    }
+    if (detail?.message) {
+      return detail.message;
+    }
+  }
+  return reason instanceof Error ? reason.message : 'не удалось выполнить действие';
+}
+
 export function DiagramListPage() {
-  const loadable = useDiagramList();
   const navigate = useNavigate();
+  const [trashed, setTrashed] = useState(false);
+  const [reloadKey, setReloadKey] = useState(0);
+  const loadable = useDiagramList({ trashed, reloadKey });
   const [importing, setImporting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const importInput = useRef<HTMLInputElement>(null);
   const [prefs, setPrefs] = useState(loadLibraryPrefs);
   const [query, setQuery] = useState('');
+  const [folderFilter, setFolderFilter] = useState('all');
+  const [folders, setFolders] = useState<FolderSummary[]>([]);
+  const [selected, setSelected] = useState<Set<string>>(() => new Set());
+  const [bulkBusy, setBulkBusy] = useState(false);
+  const [moveTarget, setMoveTarget] = useState('');
+  const [folderDialog, setFolderDialog] = useState<
+    { mode: 'create' } | { mode: 'rename'; folder: FolderSummary } | null
+  >(null);
+  const [folderBusy, setFolderBusy] = useState(false);
+  const [folderError, setFolderError] = useState<string | null>(null);
+  const [multiSelect, setMultiSelect] = useState(false);
+  const [draggedDiagrams, setDraggedDiagrams] = useState<string[]>([]);
+  const [draggedFolder, setDraggedFolder] = useState<string | null>(null);
+  const [dropTarget, setDropTarget] = useState<string | null>(null);
+
   const allItems = loadable.state === 'ready' ? loadable.data.items : null;
-  const items = allItems ?? [];
-  const visible = useMemo(
-    () => visibleDiagrams(allItems ?? [], query, prefs.sort),
-    [allItems, query, prefs.sort],
+  const items = useMemo(() => allItems ?? [], [allItems]);
+  const folderNames = useMemo(
+    () => new Map(folders.map((folder) => [folder.id, folder.name])),
+    [folders],
   );
+  const visible = useMemo(
+    () => visibleDiagrams(items, query, prefs.sort, folderFilter, folderNames),
+    [items, query, prefs.sort, folderFilter, folderNames],
+  );
+  const folderCounts = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const item of items) {
+      if (item.folder_id) {
+        counts.set(item.folder_id, (counts.get(item.folder_id) ?? 0) + 1);
+      }
+    }
+    return counts;
+  }, [items]);
+  const unfiledCount = items.filter((item) => !item.folder_id).length;
+  const currentPath = useMemo(
+    () =>
+      folderFilter === 'all' || folderFilter === 'none' ? [] : folderPath(folders, folderFilter),
+    [folders, folderFilter],
+  );
+  const levelFolders = useMemo(() => {
+    if (trashed || folderFilter === 'none') {
+      return [];
+    }
+    const level = folderFilter === 'all' ? null : folderFilter;
+    return filterFolders(foldersAtLevel(folders, level), query);
+  }, [folders, folderFilter, query, trashed]);
+
+  const reload = () => setReloadKey((value) => value + 1);
+
+  useEffect(() => {
+    void fetchFolders()
+      .then(setFolders)
+      .catch(() => setFolders([]));
+  }, [reloadKey]);
+
+  useEffect(() => {
+    setSelected(new Set());
+  }, [trashed, folderFilter]);
+
+  useEffect(() => {
+    if (!multiSelect) {
+      setSelected(new Set());
+    }
+  }, [multiSelect]);
 
   const updatePrefs = (patch: Partial<{ view: LibraryView; sort: LibrarySort }>) => {
     setPrefs((current) => saveLibraryPrefs({ ...current, ...patch }));
@@ -98,18 +205,216 @@ export function DiagramListPage() {
     }
   };
 
+  const toggleSelected = (id: string, checked: boolean) => {
+    setSelected((current) => {
+      const next = new Set(current);
+      if (checked) {
+        next.add(id);
+      } else {
+        next.delete(id);
+      }
+      return next;
+    });
+  };
+
+  const toggleAll = (checked: boolean) => {
+    setSelected(checked ? new Set(visible.map((diagram) => diagram.id)) : new Set());
+  };
+
+  const runBulk = async (action: 'delete' | 'restore' | 'move', folderId?: string | null) => {
+    if (selected.size === 0) {
+      return;
+    }
+    if (
+      action === 'delete' &&
+      !window.confirm(
+        `Удалить выбранные схемы (${selected.size})? Они попадут в корзину на ${TRASH_RETENTION_DAYS} дней.`,
+      )
+    ) {
+      return;
+    }
+    setBulkBusy(true);
+    setError(null);
+    try {
+      await bulkDiagrams(action, [...selected], folderId);
+      setSelected(new Set());
+      reload();
+    } catch (reason) {
+      setError(errorMessage(reason));
+    } finally {
+      setBulkBusy(false);
+    }
+  };
+
+  const submitFolder = async (name: string) => {
+    setFolderBusy(true);
+    setFolderError(null);
+    try {
+      if (folderDialog?.mode === 'rename') {
+        await renameFolder(folderDialog.folder.id, name);
+      } else {
+        const parentId = folderFilter === 'all' || folderFilter === 'none' ? null : folderFilter;
+        await createFolder(name, parentId);
+      }
+      setFolderDialog(null);
+      reload();
+    } catch (reason) {
+      setFolderError(errorMessage(reason));
+    } finally {
+      setFolderBusy(false);
+    }
+  };
+
+  const removeFolder = async (folder: FolderSummary) => {
+    if (
+      !window.confirm(`Удалить папку «${folder.name}»? Схемы останутся в библиотеке, но без папки.`)
+    ) {
+      return;
+    }
+    setError(null);
+    try {
+      await deleteFolder(folder.id);
+      if (folderFilter === folder.id) {
+        setFolderFilter('all');
+      }
+      reload();
+    } catch (reason) {
+      setError(errorMessage(reason));
+    }
+  };
+
+  const moveDiagrams = async (ids: string[], folderId: string | null) => {
+    if (ids.length === 0) {
+      return;
+    }
+    setError(null);
+    try {
+      await bulkDiagrams('move', ids, folderId);
+      setSelected(new Set());
+      reload();
+    } catch (reason) {
+      setError(errorMessage(reason));
+    }
+  };
+
+  const moveFolderTo = async (id: string, parentId: string | null) => {
+    if (id === parentId) {
+      return;
+    }
+    if (parentId && folderSubtreeIds(folders, id).has(parentId)) {
+      setError('Нельзя вложить папку в саму себя или в её подпапку.');
+      return;
+    }
+    setError(null);
+    try {
+      await moveFolder(id, parentId);
+      reload();
+    } catch (reason) {
+      setError(errorMessage(reason));
+    } finally {
+      setDraggedFolder(null);
+      setDropTarget(null);
+    }
+  };
+
+  const startDiagramDrag = (event: DragEvent, id: string) => {
+    const ids = selected.has(id) && selected.size > 0 ? [...selected] : [id];
+    setDraggedDiagrams(ids);
+    setDraggedFolder(null);
+    event.dataTransfer.effectAllowed = 'move';
+    event.dataTransfer.setData('text/plain', ids.join(','));
+    // По умолчанию из <a> браузер тащит текстовую ссылку. Берём образом саму
+    // карточку/строку, чтобы переносилась плитка, как у папок.
+    const source = event.currentTarget;
+    if (source instanceof HTMLElement) {
+      const rect = source.getBoundingClientRect();
+      event.dataTransfer.setDragImage(
+        source,
+        Math.max(0, Math.min(rect.width, event.clientX - rect.left)),
+        Math.max(0, Math.min(rect.height, event.clientY - rect.top)),
+      );
+    }
+  };
+
+  const startFolderDrag = (event: DragEvent, id: string) => {
+    setDraggedFolder(id);
+    setDraggedDiagrams([]);
+    event.dataTransfer.effectAllowed = 'move';
+    event.dataTransfer.setData('text/plain', `folder:${id}`);
+  };
+
+  const clearDrag = () => {
+    setDraggedDiagrams([]);
+    setDraggedFolder(null);
+    setDropTarget(null);
+  };
+
+  const allowDrop = (event: DragEvent, target: string) => {
+    if (draggedDiagrams.length === 0 && !draggedFolder) {
+      return;
+    }
+    event.preventDefault();
+    event.dataTransfer.dropEffect = 'move';
+    setDropTarget(target);
+  };
+
+  const dropOnFolder = (event: DragEvent, folder: FolderSummary) => {
+    event.preventDefault();
+    event.stopPropagation();
+    const ids = draggedDiagrams;
+    const movingFolder = draggedFolder;
+    clearDrag();
+    if (ids.length > 0) {
+      void moveDiagrams(ids, folder.id);
+      return;
+    }
+    if (movingFolder) {
+      void moveFolderTo(movingFolder, folder.id);
+    }
+  };
+
+  const dropOnRoot = (event: DragEvent) => {
+    event.preventDefault();
+    const ids = draggedDiagrams;
+    const movingFolder = draggedFolder;
+    clearDrag();
+    if (movingFolder) {
+      void moveFolderTo(movingFolder, null);
+      return;
+    }
+    if (ids.length > 0) {
+      void moveDiagrams(ids, null);
+    }
+  };
+
+  const allSelected = visible.length > 0 && visible.every((diagram) => selected.has(diagram.id));
+
   return (
     <section className="page page--list">
       <header className="page-head">
         <div className="page-head__text">
           <span className="page-head__eyebrow">Библиотека схем</span>
-          <h1 className="page-head__title">Диаграммы</h1>
+          <h1 className="page-head__title">{trashed ? 'Корзина' : 'Диаграммы'}</h1>
           <p className="page-head__subtitle">
-            Модели, версии и прогоны в одном рабочем пространстве
+            {trashed
+              ? `Удалённые схемы хранятся ${TRASH_RETENTION_DAYS} дней, затем удаляются окончательно`
+              : 'Модели, версии и прогоны в одном рабочем пространстве'}
           </p>
         </div>
         <div className="page-head__actions">
-          <DiagramTypePicker compact />
+          {trashed ? null : <DiagramTypePicker compact />}
+          {trashed ? null : (
+            <button
+              type="button"
+              className="btn btn--ghost"
+              onClick={() => {
+                setFolderError(null);
+                setFolderDialog({ mode: 'create' });
+              }}
+            >
+              + Папка
+            </button>
+          )}
           <button
             type="button"
             className="btn btn--ghost"
@@ -129,6 +434,74 @@ export function DiagramListPage() {
         </div>
       </header>
 
+      <div className="library-crumbs" role="navigation" aria-label="Папки библиотеки">
+        {trashed ? (
+          <button
+            type="button"
+            className="library-crumbs__link library-crumbs__link--active"
+            onClick={() => setTrashed(false)}
+          >
+            ← К схемам
+          </button>
+        ) : (
+          <>
+            <button
+              type="button"
+              className={`${
+                folderFilter === 'all'
+                  ? 'library-crumbs__link library-crumbs__link--active'
+                  : 'library-crumbs__link'
+              }${dropTarget === 'root' ? ' is-drop-target' : ''}`}
+              onClick={() => setFolderFilter('all')}
+              onDragOver={(event) => allowDrop(event, 'root')}
+              onDragLeave={() => setDropTarget(null)}
+              onDrop={dropOnRoot}
+            >
+              Все схемы
+              <span className="library-crumbs__count">{items.length}</span>
+            </button>
+            {currentPath.map((folder) => (
+              <span className="library-crumbs__part" key={folder.id}>
+                <span className="library-crumbs__separator" aria-hidden="true">
+                  /
+                </span>
+                <button
+                  type="button"
+                  className={`library-crumbs__link library-crumbs__link--active${
+                    dropTarget === `folder:${folder.id}` ? ' is-drop-target' : ''
+                  }`}
+                  onClick={() => setFolderFilter(folder.id)}
+                  onDragOver={(event) => allowDrop(event, `folder:${folder.id}`)}
+                  onDragLeave={() => setDropTarget(null)}
+                  onDrop={(event) => dropOnFolder(event, folder)}
+                >
+                  {folder.name}
+                  <span className="library-crumbs__count">{folderCounts.get(folder.id) ?? 0}</span>
+                </button>
+              </span>
+            ))}
+            {folderFilter === 'none' ? (
+              <span className="library-crumbs__part">
+                <span className="library-crumbs__separator" aria-hidden="true">
+                  /
+                </span>
+                <span className="library-crumbs__link library-crumbs__link--active">
+                  Без папки
+                  <span className="library-crumbs__count">{unfiledCount}</span>
+                </span>
+              </span>
+            ) : null}
+            <button
+              type="button"
+              className="library-crumbs__trash"
+              onClick={() => setTrashed(true)}
+            >
+              Корзина
+            </button>
+          </>
+        )}
+      </div>
+
       {error ? <p className="page-error">{error}</p> : null}
       {loadable.state === 'loading' ? (
         <div className="empty-state">
@@ -139,29 +512,40 @@ export function DiagramListPage() {
         <p className="page-error">API недоступен: {loadable.message}</p>
       ) : null}
 
-      {loadable.state === 'ready' && items.length > 0 ? (
+      {loadable.state === 'ready' && (items.length > 0 || folders.length > 0) ? (
         <div className="library-toolbar">
-          <input
-            type="search"
-            className="library-toolbar__search"
-            aria-label="Поиск по схемам"
-            placeholder="Поиск по названию или описанию"
-            value={query}
-            onChange={(event) => setQuery(event.target.value)}
-          />
-          <label className="library-toolbar__sort">
-            <span>Сортировка</span>
-            <select
-              value={prefs.sort}
-              onChange={(event) => updatePrefs({ sort: event.target.value as LibrarySort })}
-            >
-              {(Object.keys(LIBRARY_SORT_LABELS) as LibrarySort[]).map((sort) => (
-                <option key={sort} value={sort}>
-                  {LIBRARY_SORT_LABELS[sort]}
-                </option>
-              ))}
-            </select>
+          <label className="library-toolbar__search">
+            <span className="library-toolbar__search-icon" aria-hidden="true"></span>
+            <input
+              type="search"
+              aria-label="Поиск по схемам"
+              placeholder="Поиск по названию, описанию или папке"
+              value={query}
+              onChange={(event) => setQuery(event.target.value)}
+            />
           </label>
+          <div className="library-toolbar__sort">
+            <span>Сортировка</span>
+            <SelectMenu
+              ariaLabel="Сортировка"
+              value={prefs.sort}
+              options={(Object.keys(LIBRARY_SORT_LABELS) as LibrarySort[]).map((sort) => ({
+                value: sort,
+                label: LIBRARY_SORT_LABELS[sort],
+              }))}
+              onChange={(value) => updatePrefs({ sort: value as LibrarySort })}
+            />
+          </div>
+          {trashed ? null : (
+            <button
+              type="button"
+              className={multiSelect ? 'segmented segmented--active' : 'segmented'}
+              aria-pressed={multiSelect}
+              onClick={() => setMultiSelect((value) => !value)}
+            >
+              {multiSelect ? 'Готово' : 'Выбрать несколько'}
+            </button>
+          )}
           <div className="library-toolbar__view" role="group" aria-label="Вид списка">
             <button
               type="button"
@@ -183,51 +567,200 @@ export function DiagramListPage() {
         </div>
       ) : null}
 
-      {loadable.state === 'ready' && items.length > 0 && visible.length === 0 ? (
-        <div className="empty-state">
-          <h2 className="empty-state__title">Ничего не найдено</h2>
-          <p className="empty-state__text">Измените запрос или очистите поиск.</p>
+      {selected.size > 0 ? (
+        <div className="library-bulk" role="region" aria-label="Действия с выбранными схемами">
+          <span className="library-bulk__count">Выбрано: {selected.size}</span>
+          {trashed ? (
+            <button
+              type="button"
+              className="ghost-button ghost-button--primary"
+              disabled={bulkBusy}
+              onClick={() => void runBulk('restore')}
+            >
+              Восстановить
+            </button>
+          ) : (
+            <>
+              <SelectMenu
+                ariaLabel="Папка назначения"
+                value={moveTarget}
+                options={[
+                  { value: '', label: 'Без папки' },
+                  ...folders.map((folder) => ({ value: folder.id, label: folder.name })),
+                ]}
+                onChange={setMoveTarget}
+              />
+              <button
+                type="button"
+                className="ghost-button"
+                disabled={bulkBusy}
+                onClick={() => void runBulk('move', moveTarget || null)}
+              >
+                Перенести
+              </button>
+              <button
+                type="button"
+                className="ghost-button ghost-button--danger"
+                disabled={bulkBusy}
+                onClick={() => void runBulk('delete')}
+              >
+                Удалить
+              </button>
+            </>
+          )}
+          <button
+            type="button"
+            className="ghost-button"
+            onClick={() => setSelected(new Set())}
+            disabled={bulkBusy}
+          >
+            Снять выделение
+          </button>
         </div>
       ) : null}
 
-      {loadable.state === 'ready' && loadable.data.items.length === 0 ? (
+      {loadable.state === 'ready' &&
+      visible.length === 0 &&
+      levelFolders.length === 0 &&
+      (items.length > 0 || folders.length > 0) ? (
         <div className="empty-state">
-          <h2 className="empty-state__title">Пока пусто</h2>
+          <h2 className="empty-state__title">Ничего не найдено</h2>
+          <p className="empty-state__text">Измените запрос, папку или очистите поиск.</p>
+        </div>
+      ) : null}
+
+      {loadable.state === 'ready' && items.length === 0 && folders.length === 0 ? (
+        <div className="empty-state">
+          <h2 className="empty-state__title">{trashed ? 'Корзина пуста' : 'Пока пусто'}</h2>
           <p className="empty-state__text">
-            Создайте процесс или хореографию либо импортируйте BPMN — диаграмма сохранится в API с
-            историей версий.
+            {trashed
+              ? 'Удалённые схемы будут появляться здесь и храниться 30 дней.'
+              : 'Создайте процесс или хореографию либо импортируйте BPMN — диаграмма сохранится в API с историей версий.'}
           </p>
         </div>
       ) : null}
 
-      {loadable.state === 'ready' && visible.length > 0 && prefs.view === 'table' ? (
+      {loadable.state === 'ready' &&
+      (visible.length > 0 || levelFolders.length > 0) &&
+      prefs.view === 'table' ? (
         <div className="diagram-table-wrap">
           <table className="diagram-table">
             <thead>
               <tr>
+                {multiSelect ? (
+                  <th scope="col" className="diagram-table__check">
+                    <input
+                      type="checkbox"
+                      aria-label="Выбрать все схемы"
+                      checked={allSelected}
+                      onChange={(event) => toggleAll(event.target.checked)}
+                    />
+                  </th>
+                ) : null}
                 <th scope="col">Название</th>
                 <th scope="col">Тип</th>
                 <th scope="col">Нотация</th>
-                <th scope="col">Изменена</th>
+                <th scope="col">Папка</th>
+                <th scope="col">{trashed ? 'Удалена' : 'Изменена'}</th>
                 <th scope="col">Владелец</th>
               </tr>
             </thead>
             <tbody>
+              {levelFolders.map((folder) => (
+                <tr
+                  key={`folder-${folder.id}`}
+                  className={`diagram-table__folder-row${
+                    dropTarget === `folder:${folder.id}` ? ' is-drop-target' : ''
+                  }${draggedFolder === folder.id ? ' is-dragging' : ''}`}
+                  draggable
+                  onDragStart={(event) => startFolderDrag(event, folder.id)}
+                  onDragEnd={clearDrag}
+                  onDragOver={(event) => allowDrop(event, `folder:${folder.id}`)}
+                  onDragLeave={() => setDropTarget(null)}
+                  onDrop={(event) => dropOnFolder(event, folder)}
+                >
+                  <td colSpan={multiSelect ? 7 : 6}>
+                    <div className="diagram-table__folder">
+                      <button
+                        type="button"
+                        className="diagram-table__folder-open"
+                        onClick={() => setFolderFilter(folder.id)}
+                      >
+                        <span className="folder-icon" aria-hidden="true" />
+                        <span className="diagram-table__folder-name">{folder.name}</span>
+                        <span className="folder-count">
+                          {folderCounts.get(folder.id) ?? 0} схем
+                        </span>
+                      </button>
+                      <span className="folder-actions">
+                        <button
+                          type="button"
+                          className="folder-action"
+                          aria-label={`Переименовать папку ${folder.name}`}
+                          title="Переименовать папку"
+                          onClick={() => {
+                            setFolderError(null);
+                            setFolderDialog({ mode: 'rename', folder });
+                          }}
+                        >
+                          ✎
+                        </button>
+                        <button
+                          type="button"
+                          className="folder-action"
+                          aria-label={`Удалить папку ${folder.name}`}
+                          title="Удалить папку"
+                          onClick={() => void removeFolder(folder)}
+                        >
+                          ×
+                        </button>
+                      </span>
+                    </div>
+                  </td>
+                </tr>
+              ))}
               {visible.map((diagram) => (
-                <tr key={diagram.id}>
+                <tr
+                  key={diagram.id}
+                  className={`${selected.has(diagram.id) ? 'is-selected' : ''}${
+                    draggedDiagrams.includes(diagram.id) ? ' is-dragging' : ''
+                  }`}
+                  draggable
+                  onDragStart={(event) => startDiagramDrag(event, diagram.id)}
+                  onDragEnd={clearDrag}
+                >
+                  {multiSelect ? (
+                    <td className="diagram-table__check">
+                      <input
+                        type="checkbox"
+                        aria-label={`Выбрать ${diagram.title}`}
+                        checked={selected.has(diagram.id)}
+                        onChange={(event) => toggleSelected(diagram.id, event.target.checked)}
+                      />
+                    </td>
+                  ) : null}
                   <td>
-                    <Link className="diagram-table__title" to={`/d/${diagram.id}`}>
-                      {diagram.title}
-                    </Link>
+                    {trashed ? (
+                      <span className="diagram-table__title">{diagram.title}</span>
+                    ) : (
+                      <Link
+                        className="diagram-table__title"
+                        to={`/d/${diagram.id}`}
+                        draggable={false}
+                      >
+                        {diagram.title}
+                      </Link>
+                    )}
                   </td>
                   <td>{diagramTypeLabel(diagram.diagram_type)}</td>
                   <td>BPMN 2.0</td>
                   <td>
-                    {new Date(diagram.updated_at).toLocaleDateString('ru-RU', {
-                      day: '2-digit',
-                      month: 'short',
-                      year: 'numeric',
-                    })}
+                    {diagram.folder_id ? (folderNames.get(diagram.folder_id) ?? '—') : 'Без папки'}
+                  </td>
+                  <td>
+                    {trashed && diagram.deleted_at
+                      ? `до ${trashDeadline(diagram.deleted_at)}`
+                      : formatDate(diagram.updated_at)}
                   </td>
                   <td>{diagram.owner_id ? diagram.owner_id.slice(0, 8) : '—'}</td>
                 </tr>
@@ -237,49 +770,149 @@ export function DiagramListPage() {
         </div>
       ) : null}
 
-      {loadable.state === 'ready' && visible.length > 0 && prefs.view === 'grid' ? (
+      {loadable.state === 'ready' &&
+      (visible.length > 0 || levelFolders.length > 0) &&
+      prefs.view === 'grid' ? (
         <ul className="diagram-grid">
+          {levelFolders.map((folder) => (
+            <li
+              key={`folder-${folder.id}`}
+              className={`folder-card${
+                dropTarget === `folder:${folder.id}` ? ' is-drop-target' : ''
+              }${draggedFolder === folder.id ? ' is-dragging' : ''}`}
+              draggable
+              onDragStart={(event) => startFolderDrag(event, folder.id)}
+              onDragEnd={clearDrag}
+              onDragOver={(event) => allowDrop(event, `folder:${folder.id}`)}
+              onDragLeave={() => setDropTarget(null)}
+              onDrop={(event) => dropOnFolder(event, folder)}
+            >
+              <button
+                type="button"
+                className="folder-card__open"
+                onClick={() => setFolderFilter(folder.id)}
+              >
+                <span className="folder-icon folder-icon--large" aria-hidden="true" />
+                <span className="folder-card__text">
+                  <span className="folder-card__name" title={folder.name}>
+                    {folder.name}
+                  </span>
+                  <span className="folder-card__meta">
+                    {folderCounts.get(folder.id) ?? 0} схем · перетащите сюда схему
+                  </span>
+                </span>
+              </button>
+              <span className="folder-actions">
+                <button
+                  type="button"
+                  className="folder-action"
+                  aria-label={`Переименовать папку ${folder.name}`}
+                  title="Переименовать папку"
+                  onClick={() => {
+                    setFolderError(null);
+                    setFolderDialog({ mode: 'rename', folder });
+                  }}
+                >
+                  ✎
+                </button>
+                <button
+                  type="button"
+                  className="folder-action"
+                  aria-label={`Удалить папку ${folder.name}`}
+                  title="Удалить папку"
+                  onClick={() => void removeFolder(folder)}
+                >
+                  ×
+                </button>
+              </span>
+            </li>
+          ))}
           {visible.map((diagram) => {
             const status = statusClass(diagram.status);
-            return (
-              <li key={diagram.id} className="diagram-card">
-                <Link className="diagram-card__link" to={`/d/${diagram.id}`}>
-                  <div className="diagram-card__top">
-                    <div className="diagram-card__badges">
-                      <span className={`diagram-card__status diagram-card__status--${status}`}>
-                        {STATUS_LABELS[status]}
-                      </span>
-                      <span className="diagram-card__type">
-                        {diagramTypeLabel(diagram.diagram_type)} · BPMN 2.0
-                      </span>
-                    </div>
-                    <span className="diagram-card__arrow" aria-hidden="true">
-                      →
+            const card = (
+              <>
+                <div className="diagram-card__top">
+                  <div className="diagram-card__badges">
+                    <span className={`diagram-card__status diagram-card__status--${status}`}>
+                      {STATUS_LABELS[status]}
+                    </span>
+                    <span className="diagram-card__type">
+                      {diagramTypeLabel(diagram.diagram_type)} · BPMN 2.0
                     </span>
                   </div>
-                  <h2 className="diagram-card__title" title={diagram.title}>
-                    {diagram.title}
-                  </h2>
-                  {diagram.description ? (
-                    <p className="diagram-card__description">{diagram.description}</p>
-                  ) : null}
-                  <footer className="diagram-card__footer">
-                    <span>
-                      обновлено{' '}
-                      {new Date(diagram.updated_at).toLocaleDateString('ru-RU', {
-                        day: '2-digit',
-                        month: 'short',
-                        year: 'numeric',
-                      })}
-                    </span>
-                    <span className="diagram-card__id">#{diagram.id.slice(0, 8)}</span>
-                  </footer>
-                </Link>
+                  <span className="diagram-card__arrow" aria-hidden="true">
+                    →
+                  </span>
+                </div>
+                <h2 className="diagram-card__title" title={diagram.title}>
+                  {diagram.title}
+                </h2>
+                {diagram.description ? (
+                  <p className="diagram-card__description">{diagram.description}</p>
+                ) : null}
+                <footer className="diagram-card__footer">
+                  <span>
+                    {trashed && diagram.deleted_at
+                      ? `в корзине до ${trashDeadline(diagram.deleted_at)}`
+                      : `обновлено ${formatDate(diagram.updated_at)}`}
+                  </span>
+                  <span className="diagram-card__id">
+                    {diagram.folder_id
+                      ? (folderNames.get(diagram.folder_id) ?? 'Без папки')
+                      : 'Без папки'}
+                  </span>
+                </footer>
+              </>
+            );
+            return (
+              <li
+                key={diagram.id}
+                className={`diagram-card${selected.has(diagram.id) ? ' is-selected' : ''}${
+                  multiSelect ? ' diagram-card--selecting' : ''
+                }${draggedDiagrams.includes(diagram.id) ? ' is-dragging' : ''}`}
+                draggable
+                onDragStart={(event) => startDiagramDrag(event, diagram.id)}
+                onDragEnd={clearDrag}
+              >
+                {multiSelect ? (
+                  <label
+                    className="diagram-card__select"
+                    onClick={(event) => event.stopPropagation()}
+                  >
+                    <input
+                      type="checkbox"
+                      aria-label={`Выбрать ${diagram.title}`}
+                      checked={selected.has(diagram.id)}
+                      onChange={(event) => toggleSelected(diagram.id, event.target.checked)}
+                    />
+                  </label>
+                ) : null}
+                {trashed ? (
+                  <div className="diagram-card__link">{card}</div>
+                ) : (
+                  <Link className="diagram-card__link" to={`/d/${diagram.id}`} draggable={false}>
+                    {card}
+                  </Link>
+                )}
               </li>
             );
           })}
         </ul>
       ) : null}
+
+      <FolderDialog
+        open={folderDialog !== null}
+        title={folderDialog?.mode === 'rename' ? 'Переименовать папку' : 'Новая папка'}
+        initialName={folderDialog?.mode === 'rename' ? folderDialog.folder.name : ''}
+        busy={folderBusy}
+        error={folderError}
+        onSubmit={(name) => void submitFolder(name)}
+        onClose={() => {
+          if (!folderBusy) {
+            setFolderDialog(null);
+          }
+        }}
+      />
     </section>
   );
 }

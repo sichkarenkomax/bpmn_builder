@@ -34,6 +34,8 @@ class DiagramRead(BaseModel):
     status: str
     #: `process` (в том числе для старых схем) или `choreography`.
     diagram_type: Literal["process", "choreography"] = "process"
+    folder_id: str | None = None
+    deleted_at: datetime | None = None
     owner_id: str | None
     etag: str | None
     current_version_id: str | None
@@ -65,3 +67,42 @@ class BpmnContent(BaseModel):
     """Для клиентов, которым удобнее JSON, чем text/xml."""
 
     xml: str
+
+
+DiagramBulkAction = Literal["delete", "restore", "move"]
+
+
+class DiagramBulkRequest(BaseModel):
+    """Атомарное действие над несколькими схемами (1.8.4)."""
+
+    action: DiagramBulkAction
+    ids: list[str] = Field(min_length=1, max_length=100)
+    #: Для `move`: папка назначения; `null` — убрать из папки.
+    folder_id: str | None = None
+
+
+class DiagramBulkResult(BaseModel):
+    updated: int
+
+
+class FolderCreate(BaseModel):
+    name: str = Field(min_length=1, max_length=120)
+    parent_id: str | None = None
+
+
+class FolderUpdate(BaseModel):
+    #: Оба поля необязательны: PATCH умеет переименовать, переместить или и то,
+    #: и другое. Явный `parent_id: null` поднимает папку на верхний уровень.
+    name: str | None = Field(default=None, min_length=1, max_length=120)
+    parent_id: str | None = None
+
+
+class FolderRead(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: str
+    name: str
+    owner_id: str
+    parent_id: str | None = None
+    created_at: datetime
+    updated_at: datetime

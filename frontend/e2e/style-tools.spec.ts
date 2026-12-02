@@ -703,13 +703,13 @@ test('настройки ресайза скрывают ручки и сохр�
     await task.click();
     await expect(page.locator('.djs-resizer-Task_Review')).toHaveCount(8);
 
-    await page.getByRole('button', { name: 'Настройки размеров' }).click();
-    const dialog = page.getByRole('dialog', { name: 'Настройки размеров' });
+    // 1.9.1: размеры перенесены в «Настройки схемы → Вид».
+    await page.getByRole('button', { name: 'Настройки схемы' }).click();
+    const dialog = page.getByRole('dialog', { name: 'Настройки схемы' });
+    await dialog.getByRole('tab', { name: 'Вид' }).click();
     await expect(dialog).toBeVisible();
-    await dialog.getByLabel('Разрешить менять размеры событий, шлюзов и данных').check();
-    await dialog
-      .getByLabel('Разрешить менять размеры задач, подпроцессов и комментариев')
-      .uncheck();
+    await dialog.getByLabel('События, шлюзы и данные тянутся за ручки').check();
+    await dialog.getByLabel('Задачи, подпроцессы и комментарии тянутся за ручки').uncheck();
     await dialog.getByRole('button', { name: 'Готово' }).click();
 
     await event.click();

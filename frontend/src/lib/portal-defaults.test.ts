@@ -62,7 +62,8 @@ describe('портальные дефолты (1.5.4)', () => {
     });
 
     expect(xml).toContain('xmlns:bs="https://bpmn-studio.dev/schema/1.0"');
-    expect(xml).toContain('bs:theme="colored"');
+    // Тема не фиксируется в XML: схема следует за настройкой по умолчанию.
+    expect(xml).not.toContain('bs:theme=');
     expect(xml).toContain('bs:canvas="dark"');
     expect(xml).toContain('bs:resize-tasks="false"');
     expect(xml).toContain('bs:resize-others="true"');

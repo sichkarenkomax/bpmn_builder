@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 
 import { createDiagram } from '../lib/api';
+import { SelectMenu } from './SelectMenu';
 import {
   buildNewDiagram,
   diagramKindTitle,
@@ -41,20 +42,16 @@ export function DiagramTypePicker({ compact = false }: { compact?: boolean }) {
         compact ? 'diagram-type-picker diagram-type-picker--compact' : 'diagram-type-picker'
       }
     >
-      <label>
-        <span>Тип схемы</span>
-        <select
+      <div className="diagram-type-picker__field">
+        <span className="diagram-type-picker__label">Тип схемы</span>
+        <SelectMenu
+          ariaLabel="Тип схемы"
+          className="diagram-type-picker__select"
           value={kind}
-          disabled={busy}
-          onChange={(event) => setKind(event.target.value as DiagramKind)}
-        >
-          {DIAGRAM_KINDS.map((item) => (
-            <option key={item.id} value={item.id}>
-              {item.title}
-            </option>
-          ))}
-        </select>
-      </label>
+          options={DIAGRAM_KINDS.map((item) => ({ value: item.id, label: item.title }))}
+          onChange={(value) => setKind(value as DiagramKind)}
+        />
+      </div>
       <button
         type="button"
         className="btn btn--ghost"

@@ -218,20 +218,20 @@ test('тема, комментарии и сохранение пережива�
 
     const taskRect = page.locator('[data-element-id="Task_Review"] .djs-visual rect').first();
     await dialog.locator('input[name="diagram-theme"][value="mono"]').check();
-    await expect.poll(() => taskRect.evaluate((node) => getComputedStyle(node).fill)).toBe(
-      'rgb(255, 255, 255)',
-    );
-    await expect.poll(() => taskRect.evaluate((node) => getComputedStyle(node).stroke)).toBe(
-      'rgb(0, 0, 0)',
-    );
+    await expect
+      .poll(() => taskRect.evaluate((node) => getComputedStyle(node).fill))
+      .toBe('rgb(255, 255, 255)');
+    await expect
+      .poll(() => taskRect.evaluate((node) => getComputedStyle(node).stroke))
+      .toBe('rgb(0, 0, 0)');
 
     await dialog.locator('input[name="diagram-theme"][value="colored"]').check();
-    await expect.poll(() => taskRect.evaluate((node) => getComputedStyle(node).fill)).toBe(
-      'rgb(239, 246, 255)',
-    );
-    await expect.poll(() => taskRect.evaluate((node) => getComputedStyle(node).stroke)).toBe(
-      'rgb(0, 0, 0)',
-    );
+    await expect
+      .poll(() => taskRect.evaluate((node) => getComputedStyle(node).fill))
+      .toBe('rgb(239, 246, 255)');
+    await expect
+      .poll(() => taskRect.evaluate((node) => getComputedStyle(node).stroke))
+      .toBe('rgb(0, 0, 0)');
 
     await dialog.getByLabel('Тёмный фон холста (для презентаций и тёмных тем)').check();
     await expect(page.locator('[data-testid="diagram-editor"]')).toHaveAttribute(

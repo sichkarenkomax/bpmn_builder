@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 
 import { fetchExportJobs, type ExportJobSummary } from '../lib/api';
+import { Select } from './Select';
 
 export type ExportKind =
   'svg' | 'png1x' | 'png2x' | 'png4x' | 'bpmn' | 'json' | 'csv' | 'xlsx' | 'docx' | 'pdf';
@@ -132,20 +133,20 @@ export function ExportDialog({
         <div className="dialog-form dialog-form--inline">
           <label>
             <span>Формат PDF</span>
-            <select value={page} onChange={(event) => setPage(event.target.value as 'A4' | 'A3')}>
+            <Select value={page} onChange={(event) => setPage(event.target.value as 'A4' | 'A3')}>
               <option value="A4">A4</option>
               <option value="A3">A3</option>
-            </select>
+            </Select>
           </label>
           <label>
             <span>Ориентация</span>
-            <select
+            <Select
               value={orientation}
               onChange={(event) => setOrientation(event.target.value as 'portrait' | 'landscape')}
             >
               <option value="landscape">Альбомная</option>
               <option value="portrait">Портретная</option>
-            </select>
+            </Select>
           </label>
         </div>
 

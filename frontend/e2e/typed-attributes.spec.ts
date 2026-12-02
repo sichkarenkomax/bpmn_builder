@@ -28,7 +28,8 @@ test('тип атрибута сохраняется в bs:type и пережи�
 
     await page.getByRole('button', { name: 'Добавить атрибут' }).click();
     await page.getByLabel('Имя атрибута').fill('sla');
-    await page.getByLabel('Тип атрибута').selectOption('number');
+    await page.getByLabel('Тип атрибута').click();
+    await page.getByRole('option', { name: 'число' }).click();
     const value = page.getByLabel('Значение атрибута');
 
     // Число: неверный формат подсвечивается, верный — нет.
@@ -41,7 +42,8 @@ test('тип атрибута сохраняется в bs:type и пережи�
     await page.getByRole('button', { name: 'Добавить атрибут' }).click();
     const names = page.getByLabel('Имя атрибута');
     await names.nth(1).fill('срок');
-    await page.getByLabel('Тип атрибута').nth(1).selectOption('date');
+    await page.getByLabel('Тип атрибута').nth(1).click();
+    await page.getByRole('option', { name: 'дата' }).click();
     const values = page.getByLabel('Значение атрибута');
     await values.nth(1).fill('2026-02-29');
     await expect(page.getByRole('alert')).toContainText('Дата');
@@ -68,15 +70,17 @@ test('тип атрибута сохраняется в bs:type и пережи�
     expect(savedXml).toMatch(/name="срок" value="2028-02-29"[^>]*bs:type="date"/);
     expect(savedXml).not.toMatch(/name="заметка"[^>]*bs:type/);
 
-    // После перезагрузки типы и значения на месте.
+    // После перезагрузки типы и значения на месте. Небольшая пауза даёт
+    // CRDT-комнате закрыться: иначе reload может подхватить её старое состояние.
+    await page.waitForTimeout(1500);
     await page.reload();
     await expect(page.locator('[data-element-id="Task_Review"]')).toBeVisible();
     await task.click();
     await expect(page.getByLabel('Имя атрибута').nth(0)).toHaveValue('sla');
-    await expect(page.getByLabel('Тип атрибута').nth(0)).toHaveValue('number');
+    await expect(page.getByLabel('Тип атрибута').nth(0)).toContainText('число');
     await expect(page.getByLabel('Значение атрибута').nth(0)).toHaveValue('42');
-    await expect(page.getByLabel('Тип атрибута').nth(1)).toHaveValue('date');
-    await expect(page.getByLabel('Тип атрибута').nth(2)).toHaveValue('string');
+    await expect(page.getByLabel('Тип атрибута').nth(1)).toContainText('дата');
+    await expect(page.getByLabel('Тип атрибута').nth(2)).toContainText('строка');
   } finally {
     await request.delete(`${API}/diagrams/${diagram.id}`);
   }

@@ -51,11 +51,12 @@ test('хореография: дорожки участников, палитр�
     await first.click();
     const inspector = page.locator('.inspector');
     await expect(inspector.getByText('Задача хореографии', { exact: true })).toBeVisible();
-    await expect(inspector.getByLabel('Участник 1')).toHaveValue('Participant_1');
-    await expect(inspector.getByLabel('Участник 2')).toHaveValue('Participant_2');
-    await expect(inspector.getByLabel('Инициатор')).toHaveValue('Participant_1');
+    await expect(inspector.getByLabel('Участник 1')).toContainText('Покупатель');
+    await expect(inspector.getByLabel('Участник 2')).toContainText('Поставщик');
+    await expect(inspector.getByLabel('Инициатор')).toContainText('Покупатель');
     await expect(inspector.getByLabel('Инициирующее сообщение')).toHaveValue('Заказ');
-    await inspector.getByLabel('Инициатор').selectOption('Participant_2');
+    await inspector.getByLabel('Инициатор').click();
+    await inspector.getByRole('option', { name: 'Поставщик' }).click();
     await inspector.getByLabel('Инициирующее сообщение').fill('Запрос');
     await inspector.getByLabel('Сообщение-ответ').fill('Ответ');
     await expect(first.locator('text', { hasText: 'Ответ' })).toHaveCount(1);
@@ -174,7 +175,7 @@ test('хореография: дорожки участников, палитр�
       (taskBox?.x ?? 0) + (taskBox?.width ?? 0) - 20,
       (taskBox?.y ?? 0) + (taskBox?.height ?? 0) / 2,
     );
-    await expect(inspector.getByLabel('Инициатор')).toHaveValue('Participant_2');
+    await expect(inspector.getByLabel('Инициатор')).toContainText('Поставщик');
     await expect(inspector.getByLabel('Инициирующее сообщение')).toHaveValue('Запрос');
     await expect(inspector.getByLabel('Сообщение-ответ')).toHaveValue('Ответ');
     await expect(
@@ -274,7 +275,8 @@ test('хореография: несколько участников и сво�
     // Задача выбирает свою пару: второй дорожкой становится новый участник.
     await first.click();
     const inspector = page.locator('.inspector');
-    await inspector.getByLabel('Участник 2').selectOption('Participant_3');
+    await inspector.getByLabel('Участник 2').click();
+    await inspector.getByRole('option', { name: 'Курьер' }).click();
     await expect(first.locator('text', { hasText: 'Курьер' })).toHaveCount(1);
     await expect(first.locator('text', { hasText: 'Поставщик' })).toHaveCount(0);
     await expect(first.locator('path[data-bs-band-fill="top"]')).toHaveAttribute('fill', '#cbd5e1');
@@ -312,7 +314,8 @@ test('создание схемы: выбор типа вместо шаблон
   await expect(page.getByRole('button', { name: 'Создать демо-процесс' })).toHaveCount(0);
   await expect(page.getByLabel('Тип схемы')).toBeVisible();
 
-  await page.getByLabel('Тип схемы').selectOption('choreography');
+  await page.getByLabel('Тип схемы').click();
+  await page.getByRole('option', { name: 'Хореография' }).click();
   await page.getByRole('button', { name: 'Создать', exact: true }).click();
   await expect(page).toHaveURL(/\/d\/[\w-]+/);
   await expect(page.locator('.djs-palette [data-action="create-choreography-task"]')).toBeVisible();

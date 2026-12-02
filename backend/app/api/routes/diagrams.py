@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import hashlib
+from datetime import UTC, datetime, timedelta
 from typing import Any, cast
 from urllib.parse import quote
 
@@ -20,13 +21,15 @@ from app.bpmn import (
     parse_and_validate_bpmn,
     serialize_bpmn,
 )
-from app.core.acl import Principal
+from app.core.acl import Principal, ensure_diagram_access
 from app.core.config import get_settings
 from app.core.events import DIAGRAM_SAVED
 from app.core.events import publish as publish_event
-from app.db.models import Diagram, DiagramAcl, DiagramVersion
+from app.db.models import Diagram, DiagramAcl, DiagramVersion, Folder
 from app.schemas.diagram import (
     BpmnSaved,
+    DiagramBulkRequest,
+    DiagramBulkResult,
     DiagramCreate,
     DiagramList,
     DiagramRead,
@@ -42,13 +45,16 @@ from app.validation import (
 )
 from app.validation.report import build_validation_docx
 from fastapi import APIRouter, Depends, Header, HTTPException, Query, Request, Response, status
-from sqlalchemy import func, or_, select
+from sqlalchemy import delete, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from starlette.concurrency import run_in_threadpool
 
 router = APIRouter(prefix="/diagrams", tags=["diagrams"])
 
 MAX_XML_BYTES = 5 * 1024 * 1024
+
+#: Сколько дней схема лежит в корзине до окончательного удаления (1.8.4).
+TRASH_RETENTION_DAYS = 30
 
 
 def _etag(xml: str) -> str:
@@ -141,11 +147,20 @@ def _check_if_match(diagram: Diagram, if_match: str | None) -> None:
         )
 
 
-async def _load(session: AsyncSession, diagram_id: str) -> Diagram:
+async def _load(
+    session: AsyncSession, diagram_id: str, *, include_deleted: bool = False
+) -> Diagram:
     diagram = await session.get(Diagram, diagram_id)
-    if diagram is None:
+    if diagram is None or (diagram.deleted_at is not None and not include_deleted):
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="диаграмма не найдена")
     return diagram
+
+
+async def _purge_expired_trash(session: AsyncSession) -> None:
+    """Корзина хранит схему 30 дней; просроченные удаляем окончательно."""
+    cutoff = datetime.now(UTC) - timedelta(days=TRASH_RETENTION_DAYS)
+    await session.execute(delete(Diagram).where(Diagram.deleted_at < cutoff))
+    await session.commit()
 
 
 async def _current_xml(session: AsyncSession, diagram: Diagram) -> str:
@@ -209,18 +224,27 @@ async def list_diagrams(
     principal: Principal = Depends(get_current_user),
     limit: int = Query(default=50, ge=1, le=200),
     offset: int = Query(default=0, ge=0),
+    trashed: bool = Query(default=False),
 ) -> DiagramList:
-    """Только свои и расшаренные диаграммы; администратор видит все."""
+    """Только свои и расшаренные диаграммы; администратор видит все.
+
+    `trashed=true` возвращает корзину: мягко удалённые схемы, которые
+    окончательно исчезнут через 30 дней.
+    """
+    if trashed:
+        await _purge_expired_trash(session)
+
     shared = select(DiagramAcl.diagram_id).where(DiagramAcl.user_id == principal.id)
     accessible = Diagram.owner_id == principal.id
-    query = select(Diagram)
+    filters = [
+        Diagram.deleted_at.is_not(None) if trashed else Diagram.deleted_at.is_(None),
+    ]
+    query = select(Diagram).where(*filters)
+    count_query = select(func.count()).select_from(Diagram).where(*filters)
     if not principal.is_admin:
         query = query.where(or_(accessible, Diagram.id.in_(shared)))
-        total = await session.scalar(
-            select(func.count()).select_from(Diagram).where(or_(accessible, Diagram.id.in_(shared)))
-        )
-    else:
-        total = await session.scalar(select(func.count()).select_from(Diagram))
+        count_query = count_query.where(or_(accessible, Diagram.id.in_(shared)))
+    total = await session.scalar(count_query)
     rows = await session.scalars(
         query.order_by(Diagram.updated_at.desc()).limit(limit).offset(offset)
     )
@@ -228,6 +252,62 @@ async def list_diagrams(
         items=[DiagramRead.model_validate(row) for row in rows],
         total=total or 0,
     )
+
+
+@router.post("/bulk", response_model=DiagramBulkResult)
+async def bulk_diagrams(
+    payload: DiagramBulkRequest,
+    session: AsyncSession = Depends(get_session),
+    principal: Principal = Depends(get_current_user),
+) -> DiagramBulkResult:
+    """Массовое удаление/восстановление/перенос — одной транзакцией.
+
+    Сначала проверяются все схемы и папка, поэтому ошибка на одной схеме не
+    оставляет половину изменённых: исключение откатывает сессию.
+    """
+    ids = list(dict.fromkeys(payload.ids))
+    folder: Folder | None = None
+    if payload.action == "move":
+        if "folder_id" not in payload.model_fields_set:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="для переноса нужно поле folder_id (null — без папки)",
+            )
+        if payload.folder_id is not None:
+            folder = await session.get(Folder, payload.folder_id)
+            if folder is None or (folder.owner_id != principal.id and not principal.is_admin):
+                raise HTTPException(
+                    status_code=status.HTTP_404_NOT_FOUND, detail="папка не найдена"
+                )
+
+    diagrams: list[Diagram] = []
+    for diagram_id in ids:
+        diagram = await session.get(Diagram, diagram_id)
+        if diagram is None:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND, detail=f"диаграмма {diagram_id} не найдена"
+            )
+        if payload.action == "delete" and diagram.deleted_at is not None:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND, detail="диаграмма уже удалена"
+            )
+        if payload.action == "restore" and diagram.deleted_at is None:
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT, detail="диаграмма не в корзине"
+            )
+        await ensure_diagram_access(session, diagram, principal, "owner")
+        diagrams.append(diagram)
+
+    now = datetime.now(UTC)
+    for diagram in diagrams:
+        if payload.action == "delete":
+            diagram.deleted_at = now
+        elif payload.action == "restore":
+            diagram.deleted_at = None
+        else:
+            diagram.folder_id = payload.folder_id
+    await session.commit()
+    return DiagramBulkResult(updated=len(diagrams))
 
 
 @router.get("/{diagram_id}", response_model=DiagramRead, dependencies=[Depends(viewer_access)])
@@ -257,8 +337,9 @@ async def update_diagram(
     "/{diagram_id}", status_code=status.HTTP_204_NO_CONTENT, dependencies=[Depends(owner_access)]
 )
 async def delete_diagram(diagram_id: str, session: AsyncSession = Depends(get_session)) -> Response:
+    """Мягкое удаление: схема попадает в корзину на 30 дней (1.8.4)."""
     diagram = await _load(session, diagram_id)
-    await session.delete(diagram)
+    diagram.deleted_at = datetime.now(UTC)
     await session.commit()
     return Response(status_code=status.HTTP_204_NO_CONTENT)
 

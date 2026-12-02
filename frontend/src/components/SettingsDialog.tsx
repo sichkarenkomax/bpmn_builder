@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 
+import { Select } from './Select';
+
 import {
   AUTOSAVE_DEFAULT_SECONDS,
   AUTOSAVE_MAX_SECONDS,
@@ -39,6 +41,13 @@ export function SettingsDialog({
   onMouseModeChange,
   typePalette,
   onTypePaletteChange,
+  resizeTasks,
+  resizeOthers,
+  compactBoundaryEvents,
+  onResizeChange,
+  defaultTheme,
+  onDefaultThemeChange,
+  onSavePortalDefaults,
   hasOverrides,
   onResetOverrides,
   onClose,
@@ -59,6 +68,17 @@ export function SettingsDialog({
   onMouseModeChange: (mode: CanvasMouseMode) => void;
   typePalette: boolean;
   onTypePaletteChange: (enabled: boolean) => void;
+  resizeTasks: boolean;
+  resizeOthers: boolean;
+  compactBoundaryEvents: boolean;
+  onResizeChange: (patch: {
+    tasks?: boolean;
+    others?: boolean;
+    compactBoundaryEvents?: boolean;
+  }) => void;
+  defaultTheme: 'colored' | 'mono';
+  onDefaultThemeChange: (theme: 'colored' | 'mono') => void;
+  onSavePortalDefaults: () => void;
   hasOverrides: boolean;
   onResetOverrides: () => void;
   onClose: () => void;
@@ -171,7 +191,7 @@ export function SettingsDialog({
             </label>
             <label>
               <span>Статус</span>
-              <select
+              <Select
                 value={meta.status}
                 onChange={(event) =>
                   onMetaChange({ status: event.target.value as DiagramMetaStatus })
@@ -180,7 +200,7 @@ export function SettingsDialog({
                 <option value="draft">Черновик</option>
                 <option value="approved">Утверждена</option>
                 <option value="archived">В архиве</option>
-              </select>
+              </Select>
             </label>
 
             {metaError ? <p className="dialog__error">{metaError}</p> : null}
@@ -220,6 +240,69 @@ export function SettingsDialog({
             </p>
 
             <div className="settings-section">
+              <h3 className="settings-section__title">Размеры элементов</h3>
+              <label className="settings-field settings-field--checkbox">
+                <span>Задачи, подпроцессы и комментарии тянутся за ручки</span>
+                <input
+                  type="checkbox"
+                  checked={resizeTasks}
+                  onChange={(event) => onResizeChange({ tasks: event.target.checked })}
+                />
+              </label>
+              <label className="settings-field settings-field--checkbox">
+                <span>События, шлюзы и данные тянутся за ручки</span>
+                <input
+                  type="checkbox"
+                  checked={resizeOthers}
+                  onChange={(event) => onResizeChange({ others: event.target.checked })}
+                />
+              </label>
+              <label className="settings-field settings-field--checkbox">
+                <span>Компактные граничные события (18×18 вместо 36×36)</span>
+                <input
+                  type="checkbox"
+                  checked={compactBoundaryEvents}
+                  onChange={(event) =>
+                    onResizeChange({ compactBoundaryEvents: event.target.checked })
+                  }
+                />
+              </label>
+              <p className="dialog__hint">
+                Разрешения действуют на эту схему и сохраняются вместе с ней. Компактность меняет
+                только новые граничные события — уже нарисованные остаются как есть.
+              </p>
+              <div className="settings-inline-action">
+                <button
+                  type="button"
+                  className="ghost-button ghost-button--small"
+                  onClick={onSavePortalDefaults}
+                >
+                  Сделать значениями по умолчанию для новых схем
+                </button>
+              </div>
+            </div>
+
+            <div className="settings-section">
+              <h3 className="settings-section__title">Тема по умолчанию</h3>
+              <label className="settings-field">
+                <span>Схемы без собственной темы открываются в теме</span>
+                <Select
+                  value={defaultTheme}
+                  onChange={(event) =>
+                    onDefaultThemeChange(event.target.value === 'colored' ? 'colored' : 'mono')
+                  }
+                >
+                  <option value="mono">Чёрно-белая</option>
+                  <option value="colored">Цветная</option>
+                </Select>
+              </label>
+              <p className="dialog__hint">
+                Действует на схемы, где тема не задана явно. Если тема выбрана в диалоге «Тема», она
+                важнее этой настройки.
+              </p>
+            </div>
+
+            <div className="settings-section">
               <h3 className="settings-section__title">Автосохранение</h3>
               <label className="settings-field">
                 <span>Период сохранения на сервер, секунд</span>
@@ -249,13 +332,13 @@ export function SettingsDialog({
               <h3 className="settings-section__title">Проверка схемы</h3>
               <label className="settings-field">
                 <span>Когда проверять</span>
-                <select
+                <Select
                   value={validationMode}
                   onChange={(event) => onValidationModeChange(event.target.value as ValidationMode)}
                 >
                   <option value="after-save">После сохранения</option>
                   <option value="manual">Только по требованию</option>
-                </select>
+                </Select>
               </label>
               <p className="dialog__hint">
                 «После сохранения» обновляет отчёт и маркеры автоматически. «Только по требованию»
@@ -291,13 +374,13 @@ export function SettingsDialog({
               </p>
               <label className="settings-field">
                 <span>Левая кнопка на пустом холсте</span>
-                <select
+                <Select
                   value={mouseMode}
                   onChange={(event) => onMouseModeChange(event.target.value as CanvasMouseMode)}
                 >
                   <option value="select">Выделение рамкой</option>
                   <option value="pan">Перемещение холста</option>
-                </select>
+                </Select>
               </label>
               <p className="dialog__hint">
                 Средняя кнопка мыши всегда двигает холст. В режиме выделения рамка захватывает

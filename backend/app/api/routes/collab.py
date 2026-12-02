@@ -79,10 +79,15 @@ async def diagram_collab(websocket: WebSocket, diagram_id: str, room_name: str) 
             403: WS_FORBIDDEN,
             404: WS_NOT_FOUND,
         }.get(exc.status_code, WS_FORBIDDEN)
+        # Сначала accept, потом close: иначе uvicorn отвечает HTTP 403 и браузер
+        # получает 1006 — y-websocket не считает закрытие постоянным и
+        # переподключается бесконечно.
+        await websocket.accept()
         await websocket.close(code=code)
         return
     except Exception:  # pragma: no cover - недоступная БД не должна вешать сокет
         logger.exception("collab: не удалось проверить доступ")
+        await websocket.accept()
         await websocket.close(code=1011)
         return
 

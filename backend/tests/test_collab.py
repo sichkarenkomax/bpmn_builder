@@ -17,6 +17,7 @@ from app.core.collab import (
 )
 from app.db.base import Base
 from app.db.models import Diagram, DiagramCollab, DiagramVersion
+from fastapi import HTTPException, WebSocketDisconnect
 from fastapi.testclient import TestClient
 from lxml import etree
 from pycrdt import (
@@ -243,6 +244,35 @@ async def test_two_websocket_clients_converge_and_version_is_saved(
     assert state is not None and len(state.state) > 0
     assert any("Task_1" in row.xml for row in versions)
     await collab_engine.dispose()
+
+
+def test_collab_rejection_uses_permanent_close_code(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Наблюдатель получает 4403: y-websocket не будет переподключаться."""
+    from app.main import create_app
+
+    class Session:
+        async def get(self, model: object, key: str) -> object:
+            return None
+
+        async def close(self) -> None:
+            return None
+
+    async def denied(token: str, settings: object, session: object) -> Principal:
+        raise HTTPException(status_code=403, detail="нужна роль editor")
+
+    monkeypatch.setattr("app.api.routes.collab.principal_from_token", denied)
+    monkeypatch.setattr("app.api.routes.collab.get_session_factory", lambda: lambda: Session())
+
+    with (
+        TestClient(create_app()) as client,
+        pytest.raises(WebSocketDisconnect) as closed,
+        client.websocket_connect("/api/v1/diagrams/d1/collab/main") as socket,
+    ):
+        socket.receive_bytes()
+
+    assert closed.value.code == 4403
 
 
 def test_empty_document_serializes_to_same_xml() -> None:

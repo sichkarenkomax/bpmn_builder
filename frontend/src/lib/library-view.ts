@@ -1,6 +1,6 @@
 /** Вид библиотеки схем: плитка/таблица, сортировка и поиск (1.8.2). */
 
-import type { DiagramSummary } from './api';
+import type { DiagramSummary, FolderSummary } from './api';
 
 export type LibraryView = 'grid' | 'table';
 export type LibrarySort = 'updated' | 'title' | 'created';
@@ -74,15 +74,76 @@ export function saveLibraryPrefs(
   return prefs;
 }
 
-/** Поиск по названию и описанию без регистра; пустой запрос — все схемы. */
-export function filterDiagrams(items: DiagramSummary[], query: string): DiagramSummary[] {
+/** Папки одного уровня, по имени; `null` — верхний уровень. */
+export function foldersAtLevel(folders: FolderSummary[], parentId: string | null): FolderSummary[] {
+  return folders
+    .filter((folder) => folder.parent_id === parentId)
+    .sort((a, b) => a.name.localeCompare(b.name, 'ru-RU'));
+}
+
+/** Путь от верхнего уровня до папки включительно. */
+export function folderPath(folders: FolderSummary[], folderId: string): FolderSummary[] {
+  const byId = new Map(folders.map((folder) => [folder.id, folder]));
+  const path: FolderSummary[] = [];
+  let current = byId.get(folderId);
+  while (current) {
+    path.unshift(current);
+    current = current.parent_id ? byId.get(current.parent_id) : undefined;
+  }
+  return path;
+}
+
+/** Все потомки папки: запрет на вложение в себя и в собственного ребёнка. */
+export function folderSubtreeIds(folders: FolderSummary[], folderId: string): Set<string> {
+  const descendants = new Set<string>([folderId]);
+  let added = true;
+  while (added) {
+    added = false;
+    for (const folder of folders) {
+      if (folder.parent_id && descendants.has(folder.parent_id) && !descendants.has(folder.id)) {
+        descendants.add(folder.id);
+        added = true;
+      }
+    }
+  }
+  return descendants;
+}
+
+export function filterFolders(folders: FolderSummary[], query: string): FolderSummary[] {
+  const needle = query.trim().toLocaleLowerCase('ru-RU');
+  if (!needle) {
+    return folders;
+  }
+  return folders.filter((folder) => folder.name.toLocaleLowerCase('ru-RU').includes(needle));
+}
+
+/** Поиск по названию, описанию и папке; пустой запрос — все схемы. */
+export function filterDiagrams(
+  items: DiagramSummary[],
+  query: string,
+  folderNames: ReadonlyMap<string, string> = new Map(),
+): DiagramSummary[] {
   const needle = query.trim().toLocaleLowerCase('ru-RU');
   if (!needle) {
     return items;
   }
-  return items.filter((item) =>
-    `${item.title} ${item.description ?? ''}`.toLocaleLowerCase('ru-RU').includes(needle),
-  );
+  return items.filter((item) => {
+    const folder = item.folder_id ? (folderNames.get(item.folder_id) ?? '') : '';
+    return `${item.title} ${item.description ?? ''} ${folder}`
+      .toLocaleLowerCase('ru-RU')
+      .includes(needle);
+  });
+}
+
+/** Фильтр по папке: `all`, `none` (без папки) или id папки. */
+export function filterByFolder(items: DiagramSummary[], folder: string): DiagramSummary[] {
+  if (folder === 'all') {
+    return items;
+  }
+  if (folder === 'none') {
+    return items.filter((item) => !item.folder_id);
+  }
+  return items.filter((item) => item.folder_id === folder);
 }
 
 export function sortDiagrams(items: DiagramSummary[], sort: LibrarySort): DiagramSummary[] {
@@ -100,6 +161,8 @@ export function visibleDiagrams(
   items: DiagramSummary[],
   query: string,
   sort: LibrarySort,
+  folder = 'all',
+  folderNames: ReadonlyMap<string, string> = new Map(),
 ): DiagramSummary[] {
-  return sortDiagrams(filterDiagrams(items, query), sort);
+  return sortDiagrams(filterByFolder(filterDiagrams(items, query, folderNames), folder), sort);
 }

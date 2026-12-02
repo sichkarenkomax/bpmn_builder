@@ -53,6 +53,7 @@ import {
 import { getStoredUser } from '../lib/auth';
 import { blobToBase64, downloadBlob, downloadText, modelerSvg, svgToPng } from '../lib/export';
 import { ExportDialog, type ExportKind } from './ExportDialog';
+import { Select } from './Select';
 import { useToast } from './ToastProvider';
 import {
   COMMENT_OVERLAY_TYPE,
@@ -134,7 +135,7 @@ import {
 } from '../lib/diagram-settings';
 import bsModdle from '../lib/bs-moddle.json';
 import { attributeTypeForXml, parseAttributeType } from '../lib/attributes';
-import { savePortalDefaults } from '../lib/portal-defaults';
+import { loadPortalDefaults, savePortalDefaults } from '../lib/portal-defaults';
 import { loadTypePaletteEnabled } from '../lib/type-palette';
 import {
   loadCustomTypes,
@@ -179,7 +180,6 @@ import { proportionalAnchor, type Bounds, type Point } from '../lib/resize-ancho
 import { ConnectionAnchors } from './ConnectionAnchors';
 import { loadCanvasMouseMode, type CanvasMouseMode } from '../lib/mouse-settings';
 import { DiagramLegend } from './DiagramLegend';
-import { DiagramResizeSettings } from './DiagramResizeSettings';
 import { ThemeSettings } from './ThemeSettings';
 import {
   isSequenceFlowType,
@@ -1716,9 +1716,16 @@ export function DiagramEditor({
   const [styleDefaults, setStyleDefaults] = useState<StyleDefaults>(() => loadStyleDefaults());
   const styleDefaultsRef = useRef(styleDefaults);
   styleDefaultsRef.current = styleDefaults;
-  const [themeId, setThemeId] = useState<ThemeId>('mono');
+  const [themeId, setThemeId] = useState<ThemeId>(() => loadPortalDefaults().theme);
   const themeRef = useRef(themeId);
   themeRef.current = themeId;
+  //: Тема, которой открываются схемы без собственного `bs:theme` (1.9.3).
+  const [defaultTheme, setDefaultTheme] = useState<'colored' | 'mono'>(() => {
+    const theme = loadPortalDefaults().theme;
+    return theme === 'colored' ? 'colored' : 'mono';
+  });
+  const defaultThemeRef = useRef(defaultTheme);
+  defaultThemeRef.current = defaultTheme;
   const [canvasTheme, setCanvasTheme] = useState<CanvasTheme>('light');
   const resizeDefaultsRef = useRef(loadResizeDefaults());
   const [resizeSettings, setResizeSettings] = useState(() => ({ ...resizeDefaultsRef.current }));
@@ -1740,6 +1747,8 @@ export function DiagramEditor({
   const [validationMode, setValidationMode] = useState<ValidationMode>(
     () => preferences.validationMode ?? loadValidationMode(),
   );
+  const validationModeRef = useRef(validationMode);
+  validationModeRef.current = validationMode;
   const validationCount = validationFindingsCount(validation);
   const validationState =
     validationBusy || save.kind === 'saving'
@@ -1909,7 +1918,6 @@ export function DiagramEditor({
   const [exportJob, setExportJob] = useState<ExportJobSummary | null>(null);
   const [exportError, setExportError] = useState<string | null>(null);
   const [themeOpen, setThemeOpen] = useState(false);
-  const [resizeSettingsOpen, setResizeSettingsOpen] = useState(false);
   const [customTypesOpen, setCustomTypesOpen] = useState(false);
   const [participantsOpen, setParticipantsOpen] = useState(false);
   const [participantEditor, setParticipantEditor] = useState<ChoreographyParticipant | null>(null);
@@ -1940,12 +1948,7 @@ export function DiagramEditor({
 
   shortcutsRef.current = shortcuts;
   overlayOpenRef.current =
-    settingsOpen ||
-    exportOpen ||
-    themeOpen ||
-    resizeSettingsOpen ||
-    customTypesOpen ||
-    menu !== null;
+    settingsOpen || exportOpen || themeOpen || customTypesOpen || menu !== null;
 
   // Переопределение пишется только когда значение отличается от глобального:
   // так схема продолжает следовать за настройками платформы.
@@ -2285,6 +2288,23 @@ export function DiagramEditor({
     setThemeId(next);
     themeRef.current = next;
     writeDiagramSettings({ theme: next });
+  };
+
+  const updateDefaultTheme = (next: 'colored' | 'mono') => {
+    savePortalDefaults({ ...loadPortalDefaults(), theme: next });
+    setDefaultTheme(next);
+    defaultThemeRef.current = next;
+    const modeler = modelerRef.current;
+    if (!modeler) {
+      return;
+    }
+    // Если у схемы своей темы нет, она должна сразу следовать новой настройке.
+    const stored = readDiagramSettings(findDefinitions(modeler), resizeDefaultsRef.current);
+    if (stored.theme === null) {
+      setThemeId(next);
+      themeRef.current = next;
+      applyAllStyles(modeler);
+    }
   };
 
   const updateCanvasTheme = (next: CanvasTheme) => {
@@ -2939,10 +2959,15 @@ export function DiagramEditor({
       const rootElement = modeler.get<CanvasLike>('canvas').getRootElement();
       const elementHost = target.closest('[data-element-id]');
       const elementId = elementHost?.getAttribute('data-element-id');
-      if (
-        elementId &&
-        modeler.get<ElementRegistryLike>('elementRegistry').get(elementId) !== rootElement
-      ) {
+      const element = elementId
+        ? modeler.get<ElementRegistryLike>('elementRegistry').get(elementId)
+        : undefined;
+      // Фон пула ведёт себя как полотно (1.9.4): в режиме выделения клик по
+      // нему начинает рамку, а не тянет пул. Шапка/подпись пула остаются
+      // элементом и продолжают перетаскивать его.
+      const isPoolBackground =
+        element?.type === 'bpmn:Participant' || element?.type === 'bpmn:Lane';
+      if (elementId && element !== rootElement && !isPoolBackground) {
         return;
       }
       drag = {
@@ -3215,7 +3240,7 @@ export function DiagramEditor({
       // Undo/redo может вернуть прежнюю тему или позицию легенды: состояние
       // панелей синхронизируем с документом до перерисовки стилей.
       const stored = readDiagramSettings(findDefinitions(modeler), resizeDefaultsRef.current);
-      const storedTheme = stored.theme ?? 'mono';
+      const storedTheme = stored.theme ?? defaultThemeRef.current;
       if (storedTheme !== themeRef.current) {
         themeRef.current = storedTheme;
         setThemeId(storedTheme);
@@ -3267,7 +3292,7 @@ export function DiagramEditor({
         modeler.get<CanvasLike>('canvas').zoom('fit-viewport');
         setMinimapOpen(modeler.get<MinimapLike>('minimap').isOpen());
         const stored = readDiagramSettings(findDefinitions(modeler), resizeDefaultsRef.current);
-        const storedTheme = stored.theme ?? 'mono';
+        const storedTheme = stored.theme ?? defaultThemeRef.current;
         themeRef.current = storedTheme;
         setThemeId(storedTheme);
         setLegendPosition(stored.legend ?? DEFAULT_LEGEND_POSITION);
@@ -3395,7 +3420,26 @@ export function DiagramEditor({
     let applying = false;
     let localTimer: number | null = null;
     let remoteTimer: number | null = null;
+    let validationTimer: number | null = null;
     let lastXml: string | null = null;
+
+    // 4.4: сервер сохраняет версию из CRDT сам, поэтому "saved" не меняется.
+    // Старый отчёт всё равно устарел: сбрасываем его и в авторежиме
+    // запрашиваем новый после паузы (сервер flush-ит версию через 0.8 с).
+    const invalidateValidation = () => {
+      setValidation(null);
+      setValidationError(null);
+      if (validationModeRef.current === 'manual') {
+        return;
+      }
+      if (validationTimer !== null) {
+        window.clearTimeout(validationTimer);
+      }
+      validationTimer = window.setTimeout(() => {
+        validationTimer = null;
+        setValidationNonce((value) => value + 1);
+      }, 1200);
+    };
 
     const applyRemote = async (xml: string) => {
       if (disposed) {
@@ -3422,6 +3466,7 @@ export function DiagramEditor({
         applyAllStylesRef.current(modeler);
         setRevision((value) => value + 1);
         setSave({ kind: 'saved' });
+        invalidateValidation();
       } catch {
         // Промежуточный чужой документ может быть невалиден: холст не ломаем,
         // следующая правка принесёт исправленное состояние.
@@ -3451,6 +3496,7 @@ export function DiagramEditor({
       if (applying) {
         return;
       }
+      invalidateValidation();
       if (localTimer !== null) {
         window.clearTimeout(localTimer);
       }
@@ -3515,6 +3561,9 @@ export function DiagramEditor({
       }
       if (remoteTimer !== null) {
         window.clearTimeout(remoteTimer);
+      }
+      if (validationTimer !== null) {
+        window.clearTimeout(validationTimer);
       }
       eventBus.off?.('commandStack.changed', onLocalChange);
       fragment.unobserveDeep(onRemoteChange);
@@ -4918,15 +4967,6 @@ export function DiagramEditor({
             </button>
             <button
               type="button"
-              className="ghost-button ghost-button--small"
-              title="Настройки размеров"
-              aria-label="Настройки размеров"
-              onClick={() => setResizeSettingsOpen(true)}
-            >
-              <span aria-hidden="true">⚙</span>
-            </button>
-            <button
-              type="button"
               className={
                 legendOpen
                   ? 'ghost-button ghost-button--small ghost-button--active'
@@ -5191,7 +5231,7 @@ export function DiagramEditor({
             >
               <em>К</em>
             </button>
-            <select
+            <Select
               className="editor-toolbar__size"
               aria-label="Размер шрифта"
               disabled={!selectedInspector}
@@ -5204,7 +5244,7 @@ export function DiagramEditor({
                   {size}
                 </option>
               ))}
-            </select>
+            </Select>
             <label className="editor-toolbar__color" title="Цвет текста">
               <span aria-hidden="true">А</span>
               <input
@@ -5264,7 +5304,7 @@ export function DiagramEditor({
               />
             </label>
             <span className="editor-toolbar__divider" aria-hidden="true" />
-            <select
+            <Select
               className="editor-toolbar__size editor-toolbar__size--wide"
               aria-label="Шрифт"
               disabled={!selectedInspector}
@@ -5278,7 +5318,7 @@ export function DiagramEditor({
               <option value="Times New Roman">Times New Roman</option>
               <option value="Courier New">Courier New</option>
               <option value="system-ui">Системный</option>
-            </select>
+            </Select>
             <label className="editor-toolbar__cell" title="Толщина линии">
               <span>Толщина</span>
               <input
@@ -5292,7 +5332,7 @@ export function DiagramEditor({
                 onChange={(event) => applyPatch({ strokeWidth: event.target.value })}
               />
             </label>
-            <select
+            <Select
               className="editor-toolbar__size"
               aria-label="Линия"
               disabled={!selectedInspector}
@@ -5302,8 +5342,8 @@ export function DiagramEditor({
               <option value="">сплошная</option>
               <option value="dashed">пунктир</option>
               <option value="dotted">точки</option>
-            </select>
-            <select
+            </Select>
+            <Select
               className="editor-toolbar__size"
               aria-label="Прозрачность"
               disabled={!selectedInspector}
@@ -5315,7 +5355,7 @@ export function DiagramEditor({
                   {Math.round(Number(value) * 100)}%
                 </option>
               ))}
-            </select>
+            </Select>
             <span className="editor-toolbar__divider" aria-hidden="true" />
             <button
               type="button"
@@ -5631,24 +5671,6 @@ export function DiagramEditor({
         }}
         onClose={() => setDocsStage(null)}
       />
-      <DiagramResizeSettings
-        open={resizeSettingsOpen}
-        resizeTasks={resizeSettings.tasks}
-        resizeOthers={resizeSettings.others}
-        compactBoundaryEvents={resizeSettings.compactBoundaryEvents}
-        onResizeChange={updateResizeSettings}
-        onSavePortalDefaults={() => {
-          savePortalDefaults({
-            theme: themeId,
-            canvas: canvasTheme,
-            resizeTasks: resizeSettings.tasks,
-            resizeOthers: resizeSettings.others,
-            compactBoundaryEvents: resizeSettings.compactBoundaryEvents,
-          });
-          notify('success', 'Значения сохранены для новых схем');
-        }}
-        onClose={() => setResizeSettingsOpen(false)}
-      />
       <ChoreographyParticipantNameDialog
         participant={participantEditor}
         onSave={renameChoreographyParticipant}
@@ -5700,6 +5722,22 @@ export function DiagramEditor({
           if (!enabled) {
             setReplaceMenu(null);
           }
+        }}
+        resizeTasks={resizeSettings.tasks}
+        resizeOthers={resizeSettings.others}
+        compactBoundaryEvents={resizeSettings.compactBoundaryEvents}
+        onResizeChange={updateResizeSettings}
+        defaultTheme={defaultTheme}
+        onDefaultThemeChange={updateDefaultTheme}
+        onSavePortalDefaults={() => {
+          savePortalDefaults({
+            theme: themeId,
+            canvas: canvasTheme,
+            resizeTasks: resizeSettings.tasks,
+            resizeOthers: resizeSettings.others,
+            compactBoundaryEvents: resizeSettings.compactBoundaryEvents,
+          });
+          notify('success', 'Значения сохранены для новых схем');
         }}
         hasOverrides={Object.keys(preferences).length > 0}
         onResetOverrides={resetPreferences}

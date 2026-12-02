@@ -505,6 +505,378 @@ code {
 
 /* --- Карточки диаграмм --- */
 
+/* --- Папки и массовые операции библиотеки (1.8.4) --- */
+
+.library-crumbs {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  margin-bottom: var(--space-2);
+  color: var(--text-subtle);
+  font-size: 13px;
+}
+
+.library-crumbs__part {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.library-crumbs__separator {
+  opacity: 0.5;
+}
+
+.library-crumbs__link {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 7px;
+  border: 1px solid transparent;
+  border-radius: var(--radius-xs);
+  background: none;
+  color: var(--text-muted);
+  font: inherit;
+  font-size: 13px;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.library-crumbs__link:hover {
+  background: var(--surface-muted);
+  color: var(--text);
+}
+
+.library-crumbs__link--active {
+  color: var(--text);
+  font-weight: var(--weight-medium);
+}
+
+.library-crumbs__link.is-drop-target,
+.folder-card.is-drop-target,
+.diagram-table__folder-row.is-drop-target {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+  background: var(--accent-soft);
+}
+
+.library-crumbs__count,
+.folder-count {
+  min-width: 18px;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: var(--surface-muted);
+  color: var(--text-subtle);
+  font-size: 11px;
+  line-height: 18px;
+  text-align: center;
+}
+
+.library-crumbs__trash {
+  margin-left: auto;
+  padding: 5px 9px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-xs);
+  background: var(--surface);
+  color: var(--text-muted);
+  font: inherit;
+  font-size: 12.5px;
+  cursor: pointer;
+}
+
+.library-crumbs__trash:hover {
+  border-color: var(--border-strong);
+  color: var(--text);
+}
+
+/* Папка — полноценный элемент плитки, а не тег над списком. */
+.folder-card {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  border: 1px solid var(--border);
+  border-radius: 0;
+  background: var(--surface);
+  box-shadow: var(--shadow);
+  cursor: grab;
+  transition:
+    border-color var(--transition),
+    box-shadow var(--transition);
+}
+
+.folder-card:hover {
+  border-color: var(--border-strong);
+  box-shadow: var(--shadow-md);
+}
+
+.folder-card.is-drop-target {
+  cursor: copy;
+}
+
+/* Drag&Drop: источник приподнят и приглушён, цель пульсирует. */
+.diagram-card.is-dragging,
+.folder-card.is-dragging,
+.diagram-table tr.is-dragging {
+  opacity: 0.45;
+  transform: scale(0.985);
+  outline: 2px dashed var(--accent);
+  outline-offset: -2px;
+  transition:
+    opacity var(--transition),
+    transform var(--transition);
+}
+
+.folder-card.is-drop-target,
+.diagram-table__folder-row.is-drop-target,
+.library-crumbs__link.is-drop-target {
+  outline: 2px dashed var(--accent);
+  outline-offset: -2px;
+  animation: drop-pulse 0.9s ease-in-out infinite alternate;
+}
+
+@keyframes drop-pulse {
+  from {
+    background: var(--accent-soft);
+    box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--accent) 25%, transparent);
+  }
+
+  to {
+    background: color-mix(in srgb, var(--accent) 18%, var(--surface));
+    box-shadow: inset 0 0 0 3px color-mix(in srgb, var(--accent) 45%, transparent);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .folder-card.is-drop-target,
+  .diagram-table__folder-row.is-drop-target,
+  .library-crumbs__link.is-drop-target {
+    animation: none;
+  }
+}
+
+.folder-card__open {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+  padding: var(--space-4);
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.folder-card__text {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.folder-card__name {
+  overflow: hidden;
+  color: var(--text);
+  font-size: var(--text-lg);
+  font-weight: var(--weight-semibold);
+  line-height: 1.3;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.folder-card__meta {
+  overflow: hidden;
+  color: var(--text-subtle);
+  font-size: var(--text-xs);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.folder-icon {
+  position: relative;
+  flex: none;
+  width: 22px;
+  height: 16px;
+  border: 1px solid color-mix(in srgb, var(--warning) 55%, var(--border));
+  border-radius: 2px;
+  background: color-mix(in srgb, var(--warning) 22%, var(--surface));
+}
+
+.folder-icon::before {
+  position: absolute;
+  top: -6px;
+  left: -1px;
+  width: 10px;
+  height: 6px;
+  border: 1px solid color-mix(in srgb, var(--warning) 55%, var(--border));
+  border-bottom: 0;
+  border-radius: 2px 2px 0 0;
+  background: color-mix(in srgb, var(--warning) 22%, var(--surface));
+  content: '';
+}
+
+.folder-icon--large {
+  width: 34px;
+  height: 24px;
+}
+
+.folder-icon--large::before {
+  top: -8px;
+  width: 15px;
+  height: 8px;
+}
+
+.folder-actions {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 2px;
+  padding-right: 8px;
+}
+
+.folder-action {
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: var(--radius-xs);
+  background: none;
+  color: var(--text-subtle);
+  font: inherit;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.folder-action:hover {
+  border-color: var(--border);
+  background: var(--surface-muted);
+  color: var(--text);
+}
+
+.diagram-table__folder-row {
+  cursor: grab;
+}
+
+.diagram-table__folder-row td {
+  padding: 8px 10px;
+  background: color-mix(in srgb, var(--surface-muted) 55%, transparent);
+}
+
+.diagram-table__folder {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.diagram-table__folder-open {
+  display: inline-flex;
+  flex: 1;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  padding: 2px 0;
+  border: 0;
+  background: none;
+  color: var(--text);
+  font: inherit;
+  font-size: 14px;
+  font-weight: var(--weight-medium);
+  text-align: left;
+  cursor: pointer;
+}
+
+.diagram-table__folder-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.library-bulk {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  margin-bottom: var(--space-3);
+  padding: 8px 10px;
+  border: 1px solid var(--accent);
+  border-radius: var(--radius-xs);
+  background: var(--accent-soft);
+}
+
+.library-bulk__count {
+  font-size: 13px;
+  color: var(--text);
+}
+
+.library-bulk select {
+  min-height: 32px;
+  padding: 4px 8px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-xs);
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  font-size: 13px;
+}
+
+.ghost-button--danger {
+  border-color: var(--error-border);
+  color: var(--error);
+}
+
+.ghost-button--danger:hover:not(:disabled) {
+  background: var(--error-soft);
+}
+
+.diagram-card__select {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  z-index: 3;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  cursor: pointer;
+}
+
+.diagram-card__select input {
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  cursor: pointer;
+}
+
+/* В режиме выбора стрелка уступает место чекбоксу, но текст не сдвигается. */
+.diagram-card--selecting .diagram-card__arrow {
+  visibility: hidden;
+}
+
+.diagram-card.is-selected,
+.diagram-table tr.is-selected {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
+.diagram-table__check {
+  width: 34px;
+  text-align: center;
+}
+
+.diagram-table__check input {
+  width: 15px;
+  height: 15px;
+  margin: 0;
+  accent-color: var(--accent);
+  cursor: pointer;
+}
+
 .library-toolbar {
   display: flex;
   flex-wrap: wrap;
@@ -514,8 +886,61 @@ code {
 }
 
 .library-toolbar__search {
-  flex: 1 1 240px;
+  display: flex;
+  flex: 1 1 260px;
+  align-items: center;
   min-width: 0;
+  gap: 8px;
+  padding: 0 10px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-xs);
+  background: var(--surface);
+  transition:
+    border-color var(--transition),
+    box-shadow var(--transition);
+}
+
+.library-toolbar__search:focus-within {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 18%, transparent);
+}
+
+.library-toolbar__search-icon {
+  position: relative;
+  flex: none;
+  width: 12px;
+  height: 12px;
+  border: 1.8px solid var(--text-subtle);
+  border-radius: 50%;
+}
+
+.library-toolbar__search-icon::after {
+  position: absolute;
+  right: -4px;
+  bottom: -3px;
+  width: 5px;
+  height: 1.8px;
+  border-radius: 2px;
+  background: var(--text-subtle);
+  content: '';
+  transform: rotate(45deg);
+}
+
+.library-toolbar__search input {
+  flex: 1;
+  min-width: 0;
+  height: calc(var(--control-height) - 2px);
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--text);
+  font: inherit;
+  font-size: 13px;
+  outline: none;
+}
+
+.library-toolbar__search input::placeholder {
+  color: var(--text-subtle);
 }
 
 .library-toolbar__sort {
@@ -526,13 +951,180 @@ code {
   font-size: 13px;
 }
 
+/* Единый оформленный select вместо системного. Нативный элемент остаётся
+   внутри для формы и onChange, но невидим. */
+.ui-select {
+  position: relative;
+  display: inline-flex;
+  min-width: 0;
+  max-width: 100%;
+  vertical-align: middle;
+}
+
+.ui-select .select-menu {
+  flex: 1;
+  min-width: 0;
+  width: 100%;
+}
+
+.ui-select .select-menu__trigger {
+  width: 100%;
+  min-width: 0;
+}
+
+.ui-select__native {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.settings-field .ui-select {
+  width: 100%;
+  max-width: 230px;
+}
+
+.dialog-form .ui-select,
+.inspector__field .ui-select,
+.inspector__mini .ui-select {
+  width: 100%;
+  max-width: none;
+}
+
+.ui-select.editor-toolbar__size {
+  width: 76px;
+  padding: 0;
+  border: 0;
+  background: none;
+  font-size: 12px;
+}
+
+.ui-select.editor-toolbar__size--wide {
+  width: 96px;
+}
+
+.ui-select.editor-toolbar__size .select-menu__trigger {
+  min-height: 27px;
+  padding: 3px 5px;
+  font-size: 12px;
+}
+
+/* Раскрывающийся список библиотеки: системный select на Linux не оформляется. */
+.select-menu {
+  position: relative;
+  display: inline-flex;
+}
+
+.select-menu__trigger {
+  display: inline-flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  min-width: 150px;
+  min-height: var(--control-height);
+  padding: 5px 10px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-xs);
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  font-size: 13px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.select-menu__trigger:hover {
+  border-color: var(--border-strong);
+}
+
+.select-menu__trigger:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 1px;
+}
+
+.select-menu__value {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.select-menu__chevron {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-right: 1.6px solid var(--text-subtle);
+  border-bottom: 1.6px solid var(--text-subtle);
+  transform: translateY(-2px) rotate(45deg);
+}
+
+.select-menu[aria-expanded='true'] .select-menu__chevron,
+.select-menu:has(.select-menu__list) .select-menu__chevron {
+  transform: translateY(2px) rotate(225deg);
+}
+
+.select-menu__list {
+  position: absolute;
+  z-index: 60;
+  top: calc(100% + 4px);
+  right: 0;
+  min-width: 100%;
+  width: max-content;
+  max-width: 280px;
+  margin: 0;
+  padding: 4px;
+  border: 1px solid var(--border);
+  border-radius: 0;
+  background: var(--surface);
+  box-shadow: var(--shadow-md);
+  list-style: none;
+}
+
+.select-menu__option {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  width: 100%;
+  padding: 7px 10px;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  color: var(--text);
+  font: inherit;
+  font-size: 13px;
+  text-align: left;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.select-menu__option:hover,
+.select-menu__option:focus-visible {
+  background: var(--surface-muted);
+  outline: none;
+}
+
+.select-menu__option--active {
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+.select-menu__check {
+  font-size: 12px;
+}
+
 .library-toolbar__view {
   display: inline-flex;
   gap: 4px;
 }
 
 .segmented {
-  padding: 6px 12px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: var(--control-height);
+  padding: 0 12px;
   border: 1px solid var(--border);
   border-radius: var(--radius-pill);
   background: var(--surface);
@@ -603,6 +1195,7 @@ code {
 }
 
 .diagram-card {
+  position: relative;
   display: flex;
   min-width: 0;
   border: 1px solid var(--border);
@@ -2260,6 +2853,15 @@ code {
   font-size: 13px;
 }
 
+/* В диалоге .dialog-form label делает колонку; строки настроек остаются
+   строкой: подпись слева, контрол справа (1.9.2). */
+.dialog-form .settings-field {
+  flex-direction: row;
+  align-items: center;
+  gap: 12px;
+  color: var(--text);
+}
+
 /* Вариант с переключателем: подпись слева, ползунок справа. */
 .settings-field--checkbox {
   justify-content: space-between;
@@ -2488,7 +3090,7 @@ code {
   gap: 8px;
 }
 
-.diagram-type-picker label {
+.diagram-type-picker__field {
   display: flex;
   flex-direction: column;
   gap: 3px;
@@ -2496,23 +3098,18 @@ code {
   color: var(--text-muted);
 }
 
-.diagram-type-picker select {
+.diagram-type-picker__select .select-menu__trigger {
   min-width: 180px;
-  padding: 6px 8px;
-  color: var(--text);
-  background: var(--surface);
-  border: 1px solid var(--border);
-  border-radius: 7px;
-  font: inherit;
-  font-size: 12px;
+  min-height: var(--control-height);
+  font-size: 13px;
 }
 
-.diagram-type-picker--compact label {
+.diagram-type-picker--compact .diagram-type-picker__field {
   flex-direction: row;
   align-items: center;
 }
 
-.diagram-type-picker--compact select {
+.diagram-type-picker--compact .diagram-type-picker__select .select-menu__trigger {
   min-width: 150px;
 }
 
@@ -4399,12 +4996,12 @@ code {
   appearance: none;
   -webkit-appearance: none;
   border: 1px solid var(--border-strong);
-  border-radius: 999px;
+  border-radius: 0;
   background-color: var(--border-strong);
-  background-image: radial-gradient(circle, #fff 0 7px, transparent 7.5px);
+  background-image: linear-gradient(#fff, #fff);
   background-repeat: no-repeat;
-  background-position: left 3px center;
-  background-size: 14px 14px;
+  background-position: left 2px center;
+  background-size: 16px 16px;
   cursor: pointer;
   transition:
     background-color var(--transition),
@@ -4421,7 +5018,10 @@ code {
 .theme-editor__toggle input[type='checkbox']:checked {
   background-color: var(--accent);
   border-color: var(--accent);
-  background-position: right 3px center;
+  background-image: linear-gradient(#fff, #fff);
+  background-repeat: no-repeat;
+  background-position: right 2px center;
+  background-size: 16px 16px;
 }
 
 .settings-field--checkbox input[type='checkbox']:focus-visible,
@@ -4856,5 +5456,177 @@ code {
 .dialog,
 .settings-card,
 .empty-state {
+  border-radius: 0;
+}
+
+/* 1.9.5: единый вид выпадающих списков. Блок стоит в конце файла, чтобы
+   перебить общий `background` контролов (3.6.3), который иначе сбрасывает
+   стрелку и повторяет её по всей площади. */
+.inspector__field select,
+.inspector__mini select,
+.settings-field select,
+.dialog-form select,
+.diagram-type-picker select,
+.library-toolbar select,
+.library-bulk select,
+.attr-row select,
+.simulation-panel__speed select {
+  min-height: var(--control-height-sm);
+  appearance: none;
+  -webkit-appearance: none;
+  padding-right: 28px;
+  background-color: var(--surface);
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6' viewBox='0 0 10 6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%2364748b' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 9px center;
+  background-size: 10px 6px;
+  cursor: pointer;
+}
+
+:root[data-theme='dark'] .inspector__field select,
+:root[data-theme='dark'] .inspector__mini select,
+:root[data-theme='dark'] .settings-field select,
+:root[data-theme='dark'] .dialog-form select,
+:root[data-theme='dark'] .diagram-type-picker select,
+:root[data-theme='dark'] .library-toolbar select,
+:root[data-theme='dark'] .library-bulk select,
+:root[data-theme='dark'] .attr-row select,
+:root[data-theme='dark'] .simulation-panel__speed select {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6' viewBox='0 0 10 6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%23a3aebd' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+}
+
+select {
+  color-scheme: light;
+}
+
+:root[data-theme='dark'] select {
+  color-scheme: dark;
+}
+
+select option,
+select optgroup {
+  background-color: var(--surface);
+  color: var(--text);
+  font: inherit;
+}
+
+select option:checked {
+  background-color: var(--accent-soft);
+  color: var(--accent);
+}
+
+/* Чекбоксы — единый квадрат с галочкой вместо системного вида. */
+input[type='checkbox'] {
+  display: inline-grid;
+  place-content: center;
+  flex: none;
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  padding: 0;
+  appearance: none;
+  -webkit-appearance: none;
+  border: 1px solid var(--border-strong);
+  border-radius: 3px;
+  background: var(--surface);
+  color: var(--accent-contrast);
+  cursor: pointer;
+  transition:
+    border-color var(--transition),
+    background-color var(--transition);
+}
+
+input[type='checkbox']::before {
+  width: 10px;
+  height: 8px;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='10' viewBox='0 0 12 10'%3E%3Cpath d='M1 5.5 4.2 8.7 11 1.5' fill='none' stroke='%23fff' stroke-width='2' stroke-linecap='square'/%3E%3C/svg%3E")
+    center / 10px 8px no-repeat;
+  content: '';
+  opacity: 0;
+  transition: opacity var(--transition);
+}
+
+input[type='checkbox']:hover:not(:disabled) {
+  border-color: var(--accent);
+}
+
+input[type='checkbox']:checked {
+  border-color: var(--accent);
+  background: var(--accent);
+}
+
+input[type='checkbox']:checked::before {
+  opacity: 1;
+}
+
+/* Ползунок — отдельный визуальный тип: без галочки, с квадратной ручкой. */
+.settings-field--checkbox input[type='checkbox']::before,
+.theme-editor__toggle input[type='checkbox']::before {
+  content: none;
+}
+
+input[type='checkbox']:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+
+input[type='checkbox']:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+@media (max-width: 680px) {
+  /* В диалоге строки настроек тоже складываются в колонку: длинная подпись
+     и контрол не наезжают друг на друга на 360 px (1.9.2). */
+  .dialog-form .settings-field {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 6px;
+  }
+
+  .dialog-form .settings-field--checkbox {
+    flex-direction: row;
+    align-items: center;
+  }
+}
+
+/* 1.8.7: плиточная оболочка Windows 10 — кнопки, рельс, поля и панели без
+   скруглений. Нотация BPMN на холсте не затрагивается: у её фигур свои SVG-
+   радиусы. Круглыми остаются только аватары и точечные индикаторы. */
+.app-shell button,
+.app-shell button *,
+.app-rail__brand,
+.app-rail__link,
+.app-shell input:not([type='checkbox']):not([type='radio']):not([type='range']):not([type='color']),
+.app-shell select,
+.app-shell textarea,
+.app-status,
+.badge,
+.folder-count,
+.library-crumbs__count,
+.diagram-card__status,
+.editor-toolbar__count {
+  border-radius: 0;
+}
+
+.app-shell input[type='checkbox'] {
+  border-radius: 0;
+}
+
+/* Фреймы панелей и категорий — тоже плитки, без внутренних скруглений. */
+.settings-card,
+.settings-section,
+.editor-toolbar--format,
+.editor-toolbar--actions,
+.inspector__section,
+.comments-panel,
+.problems-panel,
+.simulation-panel,
+.draft-banner,
+.canvas-hint,
+.context-menu,
+.replace-menu,
+.md-toolbar__menu,
+.md-toolbar__tooltip {
   border-radius: 0;
 }

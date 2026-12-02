@@ -1,9 +1,14 @@
 import { describe, expect, it } from 'vitest';
 
-import type { DiagramSummary } from './api';
+import type { DiagramSummary, FolderSummary } from './api';
 import {
   DEFAULT_LIBRARY_PREFS,
+  filterByFolder,
   filterDiagrams,
+  filterFolders,
+  folderPath,
+  folderSubtreeIds,
+  foldersAtLevel,
   parseLibraryPrefs,
   sortDiagrams,
   visibleDiagrams,
@@ -61,6 +66,81 @@ describe('filterDiagrams', () => {
     expect(filterDiagrams(items, 'ЗАКАЗ').map((item) => item.id)).toEqual(['1']);
     expect(filterDiagrams(items, 'продажи').map((item) => item.id)).toEqual(['1']);
     expect(filterDiagrams(items, '  ').map((item) => item.id)).toEqual(['1', '2', '3']);
+  });
+
+  it('ищет по названию папки', () => {
+    const withFolders = [
+      { ...items[0]!, folder_id: 'f1' },
+      { ...items[1]!, folder_id: 'f2' },
+      items[2]!,
+    ];
+    const names = new Map([
+      ['f1', 'Продажи'],
+      ['f2', 'HR'],
+    ]);
+    expect(filterDiagrams(withFolders, 'продаж', names).map((item) => item.id)).toEqual(['1']);
+    expect(filterDiagrams(withFolders, 'hr', names).map((item) => item.id)).toEqual(['2']);
+  });
+});
+
+describe('filterByFolder', () => {
+  const withFolders = [
+    { ...items[0]!, folder_id: 'f1' },
+    { ...items[1]!, folder_id: null },
+    { ...items[2]!, folder_id: 'f2' },
+  ];
+
+  it('фильтрует по папке, без папки и без фильтра', () => {
+    expect(filterByFolder(withFolders, 'all')).toHaveLength(3);
+    expect(filterByFolder(withFolders, 'none').map((item) => item.id)).toEqual(['2']);
+    expect(filterByFolder(withFolders, 'f1').map((item) => item.id)).toEqual(['1']);
+  });
+
+  it('комбинирует фильтр папки с поиском и сортировкой', () => {
+    const names = new Map([
+      ['f1', 'Продажи'],
+      ['f2', 'HR'],
+    ]);
+    expect(visibleDiagrams(withFolders, 'hr', 'updated', 'f2', names).map((i) => i.id)).toEqual([
+      '3',
+    ]);
+  });
+});
+
+function folder(id: string, name: string, parentId: string | null = null): FolderSummary {
+  return {
+    id,
+    name,
+    owner_id: 'local',
+    parent_id: parentId,
+    created_at: '2026-12-01T10:00:00Z',
+    updated_at: '2026-12-01T10:00:00Z',
+  };
+}
+
+describe('папки', () => {
+  const tree = [
+    folder('root', 'Продажи'),
+    folder('child', 'Заказы', 'root'),
+    folder('grand', 'Архив', 'child'),
+    folder('other', 'HR'),
+  ];
+
+  it('показывает папки текущего уровня по имени', () => {
+    expect(foldersAtLevel(tree, null).map((item) => item.id)).toEqual(['root', 'other']);
+    expect(foldersAtLevel(tree, 'root').map((item) => item.id)).toEqual(['child']);
+    expect(foldersAtLevel(tree, 'grand')).toEqual([]);
+  });
+
+  it('строит путь и запрещает вложение в собственного потомка', () => {
+    expect(folderPath(tree, 'grand').map((item) => item.id)).toEqual(['root', 'child', 'grand']);
+    expect([...folderSubtreeIds(tree, 'root')].sort()).toEqual(['child', 'grand', 'root']);
+    expect([...folderSubtreeIds(tree, 'other')]).toEqual(['other']);
+  });
+
+  it('фильтрует папки по названию', () => {
+    expect(filterFolders(tree, 'арх').map((item) => item.id)).toEqual(['grand']);
+    expect(filterFolders(tree, '  ')).toHaveLength(4);
   });
 });
 

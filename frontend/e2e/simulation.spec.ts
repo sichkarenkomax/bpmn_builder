@@ -663,7 +663,8 @@ test('симуляция: таймер ждёт свою длительност�
     await expectTokenAt(page, 'Wait_Timer');
 
     // На скорости 2× ожидание PT2S — секунда: сразу шаг не перескакивает.
-    await panel.getByLabel('Скорость').selectOption('2');
+    await panel.getByLabel('Скорость').click();
+    await panel.getByRole('option', { name: '2×' }).click();
     await panel.getByRole('button', { name: 'Играть' }).click();
     await page.waitForTimeout(400);
     await expect(panel.locator('.simulation-panel__current')).toContainText('Пауза');

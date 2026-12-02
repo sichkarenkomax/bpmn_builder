@@ -73,10 +73,14 @@ export function savePortalDefaults(settings: PortalDefaults): void {
   }
 }
 
-/** Добавляет портальные настройки в XML новой схемы. */
+/**
+ * Добавляет портальные настройки в XML новой схемы.
+ *
+ * Тему намеренно не пишем: схема без `bs:theme` должна следовать за
+ * настройкой по умолчанию и после её смены (1.9.3), а явная тема побеждает.
+ */
 export function withPortalDefaults(xml: string, settings = loadPortalDefaults()): string {
   const properties = diagramSettingsProperties({
-    theme: settings.theme,
     canvas: settings.canvas,
     resizeTasks: settings.resizeTasks,
     resizeOthers: settings.resizeOthers,
