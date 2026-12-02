@@ -53,7 +53,8 @@ Send = Callable[[Message], Awaitable[None]]
 
 def cursor_color(user_id: str) -> str:
     """Стабильный цвет курсора: одинаковый во всех процессах и перезапусках."""
-    digest = hashlib.sha1(user_id.encode("utf-8")).digest()
+    # Цвет — не секрет, но SHA-1 в CodeQL считается слабым: берём SHA-256.
+    digest = hashlib.sha256(user_id.encode("utf-8")).digest()
     return CURSOR_COLORS[digest[0] % len(CURSOR_COLORS)]
 
 

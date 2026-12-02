@@ -14,7 +14,7 @@ import logging
 
 from app.api.deps import principal_from_token
 from app.core.acl import ensure_diagram_access
-from app.core.collab import collab_hub
+from app.core.collab import collab_hub, safe_log_id
 from app.core.db import get_session_factory
 from app.db.models import Diagram
 from fastapi import APIRouter, HTTPException, WebSocket, WebSocketDisconnect
@@ -90,7 +90,7 @@ async def diagram_collab(websocket: WebSocket, diagram_id: str, room_name: str) 
     try:
         room = await collab_hub.open(diagram_id)
     except Exception:
-        logger.exception("collab: не удалось открыть комнату %s", diagram_id)
+        logger.exception("collab: комната не открыта %s", safe_log_id(diagram_id))
         await websocket.close(code=1011)
         return
 
@@ -100,6 +100,6 @@ async def diagram_collab(websocket: WebSocket, diagram_id: str, room_name: str) 
     except WebSocketDisconnect:
         pass
     except Exception:  # noqa: BLE001 - обрыв сокета не должен оставлять клиента в комнате
-        logger.exception("collab: ошибка комнаты %s", diagram_id)
+        logger.exception("collab: ошибка комнаты %s", safe_log_id(diagram_id))
     finally:
         collab_hub.leave(room)

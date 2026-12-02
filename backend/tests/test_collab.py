@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import time
 from collections.abc import Iterator
-from typing import Any
+from typing import Any, cast
 
 import pytest
 from app.bpmn import create_empty_document, serialize_bpmn
@@ -56,10 +56,11 @@ def _tag(node: etree._Element) -> str:
 def _convert(node: etree._Element) -> XmlElement:
     # lxml хранит объявления пространств имён отдельно, а в XML-документе это
     # обычные атрибуты: клиент bpmn-js присылает их именно так.
-    attributes = {
-        **{f"xmlns:{prefix}" if prefix else "xmlns": uri for prefix, uri in node.nsmap.items()},
-        **dict(node.attrib),
-    }
+    attributes: dict[str, str] = {}
+    for prefix, uri in node.nsmap.items():
+        attributes[f"xmlns:{prefix}" if prefix else "xmlns"] = uri
+    for name, value in node.attrib.items():
+        attributes[str(name)] = str(value)
     contents: list[XmlElement | XmlText] = []
     if node.text and node.text.strip():
         contents.append(XmlText(node.text))
@@ -68,6 +69,11 @@ def _convert(node: etree._Element) -> XmlElement:
         if child.tail and child.tail.strip():
             contents.append(XmlText(child.tail))
     return XmlElement(_tag(node), attributes, contents)
+
+
+def _fragment(doc: Doc[Any]) -> XmlFragment:
+    """pycrdt ограничивает `Doc.get` типом `BaseType`, хотя XmlFragment работает."""
+    return cast(XmlFragment, doc.get(FRAGMENT_NAME, type=XmlFragment))
 
 
 def _seed(fragment: XmlFragment, xml: str = BPMN_XML) -> None:
@@ -95,8 +101,8 @@ def _find(fragment: XmlFragment, tag: str) -> XmlElement | None:
 
 
 def test_fragment_to_xml_keeps_attributes_and_text() -> None:
-    doc = Doc()
-    fragment = doc.get(FRAGMENT_NAME, type=XmlFragment)
+    doc: Doc[Any] = Doc()
+    fragment = _fragment(doc)
     _seed(fragment)
 
     xml = fragment_to_xml(fragment)
@@ -111,7 +117,7 @@ def test_fragment_to_xml_keeps_attributes_and_text() -> None:
 
 
 def test_fragment_to_xml_is_none_until_seeded() -> None:
-    fragment = Doc().get(FRAGMENT_NAME, type=XmlFragment)
+    fragment = _fragment(Doc())
     assert fragment_to_xml(fragment) is None
 
 
@@ -203,11 +209,11 @@ async def test_two_websocket_clients_converge_and_version_is_saved(
 
     from app.main import create_app
 
-    first = Doc()
-    first_fragment = first.get(FRAGMENT_NAME, type=XmlFragment)
+    first: Doc[Any] = Doc()
+    first_fragment = _fragment(first)
     _seed(first_fragment)
-    second = Doc()
-    second_fragment = second.get(FRAGMENT_NAME, type=XmlFragment)
+    second: Doc[Any] = Doc()
+    second_fragment = _fragment(second)
 
     url = "/api/v1/diagrams/d3/collab/main"
     with TestClient(create_app()) as client:  # noqa: SIM117 — второй сокет вложен намеренно
@@ -242,7 +248,7 @@ async def test_two_websocket_clients_converge_and_version_is_saved(
 def test_empty_document_serializes_to_same_xml() -> None:
     """Материализация не зависит от парсера: пустая схема проходит как есть."""
     xml = serialize_bpmn(create_empty_document("Пусто"))
-    doc = Doc()
-    fragment = doc.get(FRAGMENT_NAME, type=XmlFragment)
+    doc: Doc[Any] = Doc()
+    fragment = _fragment(doc)
     _seed(fragment, xml)
     assert fragment_to_xml(fragment) is not None

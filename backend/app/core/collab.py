@@ -23,6 +23,7 @@ import asyncio
 import contextlib
 import hashlib
 import logging
+import re
 from typing import Any, cast
 
 from pycrdt import Doc, TransactionEvent, XmlElement, XmlFragment, XmlText
@@ -35,6 +36,14 @@ from app.core.events import publish as publish_event
 from app.db.models import Diagram, DiagramCollab, DiagramVersion
 
 logger = logging.getLogger(__name__)
+
+_SAFE_ID = re.compile(r"[^0-9a-zA-Z_-]")
+
+
+def safe_log_id(value: str) -> str:
+    """id диаграммы для лога без управляющих символов (CodeQL log injection)."""
+    return _SAFE_ID.sub("", value)[:36]
+
 
 #: Имя корневого общего типа в документе. Менять нельзя: у открытых вкладок
 #: документ уже создан с этим именем.
@@ -201,13 +210,15 @@ class CollabRoom:
         try:
             await _store_state(self.diagram_id, self.ydoc.get_update())
         except Exception:  # noqa: BLE001 - сбой БД не должен ронять комнату
-            logger.exception("collab: не удалось сохранить состояние %s", self.diagram_id)
+            logger.exception(
+                "collab: не удалось сохранить состояние %s", safe_log_id(self.diagram_id)
+            )
         if xml == self._last_xml:
             return
         try:
             saved = await _store_version(self.diagram_id, xml)
         except Exception:  # noqa: BLE001 - сбой БД не должен ронять комнату
-            logger.exception("collab: не удалось сохранить версию %s", self.diagram_id)
+            logger.exception("collab: версия не сохранена %s", safe_log_id(self.diagram_id))
             return
         if saved:
             self._last_xml = xml
