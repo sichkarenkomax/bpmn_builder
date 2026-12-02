@@ -4,7 +4,7 @@ import { Link, useParams } from 'react-router-dom';
 import { DiagramEditor } from '../components/DiagramEditor';
 import { DiagramTypePicker } from '../components/DiagramTypePicker';
 import { useDiagram } from '../hooks/useDiagram';
-import { updateDiagram, type DiagramSummary } from '../lib/api';
+import { diagramTypeLabel, updateDiagram, type DiagramSummary } from '../lib/api';
 
 type DiagramStatus = 'draft' | 'approved' | 'archived';
 
@@ -52,6 +52,8 @@ function DiagramHeader({
           <span className={`diagram-card__status diagram-card__status--${draft.status}`}>
             {STATUS_LABELS[draft.status] ?? draft.status}
           </span>
+          <span aria-hidden="true">·</span>
+          <span>{diagramTypeLabel(meta.diagram_type)} · BPMN 2.0</span>
           <span aria-hidden="true">·</span>
           <span>
             etag: <code>{meta.etag?.slice(0, 12)}</code>

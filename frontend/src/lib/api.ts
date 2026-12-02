@@ -7,11 +7,19 @@ export interface HealthResponse {
   environment: string;
 }
 
+export type DiagramType = 'process' | 'choreography';
+
+/** Старые ответы API типа не содержали: считаем их процессом (1.8.1). */
+export function diagramTypeLabel(value: DiagramType | string | undefined): string {
+  return value === 'choreography' ? 'Хореография' : 'Процесс';
+}
+
 export interface DiagramSummary {
   id: string;
   title: string;
   description: string | null;
   status: string;
+  diagram_type?: DiagramType;
   owner_id: string | null;
   etag: string | null;
   current_version_id: string | null;

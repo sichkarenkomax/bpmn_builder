@@ -63,6 +63,9 @@ class Diagram(Base):
     title: Mapped[str] = mapped_column(String(255))
     description: Mapped[str | None] = mapped_column(Text, default=None)
     status: Mapped[str] = mapped_column(String(32), default="draft")
+    #: `process` или `choreography`. Выводится из XML при сохранении и нужен
+    #: библиотеке, чтобы показывать тип без открытия схемы (1.8.1).
+    diagram_type: Mapped[str] = mapped_column(String(32), default="process")
     owner_id: Mapped[str | None] = mapped_column(String(64), default=None)
     #: id версии хранится без FK: версия и диаграмма ссылаются друг на друга,
     #: а циклические FK усложняют миграции без пользы.

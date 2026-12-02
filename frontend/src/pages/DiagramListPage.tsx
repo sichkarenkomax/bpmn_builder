@@ -2,7 +2,7 @@ import { useRef, useState, type ChangeEvent } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 
 import { useDiagramList } from '../hooks/useDiagram';
-import { ApiError, createDiagram } from '../lib/api';
+import { ApiError, createDiagram, diagramTypeLabel } from '../lib/api';
 import { DiagramTypePicker } from '../components/DiagramTypePicker';
 
 const MAX_IMPORT_BYTES = 5 * 1024 * 1024;
@@ -137,9 +137,14 @@ export function DiagramListPage() {
               <li key={diagram.id} className="diagram-card">
                 <Link className="diagram-card__link" to={`/d/${diagram.id}`}>
                   <div className="diagram-card__top">
-                    <span className={`diagram-card__status diagram-card__status--${status}`}>
-                      {STATUS_LABELS[status]}
-                    </span>
+                    <div className="diagram-card__badges">
+                      <span className={`diagram-card__status diagram-card__status--${status}`}>
+                        {STATUS_LABELS[status]}
+                      </span>
+                      <span className="diagram-card__type">
+                        {diagramTypeLabel(diagram.diagram_type)} · BPMN 2.0
+                      </span>
+                    </div>
                     <span className="diagram-card__arrow" aria-hidden="true">
                       →
                     </span>

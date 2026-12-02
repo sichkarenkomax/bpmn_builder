@@ -127,7 +127,7 @@ async def _store_version(diagram_id: str, xml: str) -> bool:
         if diagram.etag == etag:
             return True
         try:
-            parse_and_validate_bpmn(xml)
+            document, _ = parse_and_validate_bpmn(xml)
         except BpmnError as exc:
             logger.debug("collab: промежуточный XML не сохранён (%s)", exc.message)
             return False
@@ -141,6 +141,7 @@ async def _store_version(diagram_id: str, xml: str) -> bool:
         await session.flush()
         diagram.current_version_id = version.id
         diagram.etag = etag
+        diagram.diagram_type = "choreography" if document.choreographies else "process"
         await session.commit()
         await publish_event(
             DIAGRAM_SAVED,
