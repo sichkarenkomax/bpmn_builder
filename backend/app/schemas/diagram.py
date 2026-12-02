@@ -32,6 +32,8 @@ class DiagramRead(BaseModel):
     title: str
     description: str | None
     status: str
+    #: `process` (в том числе для старых схем) или `choreography`.
+    diagram_type: Literal["process", "choreography"] = "process"
     owner_id: str | None
     etag: str | None
     current_version_id: str | None

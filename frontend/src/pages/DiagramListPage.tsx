@@ -1,9 +1,17 @@
-import { useRef, useState, type ChangeEvent } from 'react';
+import { useMemo, useRef, useState, type ChangeEvent } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 
 import { useDiagramList } from '../hooks/useDiagram';
-import { ApiError, createDiagram } from '../lib/api';
+import { ApiError, createDiagram, diagramTypeLabel } from '../lib/api';
 import { DiagramTypePicker } from '../components/DiagramTypePicker';
+import {
+  LIBRARY_SORT_LABELS,
+  loadLibraryPrefs,
+  saveLibraryPrefs,
+  visibleDiagrams,
+  type LibrarySort,
+  type LibraryView,
+} from '../lib/library-view';
 
 const MAX_IMPORT_BYTES = 5 * 1024 * 1024;
 
@@ -54,6 +62,18 @@ export function DiagramListPage() {
   const [importing, setImporting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const importInput = useRef<HTMLInputElement>(null);
+  const [prefs, setPrefs] = useState(loadLibraryPrefs);
+  const [query, setQuery] = useState('');
+  const allItems = loadable.state === 'ready' ? loadable.data.items : null;
+  const items = allItems ?? [];
+  const visible = useMemo(
+    () => visibleDiagrams(allItems ?? [], query, prefs.sort),
+    [allItems, query, prefs.sort],
+  );
+
+  const updatePrefs = (patch: Partial<{ view: LibraryView; sort: LibrarySort }>) => {
+    setPrefs((current) => saveLibraryPrefs({ ...current, ...patch }));
+  };
 
   const importBpmn = async (event: ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0];
@@ -82,7 +102,7 @@ export function DiagramListPage() {
     <section className="page page--list">
       <header className="page-head">
         <div className="page-head__text">
-          <span className="page-head__eyebrow">Библиотека процессов</span>
+          <span className="page-head__eyebrow">Библиотека схем</span>
           <h1 className="page-head__title">Диаграммы</h1>
           <p className="page-head__subtitle">
             Модели, версии и прогоны в одном рабочем пространстве
@@ -119,6 +139,57 @@ export function DiagramListPage() {
         <p className="page-error">API недоступен: {loadable.message}</p>
       ) : null}
 
+      {loadable.state === 'ready' && items.length > 0 ? (
+        <div className="library-toolbar">
+          <input
+            type="search"
+            className="library-toolbar__search"
+            aria-label="Поиск по схемам"
+            placeholder="Поиск по названию или описанию"
+            value={query}
+            onChange={(event) => setQuery(event.target.value)}
+          />
+          <label className="library-toolbar__sort">
+            <span>Сортировка</span>
+            <select
+              value={prefs.sort}
+              onChange={(event) => updatePrefs({ sort: event.target.value as LibrarySort })}
+            >
+              {(Object.keys(LIBRARY_SORT_LABELS) as LibrarySort[]).map((sort) => (
+                <option key={sort} value={sort}>
+                  {LIBRARY_SORT_LABELS[sort]}
+                </option>
+              ))}
+            </select>
+          </label>
+          <div className="library-toolbar__view" role="group" aria-label="Вид списка">
+            <button
+              type="button"
+              className={prefs.view === 'grid' ? 'segmented segmented--active' : 'segmented'}
+              aria-pressed={prefs.view === 'grid'}
+              onClick={() => updatePrefs({ view: 'grid' })}
+            >
+              Плитка
+            </button>
+            <button
+              type="button"
+              className={prefs.view === 'table' ? 'segmented segmented--active' : 'segmented'}
+              aria-pressed={prefs.view === 'table'}
+              onClick={() => updatePrefs({ view: 'table' })}
+            >
+              Таблица
+            </button>
+          </div>
+        </div>
+      ) : null}
+
+      {loadable.state === 'ready' && items.length > 0 && visible.length === 0 ? (
+        <div className="empty-state">
+          <h2 className="empty-state__title">Ничего не найдено</h2>
+          <p className="empty-state__text">Измените запрос или очистите поиск.</p>
+        </div>
+      ) : null}
+
       {loadable.state === 'ready' && loadable.data.items.length === 0 ? (
         <div className="empty-state">
           <h2 className="empty-state__title">Пока пусто</h2>
@@ -129,17 +200,59 @@ export function DiagramListPage() {
         </div>
       ) : null}
 
-      {loadable.state === 'ready' && loadable.data.items.length > 0 ? (
+      {loadable.state === 'ready' && visible.length > 0 && prefs.view === 'table' ? (
+        <div className="diagram-table-wrap">
+          <table className="diagram-table">
+            <thead>
+              <tr>
+                <th scope="col">Название</th>
+                <th scope="col">Тип</th>
+                <th scope="col">Нотация</th>
+                <th scope="col">Изменена</th>
+                <th scope="col">Владелец</th>
+              </tr>
+            </thead>
+            <tbody>
+              {visible.map((diagram) => (
+                <tr key={diagram.id}>
+                  <td>
+                    <Link className="diagram-table__title" to={`/d/${diagram.id}`}>
+                      {diagram.title}
+                    </Link>
+                  </td>
+                  <td>{diagramTypeLabel(diagram.diagram_type)}</td>
+                  <td>BPMN 2.0</td>
+                  <td>
+                    {new Date(diagram.updated_at).toLocaleDateString('ru-RU', {
+                      day: '2-digit',
+                      month: 'short',
+                      year: 'numeric',
+                    })}
+                  </td>
+                  <td>{diagram.owner_id ? diagram.owner_id.slice(0, 8) : '—'}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      ) : null}
+
+      {loadable.state === 'ready' && visible.length > 0 && prefs.view === 'grid' ? (
         <ul className="diagram-grid">
-          {loadable.data.items.map((diagram) => {
+          {visible.map((diagram) => {
             const status = statusClass(diagram.status);
             return (
               <li key={diagram.id} className="diagram-card">
                 <Link className="diagram-card__link" to={`/d/${diagram.id}`}>
                   <div className="diagram-card__top">
-                    <span className={`diagram-card__status diagram-card__status--${status}`}>
-                      {STATUS_LABELS[status]}
-                    </span>
+                    <div className="diagram-card__badges">
+                      <span className={`diagram-card__status diagram-card__status--${status}`}>
+                        {STATUS_LABELS[status]}
+                      </span>
+                      <span className="diagram-card__type">
+                        {diagramTypeLabel(diagram.diagram_type)} · BPMN 2.0
+                      </span>
+                    </div>
                     <span className="diagram-card__arrow" aria-hidden="true">
                       →
                     </span>

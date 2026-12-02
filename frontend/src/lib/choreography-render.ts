@@ -20,9 +20,9 @@ interface ShapeLike {
   height?: number;
 }
 
-const RECEIVER_FILL = '#dbe3ec';
-const INITIATOR_FILL = '#ffffff';
-const INITIATOR_MARK = '#475569';
+const RECEIVER_FILL = '#ffffff';
+const INITIATOR_FILL = '#cbd5e1';
+const INITIATING_MESSAGE_FILL = '#cbd5e1';
 const BAND_LINE = '#94a3b8';
 const BAND_TEXT = '#334155';
 
@@ -59,7 +59,6 @@ export function renderChoreographyShape(gfx: SVGGElement | undefined, element: S
       participants[0],
       'top',
       participants[0].id === initiator ? INITIATOR_FILL : RECEIVER_FILL,
-      participants[0].id === initiator,
     );
   }
   if (participants[1]) {
@@ -71,13 +70,14 @@ export function renderChoreographyShape(gfx: SVGGElement | undefined, element: S
       participants[1],
       'bottom',
       participants[1].id === initiator ? INITIATOR_FILL : RECEIVER_FILL,
-      participants[1].id === initiator,
     );
   }
 
   const messages = readChoreographyMessages(carrier);
-  if (kind === 'choreographyTask' && messages.length > 0 && width >= 120) {
-    drawMessages(visual, height, messages, initiatorSide);
+  // Новая задача из палитры имеет штатную ширину 100 px: конверт с подписью
+  // уже помещается, поэтому не скрываем сообщения у узких задач.
+  if (kind === 'choreographyTask' && messages.length > 0 && width >= 50) {
+    drawMessages(visual, width, height, messages, initiatorSide);
   }
 
   if (kind === 'subChoreography') {
@@ -106,7 +106,6 @@ function drawBand(
   participant: ChoreographyParticipant,
   side: 'top' | 'bottom',
   fill: string,
-  isInitiator: boolean,
 ): void {
   // Скруглённые внешние углы повторяют контур задачи bpmn-js: обычный rect
   // срезал бы скругления и делал фигуру визуально квадратной.
@@ -142,30 +141,11 @@ function drawBand(
   text.setAttribute('x', '8');
   text.setAttribute('y', String(y + height / 2 + 4));
   text.setAttribute('font-size', '11');
-  text.setAttribute('font-weight', isInitiator ? '600' : '400');
   text.setAttribute('fill', BAND_TEXT);
   text.setAttribute('xml:space', 'preserve');
   text.style.pointerEvents = 'none';
-  const showBadge = isInitiator && width >= 150;
-  text.textContent = `${isInitiator ? '▶ ' : ''}${truncate(
-    participant.name,
-    isInitiator ? width - (showBadge ? 78 : 24) : width,
-  )}`;
+  text.textContent = truncate(participant.name, width);
   visual.appendChild(text);
-
-  if (showBadge) {
-    const badge = document.createElementNS(SVG_NS, 'text');
-    badge.setAttribute(MARKER, 'initiator-badge');
-    badge.setAttribute('x', String(width - 8));
-    badge.setAttribute('y', String(y + height / 2 + 3));
-    badge.setAttribute('text-anchor', 'end');
-    badge.setAttribute('font-size', '8.5');
-    badge.setAttribute('letter-spacing', '0.3');
-    badge.setAttribute('fill', INITIATOR_MARK);
-    badge.style.pointerEvents = 'none';
-    badge.textContent = 'инициатор';
-    visual.appendChild(badge);
-  }
 
   // Прозрачная зона для двойного клика: переименование участника прямо на схеме.
   const hit = document.createElementNS(SVG_NS, 'rect');
@@ -183,6 +163,7 @@ function drawBand(
 
 function drawMessages(
   visual: SVGGElement,
+  width: number,
   height: number,
   messages: ChoreographyMessage[],
   initiatorSide: 'top' | 'bottom',
@@ -219,7 +200,10 @@ function drawMessages(
     envelope.setAttribute('y', String(y));
     envelope.setAttribute('width', String(envelopeWidth));
     envelope.setAttribute('height', String(envelopeHeight));
-    envelope.setAttribute('fill', '#ffffff');
+    envelope.setAttribute(
+      'fill',
+      message.kind === 'initiating' ? INITIATING_MESSAGE_FILL : '#ffffff',
+    );
     envelope.setAttribute('stroke', BAND_TEXT);
     envelope.setAttribute('stroke-width', '0.9');
     envelope.style.pointerEvents = 'none';
@@ -237,17 +221,33 @@ function drawMessages(
     flap.style.pointerEvents = 'none';
     visual.appendChild(flap);
 
+    // Подпись не обрезается: если текст не влезает по ширине задачи, он
+    // переносится на следующую строку тем же шрифтом 10 px.
+    const available = Math.max(40, width - envelopeWidth - 20);
+    const maxChars = Math.max(4, Math.floor(available / 5.5));
+    const lines = message.name ? wrapLabel(message.name, maxChars) : [];
+    if (lines.length === 0) {
+      return;
+    }
+    const labelWidth = x + envelopeWidth + 7;
+    const lineHeight = 11;
     const label = document.createElementNS(SVG_NS, 'text');
     label.setAttribute(MARKER, 'message');
     label.setAttribute('data-bs-message-kind', message.kind);
-    label.setAttribute('x', String(x + envelopeWidth + 7));
-    label.setAttribute('y', String(y + 11));
     label.setAttribute('font-size', '10');
     label.setAttribute('fill', BAND_TEXT);
     label.setAttribute('xml:space', 'preserve');
     label.style.pointerEvents = 'none';
-    const prefix = message.kind === 'response' ? '↩ ' : '';
-    label.textContent = message.name ? `${prefix}${truncate(message.name, 210)}` : '';
+    lines.forEach((line, index) => {
+      const tspan = document.createElementNS(SVG_NS, 'tspan');
+      tspan.setAttribute('x', String(labelWidth));
+      // Сверху блок растёт вверх от конверта, снизу — вниз, чтобы строки не
+      // залезали на саму задачу.
+      const offset = side === 'top' ? index - (lines.length - 1) : index;
+      tspan.setAttribute('y', String(y + 11 + offset * lineHeight));
+      tspan.textContent = line;
+      label.appendChild(tspan);
+    });
     visual.appendChild(label);
   });
 }
@@ -277,6 +277,25 @@ function drawCollapsedMarker(visual: SVGGElement, width: number, height: number)
   text.style.pointerEvents = 'none';
   text.textContent = '+';
   visual.appendChild(text);
+}
+
+function wrapLabel(value: string, maxChars: number): string[] {
+  const lines: string[] = [];
+  let current = '';
+  for (const word of value.split(/\s+/).filter(Boolean)) {
+    if (current === '') {
+      current = word;
+    } else if (current.length + 1 + word.length <= maxChars) {
+      current += ` ${word}`;
+    } else {
+      lines.push(current);
+      current = word;
+    }
+  }
+  if (current !== '') {
+    lines.push(current);
+  }
+  return lines;
 }
 
 function truncate(value: string, width: number): string {

@@ -280,7 +280,10 @@ export function PropertiesPanel({
     },
   };
 
-  const startResize = (event: ReactPointerEvent<HTMLButtonElement>) => {
+  const startResize = (
+    event: ReactPointerEvent<HTMLButtonElement>,
+    axis: 'width' | 'height' | 'both' = 'both',
+  ) => {
     if (!wide) {
       return;
     }
@@ -306,7 +309,11 @@ export function PropertiesPanel({
       const height = Math.round(
         Math.min(maxHeight, Math.max(MIN_PROPERTIES_HEIGHT, startHeight + (move.clientY - startY))),
       );
-      const next = normalizePropertiesLayout({ ...layout, width, height });
+      const next = normalizePropertiesLayout({
+        ...layout,
+        width: axis === 'height' ? startWidth : width,
+        height: axis === 'width' ? startHeight : height,
+      });
       setLayout(next);
       savePropertiesLayout(next);
     };
@@ -318,6 +325,35 @@ export function PropertiesPanel({
     window.addEventListener('pointerup', onUp);
   };
 
+  const panelStyle = wide ? { width: layout.width, height: layout.height } : undefined;
+  const resizeHandles = wide ? (
+    <>
+      <button
+        type="button"
+        className="inspector__resize inspector__resize--left"
+        aria-label="Изменить ширину панели свойств"
+        title="Потяните левую границу, чтобы изменить ширину"
+        onPointerDown={(event) => startResize(event, 'width')}
+      />
+      <button
+        type="button"
+        className="inspector__resize inspector__resize--bottom"
+        aria-label="Изменить высоту панели свойств"
+        title="Потяните нижнюю границу, чтобы изменить высоту"
+        onPointerDown={(event) => startResize(event, 'height')}
+      />
+      <button
+        type="button"
+        className="inspector__resize inspector__resize--corner"
+        aria-label="Изменить размер панели свойств"
+        title="Потяните, чтобы изменить ширину и высоту панели"
+        onPointerDown={(event) => startResize(event, 'both')}
+      >
+        ⇲
+      </button>
+    </>
+  ) : null;
+
   const commitAttributes = (next: { name: string; value: string; type: AttributeType }[]) => {
     setAttrDraft(next);
     onChange({ customProperties: next });
@@ -328,6 +364,7 @@ export function PropertiesPanel({
       <aside
         className={inspectorOpen ? 'inspector inspector--open' : 'inspector'}
         aria-label="Свойства элемента"
+        style={panelStyle}
       >
         <div className="inspector__header">
           <h2 className="inspector__title">Свойства</h2>
@@ -341,14 +378,17 @@ export function PropertiesPanel({
             ×
           </button>
         </div>
-        <p className="inspector__hint">
-          Выберите элемент на холсте. Перетаскивайте фигуры из палитры, соединяйте их через context
-          pad или правую кнопку мыши.
-        </p>
-        <p className="inspector__hint">
-          Правый клик по холсту и по элементу открывает меню действий; комбинации клавиш
-          настраиваются кнопкой «Настройки» на панели.
-        </p>
+        <div className="inspector__body">
+          <p className="inspector__hint">
+            Выберите элемент на холсте. Перетаскивайте фигуры из палитры, соединяйте их через
+            context pad или правую кнопку мыши.
+          </p>
+          <p className="inspector__hint">
+            Правый клик по холсту и по элементу открывает меню действий; комбинации клавиш
+            настраиваются кнопкой «Настройки» на панели.
+          </p>
+        </div>
+        {resizeHandles}
       </aside>
     );
   }
@@ -425,6 +465,27 @@ export function PropertiesPanel({
     ),
   };
 
+  // В документе может быть больше двух участников; задача берёт свою пару.
+  const choreographyParticipantsAvailable =
+    element.choreographyParticipantList.length > 0
+      ? element.choreographyParticipantList
+      : element.choreographyTaskParticipants;
+  const changeChoreographyTaskParticipant = (index: 0 | 1, id: string) => {
+    const firstId = element.choreographyTaskParticipants[0]?.id ?? '';
+    const secondId = element.choreographyTaskParticipants[1]?.id ?? '';
+    const nextIds =
+      index === 0
+        ? [id, id === secondId ? firstId : secondId]
+        : [id === firstId ? secondId : firstId, id];
+    const next = nextIds.map(
+      (participantId) =>
+        choreographyParticipantsAvailable.find(
+          (participant) => participant.id === participantId,
+        ) ?? { id: participantId, name: participantId },
+    );
+    onChange({ choreographyTaskParticipants: next });
+  };
+
   const blocks: Partial<Record<PropertiesSectionId, ReactNode>> = {};
 
   blocks.element = (
@@ -443,10 +504,45 @@ export function PropertiesPanel({
           {fieldNodes[fieldId]}
         </InspectorFieldBlock>
       ))}
-      {element.choreography ? (
+      {element.choreography === 'choreographyTask' ? (
+        <>
+          <Field
+            label="Участник 1"
+            hint="Верхняя дорожка задачи. Список общий для документа — пополнить его можно в «Участниках»."
+          >
+            <select
+              aria-label="Участник 1"
+              value={element.choreographyTaskParticipants[0]?.id ?? ''}
+              onChange={(event) => changeChoreographyTaskParticipant(0, event.target.value)}
+            >
+              {choreographyParticipantsAvailable.map((participant) => (
+                <option key={participant.id} value={participant.id}>
+                  {participant.name || participant.id}
+                </option>
+              ))}
+            </select>
+          </Field>
+          <Field
+            label="Участник 2"
+            hint="Нижняя дорожка задачи. Выбор того же участника меняет дорожки местами."
+          >
+            <select
+              aria-label="Участник 2"
+              value={element.choreographyTaskParticipants[1]?.id ?? ''}
+              onChange={(event) => changeChoreographyTaskParticipant(1, event.target.value)}
+            >
+              {choreographyParticipantsAvailable.map((participant) => (
+                <option key={participant.id} value={participant.id}>
+                  {participant.name || participant.id}
+                </option>
+              ))}
+            </select>
+          </Field>
+        </>
+      ) : element.choreography ? (
         <Field
           label="Участники"
-          hint="Участники задачи показаны дорожками; править список — в «Участниках» на панели."
+          hint="Участники показаны дорожками; править общий список — в «Участниках» на панели."
         >
           <output className="inspector__readonly">
             {element.choreographyParticipants || 'участники не заданы'}
@@ -946,14 +1042,7 @@ export function PropertiesPanel({
     <aside
       className={inspectorOpen ? 'inspector inspector--open' : 'inspector'}
       aria-label="Свойства элемента"
-      style={
-        wide
-          ? {
-              width: layout.width,
-              height: layout.height,
-            }
-          : undefined
-      }
+      style={panelStyle}
     >
       <div className="inspector__header">
         <h2 className="inspector__title">Свойства</h2>
@@ -967,26 +1056,18 @@ export function PropertiesPanel({
           ×
         </button>
       </div>
-      <p className="inspector__hint">
-        <code>{element.id}</code>
-      </p>
+      <div className="inspector__body">
+        <p className="inspector__hint">
+          <code>{element.id}</code>
+        </p>
 
-      {layout.sections.map((sectionId) => {
-        const block = blocks[sectionId];
-        return block ? <div key={sectionId}>{block}</div> : null;
-      })}
+        {layout.sections.map((sectionId) => {
+          const block = blocks[sectionId];
+          return block ? <div key={sectionId}>{block}</div> : null;
+        })}
+      </div>
 
-      {wide ? (
-        <button
-          type="button"
-          className="inspector__resize"
-          aria-label="Изменить размер панели свойств"
-          title="Потяните, чтобы изменить ширину и высоту панели"
-          onPointerDown={startResize}
-        >
-          ⇲
-        </button>
-      ) : null}
+      {resizeHandles}
     </aside>
   );
 }

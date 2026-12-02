@@ -1,5 +1,7 @@
 /** Цветовые темы оформления схем (1.3.3) с приоритетом ручного стиля (1.3.16). */
 
+import { MARKDOWN_FRAME_ATTR } from './annotation-render';
+
 export type ThemeId = 'colored' | 'mono' | 'custom';
 
 export type ThemeColors = {
@@ -281,13 +283,45 @@ export function applyAnnotationStyle(
   if (!visual) {
     return;
   }
+  const frame = visual.querySelector<SVGRectElement>(`:scope > [${MARKDOWN_FRAME_ATTR}]`);
+  if (frame) {
+    frame.style.fill = colors?.fill || '#f8fafc';
+    frame.style.stroke = colors?.stroke || '#000000';
+    frame.style.strokeWidth = '1';
+  }
   for (const child of visual.querySelectorAll<SVGElement>(':scope > *')) {
+    if (child === frame) {
+      continue;
+    }
     if (child.tagName === 'rect') {
       child.style.fill = colors?.fill || '#f8fafc';
       child.style.stroke = 'none';
     } else if (child.tagName === 'path') {
       child.style.fill = 'none';
       child.style.stroke = colors?.stroke || '#000000';
+    }
+  }
+}
+
+/**
+ * Группа по нотации — прозрачная рамка пунктиром. bpmn-js задаёт пунктир
+ * inline-стилем, который наш слой стилей раньше сбрасывал, а тема заливала
+ * фон цветом задачи.
+ */
+function applyGroupStyle(gfx: SVGGElement, strokeWidth?: string): void {
+  const visual = ownVisual(gfx);
+  if (!visual) {
+    return;
+  }
+  for (const child of visual.querySelectorAll<SVGElement>(':scope > *')) {
+    if (child.tagName === 'text') {
+      continue;
+    }
+    child.style.fill = 'none';
+    child.style.stroke = '#000000';
+    child.style.strokeDasharray = '10 6';
+    if (strokeWidth) {
+      child.style.strokeWidth = strokeWidth;
     }
   }
 }
@@ -310,6 +344,11 @@ export function applyThemeToGfx(
       fill: theme.id === 'mono' ? '#ffffff' : '#f8fafc',
       stroke: '#000000',
     });
+    return;
+  }
+
+  if (type === 'bpmn:Group') {
+    applyGroupStyle(gfx, options?.strokeWidth);
     return;
   }
 

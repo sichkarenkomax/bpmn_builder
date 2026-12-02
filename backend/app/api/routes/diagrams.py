@@ -55,6 +55,11 @@ def _etag(xml: str) -> str:
     return hashlib.sha256(xml.encode("utf-8")).hexdigest()[:32]
 
 
+def _diagram_type(document: BpmnDocument) -> str:
+    """Тип схемы для библиотеки: хореография или обычный процесс (1.8.1)."""
+    return "choreography" if document.choreographies else "process"
+
+
 _RULE_CATEGORIES = {"structure", "gateway", "event", "lane"}
 _REPORT_MEDIA_TYPE = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
 
@@ -164,16 +169,18 @@ async def create_diagram(
 ) -> Diagram:
     xml = payload.bpmn_xml
     if xml is None:
-        xml = serialize_bpmn(create_empty_document(payload.title))
+        document = create_empty_document(payload.title)
+        xml = serialize_bpmn(document)
     else:
         _check_size(xml)
-        _validated(xml)
+        document = _validated(xml)
 
     etag = _etag(xml)
     diagram = Diagram(
         title=payload.title,
         description=payload.description,
         status=payload.status,
+        diagram_type=_diagram_type(document),
         etag=etag,
         owner_id=principal.id,
     )
@@ -307,6 +314,7 @@ async def put_bpmn(
 
     diagram.current_version_id = version.id
     diagram.etag = etag
+    diagram.diagram_type = _diagram_type(document)
     await session.commit()
     await publish_event(
         DIAGRAM_SAVED,

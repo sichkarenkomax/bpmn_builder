@@ -11,9 +11,22 @@ const root = resolve(here, '..', '..');
 const API = process.env.E2E_API_URL ?? 'http://127.0.0.1/api/v1';
 const APP = process.env.E2E_BASE_URL ?? 'http://127.0.0.1';
 const frames = mkdtempSync(join(tmpdir(), 'bpmn-demo-'));
+
+// Скрипт запускается только на локальном стенде и отправляет в API demo-схему
+// из репозитория. Никакие пользовательские файлы и секреты не читаются:
+// адрес API обязан быть loopback, иначе скрипт отказывается работать.
+function assertLocalApi(value) {
+  const url = new URL(value);
+  if (!['127.0.0.1', 'localhost', '[::1]'].includes(url.hostname)) {
+    throw new Error(`demo-gif: API должен быть локальным, получен ${url.origin}`);
+  }
+  return value;
+}
+
+const API_LOCAL = assertLocalApi(API);
 const xml = readFileSync(resolve(root, 'frontend/e2e/fixtures/pool.bpmn'), 'utf8');
 
-const created = await fetch(`${API}/diagrams`, {
+const created = await fetch(`${API_LOCAL}/diagrams`, {
   method: 'POST',
   headers: { 'content-type': 'application/json' },
   body: JSON.stringify({ title: 'Демо: обработка заявки', bpmn_xml: xml }),
@@ -55,7 +68,7 @@ try {
   await capture();
 } finally {
   await browser.close();
-  await fetch(`${API}/diagrams/${diagram.id}`, { method: 'DELETE' });
+  await fetch(`${API_LOCAL}/diagrams/${diagram.id}`, { method: 'DELETE' });
 }
 
 execFileSync(

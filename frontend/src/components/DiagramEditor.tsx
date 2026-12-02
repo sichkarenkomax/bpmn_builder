@@ -36,6 +36,7 @@ import {
   downloadExportJob,
   downloadValidationReport,
   fetchComments,
+  fetchDiagram,
   fetchExportJob,
   fetchValidation,
   saveDiagramXml,
@@ -71,12 +72,16 @@ import {
 import { clearAllPanelLayouts } from '../lib/panel-layout';
 import { loadAutosaveSeconds } from '../lib/autosave';
 import { loadMarkdownToolbarEnabled } from '../lib/markdown-settings';
-import {
-  layoutAnnotationMarkdown,
-  markdownToPlainText,
-  readAnnotationMarkdown,
-} from '../lib/annotation-markdown';
+import { markdownToPlainText, readAnnotationMarkdown } from '../lib/annotation-markdown';
 import { renderAnnotationMarkdown } from '../lib/annotation-render';
+import {
+  diagramPointFromClient,
+  overlayPointFromDiagram,
+  participantInitials,
+} from '../lib/presence';
+import { usePresence } from '../hooks/usePresence';
+import { useCollab } from '../hooks/useCollab';
+import { fragmentToXml, seedFragment, syncFragment } from '../lib/collab';
 import { loadValidationMode, type ValidationMode } from '../lib/validation-settings';
 import {
   clearDiagramPreferences,
@@ -295,7 +300,13 @@ interface CanvasLike {
   setRootElement: (element: DiagramElement) => void;
   findRoot: (id: string) => DiagramElement | undefined;
   scrollToElement: (element: DiagramElement, padding?: number) => void;
-  viewbox: () => { x: number; y: number; width: number; height: number; scale: number };
+  viewbox: (box?: { x: number; y: number; width: number; height: number }) => {
+    x: number;
+    y: number;
+    width: number;
+    height: number;
+    scale: number;
+  };
   addMarker?: (element: DiagramElement, className: string) => void;
   removeMarker?: (element: DiagramElement, className: string) => void;
 }
@@ -1002,6 +1013,7 @@ const associationRoutingBehaviorModule = {
 
 interface ShapeLike extends Bounds {
   id: string;
+  type?: string;
 }
 
 interface LayoutHintsLike {
@@ -1011,6 +1023,8 @@ interface LayoutHintsLike {
 
 interface LayoutContextLike {
   shape?: ShapeLike;
+  element?: { type?: string; businessObject?: { $type?: string } };
+  newBounds?: Bounds | false;
   connection?: DiagramElement & {
     waypoints?: Point[];
     source?: DiagramElement;
@@ -1035,6 +1049,29 @@ class ResizeAnchorProvider {
     ) => void;
   }) {
     const oldBounds = new Map<string, Bounds>();
+    const annotationBounds = new Map<string, Bounds>();
+
+    // Заметка тянется свободно по высоте: bpmn-js подгоняет её под текст
+    // (TextAnnotationBehavior), поэтому вниз её не растянуть. Запоминаем
+    // рамку до подгонки и возвращаем её после всех behavior'ов.
+    eventBus.on('commandStack.shape.resize.preExecute', 1500, (event) => {
+      const shape = event.context?.shape;
+      const newBounds = event.context?.newBounds;
+      if (shape?.type === 'bpmn:TextAnnotation' && newBounds) {
+        annotationBounds.set(shape.id, { ...newBounds });
+      }
+    });
+
+    eventBus.on('commandStack.shape.resize.preExecute', 999, (event) => {
+      const shape = event.context?.shape;
+      const newBounds = event.context?.newBounds;
+      const requested = shape ? annotationBounds.get(shape.id) : undefined;
+      if (!shape || shape.type !== 'bpmn:TextAnnotation' || !newBounds || !requested) {
+        return;
+      }
+      Object.assign(newBounds, requested);
+      annotationBounds.delete(shape.id);
+    });
 
     eventBus.on('commandStack.shape.resize.preExecute', 1500, (event) => {
       const shape = event.context?.shape;
@@ -1045,6 +1082,20 @@ class ResizeAnchorProvider {
           width: shape.width,
           height: shape.height,
         });
+      }
+    });
+    eventBus.on('commandStack.shape.resize.postExecuted', 100, () => annotationBounds.clear());
+    eventBus.on('commandStack.shape.resize.reverted', 100, () => annotationBounds.clear());
+
+    // Правка текста заметки не должна менять её высоту: LabelBehavior
+    // пересчитывает рамку под число строк и передаёт её в updateLabel.
+    // `newBounds = false` отключает этот шаг у UpdateLabelHandler.
+    eventBus.on('commandStack.element.updateLabel.preExecute', 1500, (event) => {
+      const context = event.context;
+      const element = context?.element;
+      const type = element?.businessObject?.$type ?? element?.type;
+      if (context && type === 'bpmn:TextAnnotation') {
+        context.newBounds = false;
       }
     });
 
@@ -1348,31 +1399,6 @@ function unknownCustomTypeIds(modeler: Modeler): string[] {
   return [...unknown];
 }
 
-/**
- * Высота заметки под Markdown: текст растёт вниз, но нижнюю границу
- * сохраняем, пока есть место сверху — тогда заметка не наезжает на соседей.
- */
-function fitAnnotationHeight(modeler: Modeler, element: DiagramElement, markdown: string): void {
-  const { x, y, width, height } = element;
-  if (x === undefined || y === undefined || width === undefined || height === undefined) {
-    return;
-  }
-  const style = readExtendedStyle(element.di);
-  const fontSize = Number.parseFloat(style.fontSize) || 11;
-  const lineHeight = fontSize * 1.35;
-  const lines = layoutAnnotationMarkdown(markdown, Math.max(24, width - 16), fontSize);
-  const contentHeight = 16 + fontSize + Math.max(0, lines.length - 1) * lineHeight;
-  if (contentHeight <= height + 1) {
-    return;
-  }
-  const shift = Math.min(contentHeight - height, Math.max(0, y));
-  modeler
-    .get<ModelingLike>('modeling')
-    .resizeShape(element, { x, y: y - shift, width, height: contentHeight }, undefined, {
-      autoResize: true,
-    });
-}
-
 function findDefinitions(modeler: Modeler): DefinitionsLike | undefined {
   let businessObject: BusinessObject | undefined = modeler
     .get<CanvasLike>('canvas')
@@ -1657,6 +1683,12 @@ export function DiagramEditor({
   const overlayOpenRef = useRef(false);
 
   const [ready, setReady] = useState(false);
+  // 4.3: присутствие подключается после загрузки схемы, чтобы не занимать
+  // сокет при ошибке чтения и не висеть в закрытой вкладке.
+  const presence = usePresence(diagramId, ready);
+  // 4.4: общий CRDT-документ подключается тоже после загрузки схемы.
+  const collab = useCollab(diagramId, ready);
+  const collabActiveRef = useRef(false);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [save, setSave] = useState<SaveState>({ kind: 'saved' });
   const [selected, setSelected] = useState<DiagramElement | null>(null);
@@ -1991,6 +2023,11 @@ export function DiagramEditor({
     return () => window.removeEventListener('dblclick', onDoubleClick, true);
   }, []);
 
+  // Импорт чужого состояния перерисовывает холст в обход commandStack:
+  // стили темы восстанавливаем через ref, чтобы эффект не зависел от рендера.
+  const applyAllStylesRef = useRef(applyAllStyles);
+  applyAllStylesRef.current = applyAllStyles;
+
   const persist = useCallback(async () => {
     const modeler = modelerRef.current;
     if (!modeler) {
@@ -2015,7 +2052,22 @@ export function DiagramEditor({
       if (!result.xml) {
         throw new Error('bpmn-js вернул пустой XML');
       }
-      const saved = await saveDiagramXml(diagramId, result.xml, etagRef.current, controller.signal);
+      let saved: { etag: string; version_id: string };
+      try {
+        saved = await saveDiagramXml(diagramId, result.xml, etagRef.current, controller.signal);
+      } catch (error) {
+        if (!collabActiveRef.current || !(error instanceof ApiError) || error.status !== 409) {
+          throw error;
+        }
+        // Пока шёл PUT, версию сохранил сервер или другой редактор. Наш XML —
+        // сходящееся состояние комнаты, поэтому повторяем с актуальным ETag.
+        const meta = await fetchDiagram(diagramId, controller.signal);
+        if (!meta.etag) {
+          throw error;
+        }
+        etagRef.current = meta.etag;
+        saved = await saveDiagramXml(diagramId, result.xml, meta.etag, controller.signal);
+      }
       etagRef.current = saved.etag;
       lastServerSaveRef.current = Date.now();
       await clearLocalDraft(diagramId);
@@ -3189,9 +3241,15 @@ export function DiagramEditor({
       }
       applyAllStyles(modeler);
       setRevision((value) => value + 1);
-      setSave((current) => (current.kind === 'saving' ? current : { kind: 'dirty' }));
       scheduleLocalDraft();
-      scheduleServerSave();
+      if (collabActiveRef.current) {
+        // 4.4: версию сохраняет сервер из сходящегося CRDT-документа,
+        // поэтому клиентский PUT с устаревшим ETag не нужен.
+        setSave((current) => (current.kind === 'saving' ? current : { kind: 'saved' }));
+      } else {
+        setSave((current) => (current.kind === 'saving' ? current : { kind: 'dirty' }));
+        scheduleServerSave();
+      }
     });
 
     const prepared = prepareForModeler(initialXml);
@@ -3288,6 +3346,180 @@ export function DiagramEditor({
     eventBus.on('canvas.viewbox.changed', onViewboxChanged);
     return () => eventBus.off?.('canvas.viewbox.changed', onViewboxChanged);
   }, [ready]);
+
+  // 4.3: свой курсор уходит не чаще 12 раз в секунду; координаты — в системе
+  // диаграммы, чтобы у другого человека они не зависели от его зума и панорамы.
+  const sendPresenceCursor = presence.sendCursor;
+  useEffect(() => {
+    const canvasEl = canvasRef.current;
+    if (!ready || !canvasEl) {
+      return;
+    }
+    let last = 0;
+    const onMove = (event: PointerEvent) => {
+      const now = performance.now();
+      if (now - last < 80) {
+        return;
+      }
+      last = now;
+      const view = modelerRef.current?.get<CanvasLike>('canvas').viewbox();
+      if (!view) {
+        return;
+      }
+      const point = diagramPointFromClient(
+        { x: event.clientX, y: event.clientY },
+        canvasEl.getBoundingClientRect(),
+        view,
+      );
+      sendPresenceCursor(point.x, point.y);
+    };
+    canvasEl.addEventListener('pointermove', onMove);
+    return () => canvasEl.removeEventListener('pointermove', onMove);
+  }, [ready, sendPresenceCursor]);
+
+  // 4.4: общий документ. Локальные команды после паузы уходят в Yjs, чужие
+  // изменения переимпортируются на холст; undo после чужой правки сбрасывается.
+  const collabFragment = collab.fragment;
+  const collabSynced = collab.synced;
+  useEffect(() => {
+    const modeler = modelerRef.current;
+    if (!ready || !modeler || !collabFragment || !collabSynced) {
+      return;
+    }
+    const fragment = collabFragment;
+    const canvas = modeler.get<CanvasLike>('canvas');
+    const elementRegistry = modeler.get<ElementRegistryLike>('elementRegistry');
+    const selection = modeler.get<SelectionLike>('selection');
+    const eventBus = modeler.get<EventBusLike>('eventBus');
+    let disposed = false;
+    let applying = false;
+    let localTimer: number | null = null;
+    let remoteTimer: number | null = null;
+    let lastXml: string | null = null;
+
+    const applyRemote = async (xml: string) => {
+      if (disposed) {
+        return;
+      }
+      const viewbox = canvas.viewbox();
+      const selectedIds = selection.get().map((element) => element.id);
+      applying = true;
+      try {
+        const prepared = prepareForModeler(xml);
+        await modeler.importXML(prepared.xml);
+        if (disposed) {
+          return;
+        }
+        setChoreographyDiagram(prepared.choreography);
+        rebuildPalette(modeler);
+        canvas.viewbox(viewbox);
+        const restored = selectedIds
+          .map((id) => elementRegistry.get(id))
+          .filter((element): element is DiagramElement => Boolean(element));
+        if (restored.length > 0) {
+          selection.select(restored);
+        }
+        applyAllStylesRef.current(modeler);
+        setRevision((value) => value + 1);
+        setSave({ kind: 'saved' });
+      } catch {
+        // Промежуточный чужой документ может быть невалиден: холст не ломаем,
+        // следующая правка принесёт исправленное состояние.
+      } finally {
+        applying = false;
+      }
+    };
+
+    const store = async () => {
+      if (disposed || applying) {
+        return;
+      }
+      const result = await saveXmlForStorage(modeler, false);
+      if (!result.xml || disposed) {
+        return;
+      }
+      applying = true;
+      try {
+        syncFragment(fragment, result.xml);
+        lastXml = fragmentToXml(fragment);
+      } finally {
+        applying = false;
+      }
+    };
+
+    const onLocalChange = () => {
+      if (applying) {
+        return;
+      }
+      if (localTimer !== null) {
+        window.clearTimeout(localTimer);
+      }
+      localTimer = window.setTimeout(() => {
+        localTimer = null;
+        void store();
+      }, 200);
+    };
+
+    const onRemoteChange = () => {
+      if (applying) {
+        return;
+      }
+      if (remoteTimer !== null) {
+        window.clearTimeout(remoteTimer);
+      }
+      remoteTimer = window.setTimeout(() => {
+        remoteTimer = null;
+        const xml = fragmentToXml(fragment);
+        if (!xml || xml === lastXml) {
+          return;
+        }
+        lastXml = xml;
+        void applyRemote(xml);
+      }, 80);
+    };
+
+    eventBus.on('commandStack.changed', onLocalChange);
+    fragment.observeDeep(onRemoteChange);
+    collabActiveRef.current = true;
+
+    void (async () => {
+      const current = await saveXmlForStorage(modeler, false);
+      if (disposed || !current.xml) {
+        return;
+      }
+      const remote = fragmentToXml(fragment);
+      if (!remote) {
+        applying = true;
+        try {
+          seedFragment(fragment, current.xml);
+        } finally {
+          applying = false;
+        }
+        lastXml = fragmentToXml(fragment);
+        setSave({ kind: 'saved' });
+        return;
+      }
+      lastXml = remote;
+      if (remote !== current.xml) {
+        await applyRemote(remote);
+      } else {
+        setSave({ kind: 'saved' });
+      }
+    })();
+
+    return () => {
+      disposed = true;
+      collabActiveRef.current = false;
+      if (localTimer !== null) {
+        window.clearTimeout(localTimer);
+      }
+      if (remoteTimer !== null) {
+        window.clearTimeout(remoteTimer);
+      }
+      eventBus.off?.('commandStack.changed', onLocalChange);
+      fragment.unobserveDeep(onRemoteChange);
+    };
+  }, [ready, collabFragment, collabSynced]);
 
   // Этапы привязаны к пулам: пересчитываем их границы после перетаскивания,
   // изменения размера пула и добавления/удаления участников.
@@ -3798,6 +4030,16 @@ export function DiagramEditor({
     }
     if (choreographyKind(bo)) {
       const attrsPatch: Record<string, string | undefined> = {};
+      if (patch.choreographyTaskParticipants !== undefined) {
+        const next = patch.choreographyTaskParticipants.filter((participant) => participant.id);
+        if (next.length >= 2) {
+          attrsPatch[CHOREO_PARTICIPANTS_ATTR] = JSON.stringify(next);
+          const initiator = bo.$attrs?.[CHOREO_INITIATOR_ATTR];
+          if (!next.some((participant) => participant.id === initiator)) {
+            attrsPatch[CHOREO_INITIATOR_ATTR] = next[0]?.id;
+          }
+        }
+      }
       if (patch.choreographyInitiator !== undefined) {
         attrsPatch[CHOREO_INITIATOR_ATTR] = patch.choreographyInitiator || undefined;
       }
@@ -3940,9 +4182,6 @@ export function DiagramEditor({
     }
     if (Object.keys(props).length > 0) {
       modeling.updateProperties(element, props);
-    }
-    if (patch.markdown !== undefined && bo.$type === 'bpmn:TextAnnotation') {
-      fitAnnotationHeight(modeler, element, patch.markdown);
     }
     setRevision((value) => value + 1);
   }, []);
@@ -4555,6 +4794,10 @@ export function DiagramEditor({
     notify('success', `Своих типов в палитре: ${next.length}`);
   };
 
+  const presenceOthers = presence.participants.filter(
+    (participant) => participant.connection_id !== presence.selfId,
+  );
+
   const legendItems = (() => {
     const modeler = modelerRef.current;
     if (!ready || !legendOpen || !modeler) {
@@ -4697,6 +4940,26 @@ export function DiagramEditor({
               <span aria-hidden="true">▤</span>
             </button>
           </div>
+
+          {presenceOthers.length > 0 ? (
+            <div className="editor-toolbar__section" role="group" aria-label="На схеме">
+              <span className="editor-toolbar__label">На схеме</span>
+              <div className="presence-list" aria-live="polite" aria-atomic="true">
+                {presenceOthers.map((participant) => (
+                  <span
+                    key={participant.connection_id}
+                    className="presence-avatar"
+                    role="img"
+                    title={participant.name}
+                    aria-label={participant.name}
+                    style={{ background: participant.color }}
+                  >
+                    {participantInitials(participant.name)}
+                  </span>
+                ))}
+              </div>
+            </div>
+          ) : null}
 
           <div className="editor-toolbar__section" role="group" aria-label="Проверка">
             <span className="editor-toolbar__label">Проверка</span>
@@ -5102,6 +5365,22 @@ export function DiagramEditor({
             data-viewbox={`${viewbox.x} ${viewbox.y} ${viewbox.width} ${viewbox.height} ${viewbox.scale}`}
             onContextMenu={openContextMenu}
           />
+          {presence.cursors.map((cursor) => {
+            const point = overlayPointFromDiagram(cursor, viewbox);
+            return (
+              <div
+                key={cursor.connection_id}
+                className="presence-cursor"
+                style={{ left: point.x, top: point.y, color: cursor.color }}
+                aria-hidden="true"
+              >
+                <span className="presence-cursor__dot" />
+                <span className="presence-cursor__name" style={{ background: cursor.color }}>
+                  {cursor.name}
+                </span>
+              </div>
+            );
+          })}
           {simulationOpen && simulation ? (
             <SimulationTokens
               steps={simulation.steps}

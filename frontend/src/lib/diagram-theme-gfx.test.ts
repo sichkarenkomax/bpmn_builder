@@ -76,6 +76,15 @@ describe('applyThemeToGfx', () => {
     expect(normalizedColor(bracket?.style.stroke)).toBe(normalizedColor('#000000'));
   });
 
+  it('оставляет фон группы прозрачным и рисует пунктирную рамку', () => {
+    const gfx = makeGfx(['rect']);
+    applyThemeToGfx(gfx, 'bpmn:Group', themeById('colored'));
+    const rect = gfx.querySelector('rect');
+    expect(rect?.style.fill).toBe('none');
+    expect(normalizedColor(rect?.style.stroke)).toBe(normalizedColor('#000000'));
+    expect(rect?.style.strokeDasharray).toBe('10 6');
+  });
+
   it('рисует ассоциацию точками толщиной 1', () => {
     const gfx = makeGfx(['path']);
     applyThemeToGfx(gfx, 'bpmn:Association', themeById('colored'));

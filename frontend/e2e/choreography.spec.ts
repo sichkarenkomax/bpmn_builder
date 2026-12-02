@@ -51,14 +51,14 @@ test('хореография: дорожки участников, палитр�
     await first.click();
     const inspector = page.locator('.inspector');
     await expect(inspector.getByText('Задача хореографии', { exact: true })).toBeVisible();
-    await expect(inspector.getByText('Участники', { exact: true })).toBeVisible();
-    await expect(inspector.getByText('Покупатель → Поставщик', { exact: true })).toBeVisible();
+    await expect(inspector.getByLabel('Участник 1')).toHaveValue('Participant_1');
+    await expect(inspector.getByLabel('Участник 2')).toHaveValue('Participant_2');
     await expect(inspector.getByLabel('Инициатор')).toHaveValue('Participant_1');
     await expect(inspector.getByLabel('Инициирующее сообщение')).toHaveValue('Заказ');
     await inspector.getByLabel('Инициатор').selectOption('Participant_2');
     await inspector.getByLabel('Инициирующее сообщение').fill('Запрос');
     await inspector.getByLabel('Сообщение-ответ').fill('Ответ');
-    await expect(first.locator('text', { hasText: '↩ Ответ' })).toHaveCount(1);
+    await expect(first.locator('text', { hasText: 'Ответ' })).toHaveCount(1);
 
     // Участники редактируются целиком: имена меняются во всех задачах.
     await page.getByRole('button', { name: 'Участники', exact: true }).click();
@@ -66,9 +66,22 @@ test('хореография: дорожки участников, палитр�
     await participantsDialog.getByLabel('Название участника 1').fill('Клиент');
     await participantsDialog.getByRole('button', { name: 'Сохранить участников' }).click();
     await expect(first.locator('text', { hasText: 'Клиент' })).toHaveCount(1);
-    // Инициатор выделен стрелкой, подписью и белой дорожкой; получатель серый.
-    await expect(first.locator('text', { hasText: '▶ Поставщик' })).toHaveCount(1);
-    await expect(first.locator('text', { hasText: 'инициатор' })).toHaveCount(1);
+    // Инициатор закрашен серым, получатель — белый; стрелок и подписей нет.
+    await expect(first.locator('text', { hasText: '▶' })).toHaveCount(0);
+    await expect(first.locator('text', { hasText: 'инициатор' })).toHaveCount(0);
+    await expect(first.locator('path[data-bs-band-fill="top"]')).toHaveAttribute('fill', '#ffffff');
+    await expect(first.locator('path[data-bs-band-fill="bottom"]')).toHaveAttribute(
+      'fill',
+      '#cbd5e1',
+    );
+    await expect(first.locator('rect[data-bs-message-kind="initiating"]')).toHaveAttribute(
+      'fill',
+      '#cbd5e1',
+    );
+    await expect(first.locator('rect[data-bs-message-kind="response"]')).toHaveAttribute(
+      'fill',
+      '#ffffff',
+    );
     // Внешние углы задачи остаются скруглёнными: полосы рисуются путём, не rect.
     const topBand = first.locator('path[data-bs-band-fill="top"]');
     await expect(topBand).toHaveCount(1);
@@ -176,6 +189,118 @@ test('хореография: дорожки участников, палитр�
     });
     expect(simulation.status()).toBe(400);
     expect((await simulation.json()).detail.code).toBe('ChoreographyNotExecutable');
+  } finally {
+    await request.delete(`${API}/diagrams/${diagram.id}`);
+  }
+});
+
+test('хореография: context pad создаёт следующий элемент', async ({ page, request }) => {
+  const created = await request.post(`${API}/diagrams`, {
+    data: { title: `E2E choreography append ${Date.now()}`, bpmn_xml: choreographyXml },
+  });
+  expect(created.ok()).toBeTruthy();
+  const diagram = (await created.json()) as { id: string };
+
+  try {
+    await page.goto(`/d/${diagram.id}`);
+    const first = page.locator('[data-element-id="ChoreographyTask_1"]').first();
+    await expect(first).toBeVisible();
+    await first.click();
+
+    const pad = page.locator('.djs-context-pad');
+    const appendTask = pad.locator('[data-action="append-choreography-task"]');
+    await expect(appendTask).toBeVisible();
+    await expect(pad.locator('[data-action="append.append-task"]')).toHaveCount(0);
+    await expect(pad.locator('[data-action="replace"]')).toHaveCount(0);
+    const beforeIds = await page
+      .locator('[data-element-id]')
+      .evaluateAll((nodes) => nodes.map((node) => node.getAttribute('data-element-id')));
+    await appendTask.click();
+
+    // Новая задача наследует участников и сразу рисует их дорожки.
+    const afterIds = await page
+      .locator('[data-element-id]')
+      .evaluateAll((nodes) => nodes.map((node) => node.getAttribute('data-element-id')));
+    const newId = afterIds.find((id) => id && !beforeIds.includes(id));
+    expect(newId).toBeTruthy();
+    const added = page.locator(`[data-element-id="${newId}"]`).first();
+    await expect(added).toBeVisible();
+    await expect(added).toContainText('Задача хореографии');
+    await expect(added.locator('text', { hasText: 'Покупатель' })).toHaveCount(1);
+    await expect(added.locator('text', { hasText: 'Поставщик' })).toHaveCount(1);
+    // Новая задача уже штатной ширины 100 px: подпись сообщения должна быть
+    // видна сразу после ввода, а не только у широких задач из шаблона.
+    // bpmn-js открывает прямое редактирование имени — сначала выходим из него.
+    // Задача остаётся выделенной, поэтому правим её сообщения в инспекторе.
+    await page.keyboard.press('Escape');
+    const addedInspector = page.locator('.inspector');
+    await expect(addedInspector.getByLabel('Инициирующее сообщение')).toBeVisible();
+    await addedInspector.getByLabel('Инициирующее сообщение').fill('Новый запрос');
+    await expect(added.locator('text', { hasText: 'Новый' })).toHaveCount(1);
+
+    await page.keyboard.press('ControlOrMeta+s');
+    await expect
+      .poll(async () => (await request.get(`${API}/diagrams/${diagram.id}/bpmn`)).text(), {
+        timeout: 15_000,
+      })
+      .toContain('Задача хореографии');
+    const savedXml = await (await request.get(`${API}/diagrams/${diagram.id}/bpmn`)).text();
+    expect(savedXml.match(/<bpmn:choreographyTask/g)).toHaveLength(3);
+    expect(savedXml).toContain('<bpmn:sequenceFlow');
+  } finally {
+    await request.delete(`${API}/diagrams/${diagram.id}`);
+  }
+});
+
+test('хореография: несколько участников и своя пара в каждой задаче', async ({ page, request }) => {
+  const created = await request.post(`${API}/diagrams`, {
+    data: { title: `E2E choreography participants ${Date.now()}`, bpmn_xml: choreographyXml },
+  });
+  expect(created.ok()).toBeTruthy();
+  const diagram = (await created.json()) as { id: string };
+
+  try {
+    await page.goto(`/d/${diagram.id}`);
+    const first = page.locator('[data-element-id="ChoreographyTask_1"]').first();
+    await expect(first).toBeVisible();
+
+    // Третий участник добавляется в общий список документа.
+    await page.getByRole('button', { name: 'Участники', exact: true }).click();
+    const dialog = page.getByRole('dialog', { name: 'Участники хореографии' });
+    await dialog.getByRole('button', { name: '+ Добавить участника' }).click();
+    await dialog.getByLabel('Название участника 3').fill('Курьер');
+    await dialog.getByRole('button', { name: 'Сохранить участников' }).click();
+
+    // Задача выбирает свою пару: второй дорожкой становится новый участник.
+    await first.click();
+    const inspector = page.locator('.inspector');
+    await inspector.getByLabel('Участник 2').selectOption('Participant_3');
+    await expect(first.locator('text', { hasText: 'Курьер' })).toHaveCount(1);
+    await expect(first.locator('text', { hasText: 'Поставщик' })).toHaveCount(0);
+    await expect(first.locator('path[data-bs-band-fill="top"]')).toHaveAttribute('fill', '#cbd5e1');
+    await expect(first.locator('path[data-bs-band-fill="bottom"]')).toHaveAttribute(
+      'fill',
+      '#ffffff',
+    );
+
+    await page.keyboard.press('ControlOrMeta+s');
+    await expect
+      .poll(async () => (await request.get(`${API}/diagrams/${diagram.id}/bpmn`)).text(), {
+        timeout: 15_000,
+      })
+      .toContain('Курьер');
+    const savedXml = await (await request.get(`${API}/diagrams/${diagram.id}/bpmn`)).text();
+    const taskXml = savedXml.slice(
+      savedXml.indexOf('id="ChoreographyTask_1"'),
+      savedXml.indexOf('</bpmn:choreographyTask>', savedXml.indexOf('id="ChoreographyTask_1"')),
+    );
+    expect(taskXml).toContain('<bpmn:participantRef>Participant_1</bpmn:participantRef>');
+    expect(taskXml).toContain('<bpmn:participantRef>Participant_3</bpmn:participantRef>');
+    expect(savedXml).toContain('id="Participant_3"');
+
+    await page.reload();
+    const restored = page.locator('[data-element-id="ChoreographyTask_1"]').first();
+    await expect(restored.locator('text', { hasText: 'Курьер' })).toHaveCount(1);
   } finally {
     await request.delete(`${API}/diagrams/${diagram.id}`);
   }

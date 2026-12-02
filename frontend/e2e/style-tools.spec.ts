@@ -951,3 +951,43 @@ test('ручки ресайза стоят на углах повёрнутог�
     await request.delete(`${API}/diagrams/${diagram.id}`);
   }
 });
+
+test('заметка тянется вниз независимо от размера текста', async ({ page, request }) => {
+  const created = await request.post(`${API}/diagrams`, {
+    data: { title: `E2E annotation resize ${Date.now()}`, bpmn_xml: resizableAnnotationXml },
+  });
+  expect(created.ok()).toBeTruthy();
+  const diagram = (await created.json()) as { id: string };
+
+  try {
+    await page.goto(`/d/${diagram.id}`);
+    const annotation = page.locator('[data-element-id="Annotation_1"]').first();
+    await expect(annotation).toBeVisible();
+    await annotation.click();
+
+    const handle = page.locator('.djs-resizer-Annotation_1.djs-resizer-s');
+    await expect(handle).toBeVisible();
+    const box = (await handle.boundingBox())!;
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2 + 110, { steps: 8 });
+    await page.mouse.up();
+
+    await saveDiagram(page, diagram.id);
+    const xml = await (await request.get(`${API}/diagrams/${diagram.id}/bpmn`)).text();
+    const resized = shapeBounds(xml, 'Annotation_1');
+    // Текст в заметке один, но высота выросла на весь потянутый отрезок.
+    expect(resized.height).toBeGreaterThan(120);
+    expect(resized.width).toBe(100);
+
+    // Правка текста не возвращает подгонку высоты под число строк.
+    const textareas = page.locator('.inspector textarea');
+    await textareas.last().fill('Первая\nВторая\nТретья\nЧетвёртая\nПятая\nШестая');
+    await saveDiagram(page, diagram.id);
+    const editedXml = await (await request.get(`${API}/diagrams/${diagram.id}/bpmn`)).text();
+    const edited = shapeBounds(editedXml, 'Annotation_1');
+    expect(edited.height).toBeCloseTo(resized.height, 0);
+  } finally {
+    await request.delete(`${API}/diagrams/${diagram.id}`);
+  }
+});

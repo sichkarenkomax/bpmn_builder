@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { applyExternalLabelLayout, applyTextDirection } from './style-extra';
+import { applyExternalLabelLayout, applyStyleToGfx, applyTextDirection } from './style-extra';
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
 
@@ -170,6 +170,20 @@ describe('applyExternalLabelLayout', () => {
     expect(wideElement.width).toBe(300);
     expect(wideElement.x).toBe(137);
     wide.cleanup();
+  });
+
+  it('не сбрасывает родной пунктир группы без явного стиля линии', () => {
+    const { gfx, visual, cleanup } = makeGfx();
+    const rect = document.createElementNS(SVG_NS, 'rect');
+    rect.style.strokeDasharray = '10, 6, 0, 6';
+    visual.append(rect);
+
+    applyStyleToGfx(gfx, undefined, 'bpmn:Group');
+    expect(rect.style.strokeDasharray).toBe('10, 6, 0, 6');
+
+    applyStyleToGfx(gfx, { $attrs: { 'bs:stroke-style': 'solid' } }, 'bpmn:Group');
+    expect(rect.style.strokeDasharray).toBe('none');
+    cleanup();
   });
 
   it('уменьшает отступ у мелких фреймов и не падает без labelTarget', () => {
