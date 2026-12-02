@@ -493,11 +493,17 @@ export function applyStyleToGfx(
 
   applyTextAlign(gfx, style.textAlign);
 
-  const dash = DASH[style.strokeStyle];
+  const dash = style.strokeStyle === 'solid' ? 'none' : DASH[style.strokeStyle];
   for (const child of gfx.querySelectorAll<SVGElement>('.djs-visual > *')) {
     if (child instanceof SVGElement) {
       child.style.strokeWidth = Number.isFinite(width) ? String(width) : '';
-      child.style.strokeDasharray = dash ?? '';
+      if (dash !== undefined) {
+        child.style.strokeDasharray = dash;
+      } else if (type !== 'bpmn:Group') {
+        // У группы пунктир задаёт сам bpmn-js; не сбрасываем его без явного
+        // выбора стиля линии в инспекторе.
+        child.style.strokeDasharray = '';
+      }
     }
   }
 }

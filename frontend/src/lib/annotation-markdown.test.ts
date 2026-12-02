@@ -12,6 +12,13 @@ describe('readAnnotationMarkdown', () => {
     expect(readAnnotationMarkdown({ $attrs: { 'bs:markdown': '# План' } })).toBe('# План');
     expect(readAnnotationMarkdown(undefined)).toBe('');
   });
+
+  it('берёт plain-text заметки, набранный прямо на холсте', () => {
+    expect(readAnnotationMarkdown({ text: 'Текст с холста' })).toBe('Текст с холста');
+    expect(readAnnotationMarkdown({ text: 'Текст', $attrs: { 'bs:markdown': '**Текст**' } })).toBe(
+      '**Текст**',
+    );
+  });
 });
 
 describe('markdownToPlainText', () => {

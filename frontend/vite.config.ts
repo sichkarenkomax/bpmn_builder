@@ -13,6 +13,8 @@ export default defineConfig({
       '/api': {
         target: backendTarget,
         changeOrigin: true,
+        // 4.3: присутствие идёт через WebSocket по тому же /api-пути.
+        ws: true,
       },
     },
   },

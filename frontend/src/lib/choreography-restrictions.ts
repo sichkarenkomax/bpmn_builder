@@ -1,8 +1,17 @@
 // Хореография — отдельный класс элементов: у неё нет смены типа на задачу
 // процесса. Меню ПКМ и палитра типов уже отфильтрованы в редакторе, но
-// context pad bpmn-js показывает свою кнопку «заменить» — убираем её здесь.
+// context pad bpmn-js показывает свои кнопки «заменить» и «добавить задачу
+// процесса» — убираем их и добавляем создание следующего элемента хореографии.
 
-import { choreographyKind } from './choreography';
+import {
+  CHOREO_ATTR,
+  CHOREO_INITIATOR_ATTR,
+  CHOREO_PARTICIPANTS_ATTR,
+  choreographyKind,
+  choreographyParticipants,
+  readChoreographyParticipants,
+  type ChoreographyElementKind,
+} from './choreography';
 
 interface ContextPadLike {
   registerProvider: (provider: ChoreographyRestrictionsProvider) => void;
@@ -12,21 +21,127 @@ interface ContextPadEntries {
   [key: string]: unknown;
 }
 
-export class ChoreographyRestrictionsProvider {
-  static $inject = ['contextPad'];
+interface BusinessObjectLike {
+  name?: string;
+  $attrs?: Record<string, string>;
+}
 
-  constructor(contextPad: ContextPadLike) {
+interface ElementLike {
+  businessObject?: BusinessObjectLike;
+}
+
+interface CreatedShapeLike {
+  businessObject: {
+    name?: string;
+    $attrs: Record<string, string>;
+  };
+}
+
+interface ElementFactoryLike {
+  createShape: (attrs: { type: string; isExpanded?: boolean }) => CreatedShapeLike;
+}
+
+interface AutoPlaceLike {
+  append: (source: ElementLike, shape: CreatedShapeLike) => unknown;
+}
+
+interface CreateLike {
+  start: (event: Event, shape: CreatedShapeLike, context?: { source?: ElementLike }) => void;
+}
+
+/** Обычную задачу/подпроцесс процесса в хореографии создавать нельзя. */
+const PROCESS_APPEND_ENTRIES = [
+  'append.append-task',
+  'append.receive-task',
+  'append.compensation-activity',
+];
+
+export class ChoreographyRestrictionsProvider {
+  static $inject = ['contextPad', 'elementFactory', 'autoPlace', 'create'];
+
+  private readonly elementFactory: ElementFactoryLike;
+  private readonly autoPlace: AutoPlaceLike;
+  private readonly create: CreateLike;
+
+  constructor(
+    contextPad: ContextPadLike,
+    elementFactory: ElementFactoryLike,
+    autoPlace: AutoPlaceLike,
+    create: CreateLike,
+  ) {
+    this.elementFactory = elementFactory;
+    this.autoPlace = autoPlace;
+    this.create = create;
     contextPad.registerProvider(this);
   }
 
-  getContextPadEntries(element: {
-    businessObject?: { $attrs?: Record<string, string> };
-  }): (entries: ContextPadEntries) => ContextPadEntries {
+  getContextPadEntries(element: ElementLike): (entries: ContextPadEntries) => ContextPadEntries {
     return (entries) => {
-      if (choreographyKind(element.businessObject)) {
-        delete entries['replace'];
+      if (!choreographyKind(element.businessObject)) {
+        return entries;
       }
-      return entries;
+      for (const key of PROCESS_APPEND_ENTRIES) {
+        delete entries[key];
+      }
+      delete entries['replace'];
+      return {
+        ...entries,
+        'append-choreography-task': this.appendEntry(
+          element,
+          'choreographyTask',
+          'bpmn:Task',
+          'bpmn-icon-task',
+          'Добавить задачу хореографии',
+          'Задача хореографии',
+        ),
+        'append-sub-choreography': this.appendEntry(
+          element,
+          'subChoreography',
+          'bpmn:SubProcess',
+          'bpmn-icon-subprocess-expanded',
+          'Добавить подхореографию',
+          'Подхореография',
+        ),
+      };
+    };
+  }
+
+  private appendEntry(
+    source: ElementLike,
+    kind: ChoreographyElementKind,
+    type: string,
+    className: string,
+    title: string,
+    name: string,
+  ) {
+    const createShape = () => {
+      const shape = this.elementFactory.createShape({
+        type,
+        ...(kind === 'subChoreography' ? { isExpanded: true } : {}),
+      });
+      const bo = shape.businessObject;
+      // Новый элемент продолжает ту же пару участников, что и исходный:
+      // иначе в хореографии оказалась бы задача без дорожек.
+      const own = readChoreographyParticipants(source.businessObject);
+      const participants = own.length >= 2 ? own : choreographyParticipants().slice(0, 2);
+      bo.$attrs[CHOREO_ATTR] = kind;
+      bo.$attrs[CHOREO_PARTICIPANTS_ATTR] = JSON.stringify(
+        participants.map((participant) => ({ id: participant.id, name: participant.name })),
+      );
+      bo.$attrs[CHOREO_INITIATOR_ATTR] =
+        source.businessObject?.$attrs?.[CHOREO_INITIATOR_ATTR] ?? participants[0]?.id ?? '';
+      bo.name = name;
+      return shape;
+    };
+    return {
+      group: 'model',
+      className,
+      title,
+      action: {
+        dragstart: (event: Event) => this.create.start(event, createShape(), { source }),
+        click: (_event: Event, element: ElementLike) =>
+          this.autoPlace.append(element, createShape()),
+      },
     };
   }
 }

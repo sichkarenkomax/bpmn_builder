@@ -696,6 +696,62 @@ code {
   pointer-events: none;
 }
 
+/* --- Присутствие и курсоры (4.3) --- */
+
+.presence-list {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.presence-avatar {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  border: 2px solid var(--surface);
+  border-radius: 999px;
+  color: #ffffff;
+  font-size: 10px;
+  font-weight: 600;
+  line-height: 1;
+  letter-spacing: 0.02em;
+}
+
+.presence-cursor {
+  position: absolute;
+  z-index: 950;
+  display: flex;
+  align-items: flex-start;
+  gap: 2px;
+  pointer-events: none;
+  transform: translate(-4px, -4px);
+}
+
+.presence-cursor__dot {
+  width: 10px;
+  height: 10px;
+  margin-top: 2px;
+  border: 2px solid #ffffff;
+  border-radius: 999px;
+  background: currentcolor;
+  box-shadow: 0 1px 4px rgb(15 23 42 / 30%);
+}
+
+.presence-cursor__name {
+  max-width: 160px;
+  overflow: hidden;
+  padding: 2px 7px;
+  border-radius: 999px;
+  color: #ffffff;
+  font-size: 10px;
+  line-height: 1.4;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  box-shadow: 0 1px 4px rgb(15 23 42 / 25%);
+}
+
 /* --- Этапы схемы (1.3.14) --- */
 
 .stage-bands {
@@ -1240,14 +1296,24 @@ code {
 
 .inspector {
   position: relative;
+  display: flex;
+  flex-direction: column;
   width: 280px;
   max-width: min(520px, calc(100vw - 24px));
   min-width: 0;
-  overflow-y: auto;
+  overflow: hidden;
   padding: 12px;
   background: var(--surface);
   border: 1px solid var(--border);
   border-radius: var(--radius);
+}
+
+/* Прокручивается только содержимое: ручки ресайза остаются у границ панели. */
+.inspector__body {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding-right: 2px;
 }
 
 /* 1.5.19: порядок блоков и полей задаёт пользователь. */
@@ -1285,21 +1351,91 @@ code {
 
 .inspector__resize {
   position: absolute;
+  z-index: 2;
+  padding: 0;
+  font: inherit;
+  background: transparent;
+  border: 0;
+}
+
+/* Ручки ресайза видны постоянно: полоска-«захват» у левой и нижней
+   границы подсказывает, что панель можно растянуть, а не только курсор. */
+.inspector__resize--left {
+  inset-block: 0;
+  inset-inline-start: 0;
+  width: 10px;
+  cursor: col-resize;
+}
+
+.inspector__resize--bottom {
+  inset-inline: 0;
+  inset-block-end: 0;
+  height: 10px;
+  cursor: row-resize;
+}
+
+.inspector__resize--left::after,
+.inspector__resize--bottom::after {
+  content: '';
+  position: absolute;
+  border-radius: 999px;
+  background: var(--text-muted);
+  opacity: 0.45;
+  transition:
+    background 120ms ease,
+    opacity 120ms ease;
+}
+
+.inspector__resize--left::after {
+  inset-block-start: 50%;
+  inset-inline-start: 3px;
+  width: 4px;
+  height: 48px;
+  transform: translateY(-50%);
+}
+
+.inspector__resize--bottom::after {
+  inset-block-end: 3px;
+  inset-inline-start: 50%;
+  width: 48px;
+  height: 4px;
+  transform: translateX(-50%);
+}
+
+.inspector__resize--left:hover,
+.inspector__resize--right:hover,
+.inspector__resize--bottom:hover {
+  background: transparent;
+}
+
+.inspector__resize--left:hover::after,
+.inspector__resize--bottom:hover::after,
+.inspector__resize--left:focus-visible::after,
+.inspector__resize--bottom:focus-visible::after {
+  background: var(--accent);
+  opacity: 1;
+}
+
+.inspector__resize--corner {
   right: 4px;
   bottom: 4px;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 18px;
-  height: 18px;
+  width: 20px;
+  height: 20px;
   padding: 0;
-  color: var(--text-muted);
-  font: inherit;
-  font-size: 12px;
-  background: var(--surface);
+  color: transparent;
+  background-color: var(--surface);
+  background-image: radial-gradient(var(--text-muted) 1px, transparent 1px);
+  background-size: 5px 5px;
+  background-position: center;
   border: 1px solid var(--border);
   border-radius: 4px;
   cursor: nwse-resize;
+}
+
+.inspector__resize--corner:hover,
+.inspector__resize--corner:focus-visible {
+  border-color: var(--accent);
+  background-image: radial-gradient(var(--accent) 1px, transparent 1px);
 }
 
 .inspector__header {

@@ -40,19 +40,17 @@ def _unauthorized(message: str = "нужен вход в систему") -> HTT
     )
 
 
-async def get_current_user(
-    request: Request,
-    session: AsyncSession = Depends(get_session),
+async def principal_from_token(
+    token: str,
+    settings: Settings,
+    session: AsyncSession,
 ) -> Principal:
-    """Пользователь по `Authorization: Bearer <token>`.
+    """Пользователь по bearer-токену; нужен и HTTP-запросам, и WebSocket.
 
     Без токена: в local/test и при `AUTH_ALLOW_ANONYMOUS=true` — локальный
     администратор, иначе 401. В production анонимный доступ закрыт всегда.
     """
-    settings: Settings = request.app.state.settings
-    header = request.headers.get("authorization", "")
-    scheme, _, token = header.partition(" ")
-    if scheme.lower() != "bearer" or not token.strip():
+    if not token.strip():
         if settings.auth_allow_anonymous and settings.environment in ("local", "test"):
             return _ANONYMOUS
         raise _unauthorized()
@@ -76,6 +74,18 @@ async def get_current_user(
         display_name=user.display_name,
         is_admin=user.is_admin,
     )
+
+
+async def get_current_user(
+    request: Request,
+    session: AsyncSession = Depends(get_session),
+) -> Principal:
+    """Пользователь по `Authorization: Bearer <token>`."""
+    header = request.headers.get("authorization", "")
+    scheme, _, token = header.partition(" ")
+    if scheme.lower() != "bearer":
+        token = ""
+    return await principal_from_token(token, request.app.state.settings, session)
 
 
 class DiagramAccess:
@@ -122,5 +132,6 @@ __all__ = [
     "get_current_user",
     "get_session",
     "owner_access",
+    "principal_from_token",
     "viewer_access",
 ]

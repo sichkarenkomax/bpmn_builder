@@ -9,6 +9,8 @@ export const ANNOTATION_MARKDOWN_ATTR = 'bs:markdown';
 
 export interface AnnotationCarrier {
   markdown?: unknown;
+  /** Plain-text fallback: его пишет прямое редактирование на холсте. */
+  text?: unknown;
   $attrs?: Record<string, string>;
 }
 
@@ -34,7 +36,12 @@ export function readAnnotationMarkdown(carrier: AnnotationCarrier | undefined): 
     return carrier.markdown;
   }
   const raw = carrier.$attrs?.[ANNOTATION_MARKDOWN_ATTR] ?? carrier.$attrs?.['markdown'];
-  return typeof raw === 'string' ? raw : '';
+  if (typeof raw === 'string') {
+    return raw;
+  }
+  // Текст, набранный двойным кликом прямо на холсте, живёт только в `text`:
+  // заметка всё равно должна остаться Markdown-заметкой и показать рамку.
+  return typeof carrier.text === 'string' ? carrier.text : '';
 }
 
 /** Плоский текст без Markdown-разметки — fallback для `bpmn:text`. */
