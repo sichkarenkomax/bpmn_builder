@@ -25,7 +25,11 @@ export interface UsePresenceResult {
 
 export function usePresence(diagramId: string, enabled: boolean): UsePresenceResult {
   const [participants, setParticipants] = useState<PresenceParticipant[]>([]);
-  const [cursors, setCursors] = useState<Record<string, PresenceCursor & { at: number }>>({});
+  // Map, а не объект: ключ — id чужого соединения, и он не должен уметь
+  // попасть в прототип объекта (CodeQL js/remote-property-injection).
+  const [cursors, setCursors] = useState<Map<string, PresenceCursor & { at: number }>>(
+    () => new Map(),
+  );
   const [selfId, setSelfId] = useState<string | null>(null);
   const [online, setOnline] = useState(false);
   const socketRef = useRef<WebSocket | null>(null);
@@ -70,15 +74,15 @@ export function usePresence(diagramId: string, enabled: boolean): UsePresenceRes
               current.filter((item) => item.connection_id !== message.connection_id),
             );
             setCursors((current) => {
-              const next = { ...current };
-              delete next[message.connection_id];
+              const next = new Map(current);
+              next.delete(message.connection_id);
               return next;
             });
             break;
           case 'cursor':
-            setCursors((current) => ({
-              ...current,
-              [message.connection_id]: {
+            setCursors((current) => {
+              const next = new Map(current);
+              next.set(message.connection_id, {
                 connection_id: message.connection_id,
                 user_id: message.user_id,
                 name: message.name,
@@ -86,8 +90,9 @@ export function usePresence(diagramId: string, enabled: boolean): UsePresenceRes
                 x: message.x,
                 y: message.y,
                 at: Date.now(),
-              },
-            }));
+              });
+              return next;
+            });
             break;
         }
       };
@@ -116,7 +121,7 @@ export function usePresence(diagramId: string, enabled: boolean): UsePresenceRes
       socketRef.current?.close();
       socketRef.current = null;
       setParticipants([]);
-      setCursors({});
+      setCursors(new Map());
       setSelfId(null);
       setOnline(false);
     };
@@ -127,10 +132,13 @@ export function usePresence(diagramId: string, enabled: boolean): UsePresenceRes
     const interval = window.setInterval(() => {
       const limit = Date.now() - CURSOR_TTL_MS;
       setCursors((current) => {
-        const next = Object.fromEntries(
-          Object.entries(current).filter(([, cursor]) => cursor.at > limit),
-        );
-        return Object.keys(next).length === Object.keys(current).length ? current : next;
+        const next = new Map(current);
+        for (const [key, cursor] of next) {
+          if (cursor.at <= limit) {
+            next.delete(key);
+          }
+        }
+        return next.size === current.size ? current : next;
       });
     }, 2_000);
     return () => window.clearInterval(interval);
@@ -146,7 +154,7 @@ export function usePresence(diagramId: string, enabled: boolean): UsePresenceRes
 
   return {
     participants,
-    cursors: Object.values(cursors).filter((cursor) => cursor.connection_id !== selfId),
+    cursors: [...cursors.values()].filter((cursor) => cursor.connection_id !== selfId),
     selfId,
     online,
     sendCursor,

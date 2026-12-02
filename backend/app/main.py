@@ -9,6 +9,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from app.api.routes import (
     acl,
     auth,
+    collab,
     comments,
     diagrams,
     exports,
@@ -17,6 +18,7 @@ from app.api.routes import (
     presence,
     simulation,
 )
+from app.core.collab import collab_hub
 from app.core.config import Settings, get_settings
 from app.core.db import dispose_engine
 from app.core.middleware import (
@@ -33,6 +35,7 @@ from app.modules import load_modules
 @asynccontextmanager
 async def lifespan(_: FastAPI) -> AsyncIterator[None]:
     yield
+    await collab_hub.close()
     await presence_hub.close()
     await export_jobs.stop()
     await dispose_engine()
@@ -87,6 +90,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(exports.router, prefix=settings.api_prefix)
     app.include_router(simulation.router, prefix=settings.api_prefix)
     app.include_router(presence.router, prefix=settings.api_prefix)
+    app.include_router(collab.router, prefix=settings.api_prefix)
     # Модули подключаются после ядра и не меняют его роуты (ADR-006).
     # Список берётся из MODULES_ENABLED; выключенный модуль не импортируется.
     enabled = load_modules(settings.modules_enabled)
