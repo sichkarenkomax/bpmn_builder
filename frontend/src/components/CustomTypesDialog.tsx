@@ -10,6 +10,7 @@ import {
   type CustomType,
 } from '../lib/custom-types';
 import { downloadText } from '../lib/export';
+import { Select } from './Select';
 
 /**
  * Реестр пользовательских элементов: создать, изменить, удалить, импортировать
@@ -243,7 +244,7 @@ export function CustomTypesDialog({
                   </label>
                   <label className="settings-field">
                     <span>Базовый узел</span>
-                    <select
+                    <Select
                       value={selected.baseType}
                       onChange={(event) => updateSelected({ baseType: event.target.value })}
                     >
@@ -252,7 +253,7 @@ export function CustomTypesDialog({
                           {item.label}
                         </option>
                       ))}
-                    </select>
+                    </Select>
                   </label>
                 </div>
 

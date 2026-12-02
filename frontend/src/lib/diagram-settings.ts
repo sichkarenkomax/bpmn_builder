@@ -121,10 +121,10 @@ export function diagramSettingsProperties(
 ): Record<string, string | undefined> {
   const properties: Record<string, string | undefined> = {};
   if (settings.theme !== undefined) {
-    // «Чёрно-белая» — тема по умолчанию: не пишем лишний атрибут.
+    // Пишем и `mono`: отсутствие атрибута теперь значит «как в настройках
+    // по умолчанию» (1.9.3), а явный выбор должен её перекрывать.
     // Устаревшие темы при записи нормализуются до «Цветной».
-    properties['theme'] =
-      settings.theme === 'mono' ? undefined : (normalizeThemeId(settings.theme) ?? undefined);
+    properties['theme'] = normalizeThemeId(settings.theme) ?? undefined;
   }
   if (settings.customColors) {
     properties['custom-theme'] = serializeCustomTheme(settings.customColors);

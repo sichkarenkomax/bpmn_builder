@@ -45,8 +45,14 @@ function useLoad<T>(
   return result;
 }
 
-export function useDiagramList(): Loadable<DiagramList> {
-  return useLoad((signal) => fetchDiagrams(signal), []);
+export function useDiagramList(
+  options: {
+    trashed?: boolean;
+    reloadKey?: number;
+  } = {},
+): Loadable<DiagramList> {
+  const { trashed = false, reloadKey = 0 } = options;
+  return useLoad((signal) => fetchDiagrams(signal, { trashed }), [trashed, reloadKey]);
 }
 
 export function useDiagram(id: string | null): Loadable<{ meta: DiagramSummary; xml: string }> {

@@ -20,6 +20,31 @@ async function createDiagram(request: APIRequestContext) {
   return (await created.json()) as { id: string };
 }
 
+test('тема по умолчанию действует на схему без bs:theme (1.9.3)', async ({ page, request }) => {
+  await page.goto('/settings');
+  await page.getByLabel('Схемы без собственной темы открываются в теме').click();
+  await page.getByRole('option', { name: 'Цветная' }).click();
+
+  const diagram = await createDiagram(request);
+  try {
+    await page.goto(`/d/${diagram.id}`);
+    await page.getByRole('button', { name: 'Тема', exact: true }).click();
+    const dialog = page.getByRole('dialog', { name: 'Тема оформления' });
+    await expect(dialog).toBeVisible();
+    await expect(dialog.locator('input[name="diagram-theme"][value="colored"]')).toBeChecked();
+
+    // Явный выбор ч/б сохраняется в XML и перекрывает настройку по умолчанию.
+    await dialog.locator('input[name="diagram-theme"][value="mono"]').check();
+    await dialog.getByRole('button', { name: 'Закрыть' }).click();
+    // Версию в CRDT-комнате материализует сервер (4.4), ручной PUT выключен.
+    await expect
+      .poll(async () => await (await request.get(`${API}/diagrams/${diagram.id}/bpmn`)).text())
+      .toContain('bs:theme="mono"');
+  } finally {
+    await request.delete(`${API}/diagrams/${diagram.id}`);
+  }
+});
+
 test('глобальные настройки в рельсе задают значения по умолчанию', async ({ page, request }) => {
   await page.goto('/');
   await page.getByRole('link', { name: 'Настройки' }).click();
@@ -33,9 +58,10 @@ test('глобальные настройки в рельсе задают зн�
   await autosave.press('Enter');
   await expect(page.locator('.settings-saved')).toHaveText('Сохранено');
 
-  await expect(page.getByLabel('Когда проверять')).toHaveValue('manual');
+  await expect(page.getByLabel('Когда проверять')).toContainText('Только по требованию');
   await page.getByLabel('Markdown-панель в документации элемента').uncheck();
-  await page.getByLabel('Левая кнопка на пустом холсте').selectOption('pan');
+  await page.getByLabel('Левая кнопка на пустом холсте').click();
+  await page.getByRole('option', { name: 'Перемещение холста' }).click();
 
   // Горячие клавиши настраиваются только здесь.
   await expect(page.getByRole('button', { name: 'Изменить' }).first()).toBeVisible();
@@ -51,7 +77,9 @@ test('глобальные настройки в рельсе задают зн�
     // Схема без переопределений видит глобальные значения.
     await expect(settings.getByLabel('Период сохранения на сервер, секунд')).toHaveValue('45');
     await expect(settings.getByLabel('Markdown-панель в документации элемента')).not.toBeChecked();
-    await expect(settings.getByLabel('Левая кнопка на пустом холсте')).toHaveValue('pan');
+    await expect(settings.getByLabel('Левая кнопка на пустом холсте')).toContainText(
+      'Перемещение холста',
+    );
     await expect(settings.getByRole('button', { name: 'Изменить' })).toHaveCount(0);
 
     // Переопределение живёт только в этой схеме.

@@ -14,6 +14,7 @@ from app.core.presence import (
     parse_cursor_message,
     presence_hub,
 )
+from fastapi import HTTPException, WebSocketDisconnect
 from fastapi.testclient import TestClient
 
 
@@ -193,3 +194,29 @@ async def test_websocket_sends_presence_and_relays_cursor(
             assert first.receive_json()["type"] == "leave"
 
     assert presence_hub.participants(diagram_id) == []
+
+
+def test_websocket_rejection_uses_permanent_close_code(
+    monkeypatch: pytest.MonkeyPatch,
+    no_redis: None,
+) -> None:
+    """Отказ в доступе — код 4401 после рукопожатия, а не HTTP 403."""
+    from app.main import create_app
+
+    async def denied(token: str, settings: object, session: object) -> Principal:
+        raise HTTPException(status_code=401, detail="нужен вход")
+
+    monkeypatch.setattr("app.api.routes.presence.principal_from_token", denied)
+    monkeypatch.setattr(
+        "app.api.routes.presence.get_session_factory",
+        lambda: lambda: _FakeSession(_Diagram()),
+    )
+
+    with (
+        TestClient(create_app()) as client,
+        pytest.raises(WebSocketDisconnect) as closed,
+        client.websocket_connect("/api/v1/diagrams/d1/presence") as socket,
+    ):
+        socket.receive_json()
+
+    assert closed.value.code == 4401

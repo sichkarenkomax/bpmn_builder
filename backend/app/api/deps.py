@@ -108,7 +108,8 @@ class DiagramAccess:
         if not diagram_id:
             raise _unauthorized()
         diagram = await session.get(Diagram, diagram_id)
-        if diagram is None:
+        if diagram is None or diagram.deleted_at is not None:
+            # Корзина: для остальных роутов удалённая схема не существует.
             raise HTTPException(
                 status_code=status.HTTP_404_NOT_FOUND, detail="диаграмма не найдена"
             )

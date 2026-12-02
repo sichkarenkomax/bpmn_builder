@@ -45,7 +45,8 @@ describe('настройки в документе', () => {
   });
 
   it('не пишет атрибут для темы по умолчанию и округляет позицию', () => {
-    expect(diagramSettingsProperties({ theme: 'mono' })).toEqual({ theme: undefined });
+    // Явная ч/б тема тоже пишется: отсутствие `bs:theme` = «как в настройках».
+    expect(diagramSettingsProperties({ theme: 'mono' })).toEqual({ theme: 'mono' });
     expect(diagramSettingsProperties({ theme: 'colored' })).toEqual({ theme: 'colored' });
     expect(diagramSettingsProperties({ legend: { x: 12.4, y: 8.6 } })).toEqual({
       'legend-x': '12',

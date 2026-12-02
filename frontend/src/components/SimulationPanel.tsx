@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 
 import { usePanelDrag } from '../hooks/usePanelDrag';
+import { Select } from './Select';
 import {
   createSimulationTestCase,
   deleteSimulationRun,
@@ -147,13 +148,13 @@ export function SimulationPanel({
         </label>
         <label className="simulation-panel__speed">
           <span>Скорость</span>
-          <select value={speed} onChange={(event) => onSpeedChange(Number(event.target.value))}>
+          <Select value={speed} onChange={(event) => onSpeedChange(Number(event.target.value))}>
             {SPEEDS.map((value) => (
               <option key={value} value={value}>
                 {value}×
               </option>
             ))}
-          </select>
+          </Select>
         </label>
       </div>
 

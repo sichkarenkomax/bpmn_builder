@@ -1,5 +1,6 @@
 import { useState } from 'react';
 
+import { Select } from '../components/Select';
 import { ShortcutEditor } from '../components/ShortcutEditor';
 import {
   AUTOSAVE_DEFAULT_SECONDS,
@@ -15,6 +16,7 @@ import {
   type CanvasMouseMode,
 } from '../lib/mouse-settings';
 import { loadMarkdownToolbarEnabled, saveMarkdownToolbarEnabled } from '../lib/markdown-settings';
+import { loadPortalDefaults, savePortalDefaults } from '../lib/portal-defaults';
 import {
   loadResizeDefaults,
   saveResizeDefaults,
@@ -39,6 +41,10 @@ export function SettingsPage() {
   const [typePalette, setTypePalette] = useState(() => loadTypePaletteEnabled());
   const [mouseMode, setMouseMode] = useState<CanvasMouseMode>(() => loadCanvasMouseMode());
   const [resizeDefaults, setResizeDefaults] = useState<ResizeDefaults>(() => loadResizeDefaults());
+  const [defaultTheme, setDefaultTheme] = useState<'colored' | 'mono'>(() => {
+    const theme = loadPortalDefaults().theme;
+    return theme === 'colored' ? 'colored' : 'mono';
+  });
   const [shortcuts, setShortcuts] = useState<ShortcutMap>(() => loadShortcuts());
   const [saved, setSaved] = useState(false);
 
@@ -109,7 +115,7 @@ export function SettingsPage() {
           <h3 className="settings-section__title">Проверка схемы</h3>
           <label className="settings-field">
             <span>Когда проверять</span>
-            <select
+            <Select
               value={validationMode}
               onChange={(event) => {
                 setValidationMode(saveValidationMode(event.target.value as ValidationMode));
@@ -118,7 +124,7 @@ export function SettingsPage() {
             >
               <option value="manual">Только по требованию</option>
               <option value="after-save">После сохранения</option>
-            </select>
+            </Select>
           </label>
           <p className="dialog__hint">
             «Только по требованию» — значение по умолчанию: проверка запускается кнопкой «Проверить»
@@ -163,7 +169,7 @@ export function SettingsPage() {
           </p>
           <label className="settings-field">
             <span>Левая кнопка на пустом холсте</span>
-            <select
+            <Select
               value={mouseMode}
               onChange={(event) => {
                 setMouseMode(saveCanvasMouseMode(event.target.value as CanvasMouseMode));
@@ -172,7 +178,7 @@ export function SettingsPage() {
             >
               <option value="select">Выделение рамкой</option>
               <option value="pan">Перемещение холста</option>
-            </select>
+            </Select>
           </label>
           <p className="dialog__hint">
             По умолчанию — выделение рамкой. Средняя кнопка мыши всегда двигает холст.
@@ -186,6 +192,28 @@ export function SettingsPage() {
           Значения по умолчанию для новых и неизменённых схем. В редакторе их можно переопределить
           для конкретной диаграммы.
         </p>
+        <div className="settings-section">
+          <h3 className="settings-section__title">Тема по умолчанию</h3>
+          <label className="settings-field">
+            <span>Схемы без собственной темы открываются в теме</span>
+            <Select
+              value={defaultTheme}
+              onChange={(event) => {
+                const next = event.target.value === 'colored' ? 'colored' : 'mono';
+                savePortalDefaults({ ...loadPortalDefaults(), theme: next });
+                setDefaultTheme(next);
+                flashSaved();
+              }}
+            >
+              <option value="mono">Чёрно-белая</option>
+              <option value="colored">Цветная</option>
+            </Select>
+          </label>
+          <p className="dialog__hint">
+            Действует на схемы, где тема не задана явно; выбор в диалоге «Тема» важнее.
+          </p>
+        </div>
+
         <div className="settings-section">
           <h3 className="settings-section__title">Размеры элементов</h3>
           <label className="settings-field settings-field--checkbox">

@@ -37,6 +37,7 @@ import {
 import { FILL_SWATCHES, STROKE_SWATCHES } from '../lib/style-palette';
 import { customTypeById, loadCustomTypes } from '../lib/custom-types';
 import { DocumentationEditor } from './DocumentationEditor';
+import { Select } from './Select';
 import { attributeValuePlaceholder, validateAttributeValue } from '../lib/attributes';
 
 function Field({ label, children, hint }: { label: string; children: ReactNode; hint?: string }) {
@@ -510,7 +511,7 @@ export function PropertiesPanel({
             label="Участник 1"
             hint="Верхняя дорожка задачи. Список общий для документа — пополнить его можно в «Участниках»."
           >
-            <select
+            <Select
               aria-label="Участник 1"
               value={element.choreographyTaskParticipants[0]?.id ?? ''}
               onChange={(event) => changeChoreographyTaskParticipant(0, event.target.value)}
@@ -520,13 +521,13 @@ export function PropertiesPanel({
                   {participant.name || participant.id}
                 </option>
               ))}
-            </select>
+            </Select>
           </Field>
           <Field
             label="Участник 2"
             hint="Нижняя дорожка задачи. Выбор того же участника меняет дорожки местами."
           >
-            <select
+            <Select
               aria-label="Участник 2"
               value={element.choreographyTaskParticipants[1]?.id ?? ''}
               onChange={(event) => changeChoreographyTaskParticipant(1, event.target.value)}
@@ -536,7 +537,7 @@ export function PropertiesPanel({
                   {participant.name || participant.id}
                 </option>
               ))}
-            </select>
+            </Select>
           </Field>
         </>
       ) : element.choreography ? (
@@ -552,7 +553,7 @@ export function PropertiesPanel({
       {element.choreography === 'choreographyTask' ? (
         <>
           <Field label="Инициатор" hint="Участник, который отправляет инициирующее сообщение.">
-            <select
+            <Select
               aria-label="Инициатор"
               value={element.choreographyInitiator}
               onChange={(event) => onChange({ choreographyInitiator: event.target.value })}
@@ -562,7 +563,7 @@ export function PropertiesPanel({
                   {participant.name || participant.id}
                 </option>
               ))}
-            </select>
+            </Select>
           </Field>
           <Field
             label="Инициирующее сообщение"
@@ -710,7 +711,7 @@ export function PropertiesPanel({
       <div className="inspector__style-grid">
         <label className="inspector__mini">
           <span>Шрифт</span>
-          <select
+          <Select
             value={element.fontFamily}
             onChange={(event) => onChange({ fontFamily: event.target.value })}
           >
@@ -721,7 +722,7 @@ export function PropertiesPanel({
             <option value="Times New Roman">Times New Roman</option>
             <option value="Courier New">Courier New</option>
             <option value="system-ui">Системный</option>
-          </select>
+          </Select>
         </label>
         <label className="inspector__mini">
           <span>Размер</span>
@@ -744,18 +745,18 @@ export function PropertiesPanel({
         </label>
         <label className="inspector__mini">
           <span>Выравнивание текста</span>
-          <select
+          <Select
             value={element.textAlign || 'center'}
             onChange={(event) => onChange({ textAlign: event.target.value })}
           >
             <option value="left">слева</option>
             <option value="center">по центру</option>
             <option value="right">справа</option>
-          </select>
+          </Select>
         </label>
         <label className="inspector__mini">
           <span>Направление текста</span>
-          <select
+          <Select
             aria-label="Направление текста"
             value={element.textDirection || ''}
             onChange={(event) => onChange({ textDirection: event.target.value })}
@@ -763,7 +764,7 @@ export function PropertiesPanel({
             <option value="">горизонтально</option>
             <option value="vertical">вертикально</option>
             <option value="rotate">поворот</option>
-          </select>
+          </Select>
         </label>
         <label className="inspector__mini">
           <span>Толщина линии</span>
@@ -778,18 +779,18 @@ export function PropertiesPanel({
         </label>
         <label className="inspector__mini">
           <span>Линия</span>
-          <select
+          <Select
             value={element.strokeStyle}
             onChange={(event) => onChange({ strokeStyle: event.target.value })}
           >
             <option value="">сплошная</option>
             <option value="dashed">пунктир</option>
             <option value="dotted">точки</option>
-          </select>
+          </Select>
         </label>
         <label className="inspector__mini">
           <span>Прозрачность</span>
-          <select
+          <Select
             value={element.opacity || '1'}
             onChange={(event) => onChange({ opacity: event.target.value })}
           >
@@ -798,7 +799,7 @@ export function PropertiesPanel({
                 {Math.round(Number(value) * 100)}%
               </option>
             ))}
-          </select>
+          </Select>
         </label>
       </div>
 
@@ -872,7 +873,7 @@ export function PropertiesPanel({
                     );
                   }}
                 />
-                <select
+                <Select
                   aria-label="Тип атрибута"
                   value={property.type}
                   title="Тип значения"
@@ -891,7 +892,7 @@ export function PropertiesPanel({
                       {item.label}
                     </option>
                   ))}
-                </select>
+                </Select>
                 <input
                   aria-label="Значение атрибута"
                   value={property.value}

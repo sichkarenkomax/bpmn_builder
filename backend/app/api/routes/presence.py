@@ -53,10 +53,15 @@ async def diagram_presence(websocket: WebSocket, diagram_id: str) -> None:
             403: WS_FORBIDDEN,
             404: WS_NOT_FOUND,
         }.get(exc.status_code, WS_FORBIDDEN)
+        # Сначала accept, потом close: отказ до рукопожатия превращается в HTTP
+        # 403, и браузер видит код 1006 — клиент не отличает «нет доступа» от
+        # обрыва сети и переподключается бесконечно.
+        await websocket.accept()
         await websocket.close(code=code)
         return
     except Exception:  # pragma: no cover - недоступная БД не должна вешать сокет
         logger.exception("presence: не удалось проверить доступ")
+        await websocket.accept()
         await websocket.close(code=1011)
         return
 

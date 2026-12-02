@@ -56,6 +56,26 @@ class UserSession(Base):
     expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
 
 
+class Folder(Base):
+    """Личная папка библиотеки схем (1.8.4); с 1.8.6 — с вложенностью."""
+
+    __tablename__ = "folder"
+    __table_args__ = (UniqueConstraint("owner_id", "name", name="uq_folder_owner_name"),)
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_uuid)
+    name: Mapped[str] = mapped_column(String(120))
+    owner_id: Mapped[str] = mapped_column(String(64), index=True)
+    #: Родительская папка; NULL — верхний уровень. Удаление родителя
+    #: поднимает вложенные папки на верхний уровень, а не удаляет их.
+    parent_id: Mapped[str | None] = mapped_column(
+        ForeignKey("folder.id", ondelete="SET NULL"), default=None, index=True
+    )
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=_now, onupdate=_now
+    )
+
+
 class Diagram(Base):
     __tablename__ = "diagram"
 
@@ -63,6 +83,15 @@ class Diagram(Base):
     title: Mapped[str] = mapped_column(String(255))
     description: Mapped[str | None] = mapped_column(Text, default=None)
     status: Mapped[str] = mapped_column(String(32), default="draft")
+    #: Папка библиотеки; удаление папки не удаляет схемы, а оставляет их без
+    #: папки. Чужая папка не видна через ACL — папки личные у владельца.
+    folder_id: Mapped[str | None] = mapped_column(
+        ForeignKey("folder.id", ondelete="SET NULL"), default=None, index=True
+    )
+    #: Мягкое удаление: схема 30 дней лежит в корзине, затем чистится.
+    deleted_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), default=None, index=True
+    )
     #: `process` или `choreography`. Выводится из XML при сохранении и нужен
     #: библиотеке, чтобы показывать тип без открытия схемы (1.8.1).
     diagram_type: Mapped[str] = mapped_column(String(32), default="process")

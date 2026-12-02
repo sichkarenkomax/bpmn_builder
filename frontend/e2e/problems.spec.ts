@@ -41,7 +41,7 @@ test('ручной режим проверки: без автозапуска, �
     await page.getByRole('button', { name: 'Настройки схемы' }).click();
     const settings = page.getByRole('dialog', { name: 'Настройки схемы' });
     await settings.getByRole('tab', { name: 'Вид' }).click();
-    await expect(settings.getByLabel('Когда проверять')).toHaveValue('manual');
+    await expect(settings.getByLabel('Когда проверять')).toContainText('Только по требованию');
     await settings.getByRole('button', { name: 'Готово' }).click();
 
     await Promise.all([

@@ -43,7 +43,8 @@ test('свой элемент: палитра, XML, reload, экспорт/им�
     const dialog = page.getByRole('dialog', { name: 'Свои элементы' });
     await dialog.getByRole('button', { name: '+ Добавить тип' }).click();
     await dialog.getByLabel('Название', { exact: true }).fill('Согласование');
-    await dialog.getByLabel('Базовый узел').selectOption('bpmn:UserTask');
+    await dialog.getByLabel('Базовый узел').click();
+    await dialog.getByRole('option', { name: 'Пользовательская задача' }).click();
     await dialog.getByLabel('Название нового элемента').fill('Согласовать');
     await dialog.getByRole('button', { name: 'Добавить свойство' }).click();
     await dialog.getByLabel('Имя свойства шаблона').fill('sla');
