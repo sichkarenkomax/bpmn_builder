@@ -64,10 +64,11 @@ export function DiagramListPage() {
   const importInput = useRef<HTMLInputElement>(null);
   const [prefs, setPrefs] = useState(loadLibraryPrefs);
   const [query, setQuery] = useState('');
-  const items = loadable.state === 'ready' ? loadable.data.items : [];
+  const allItems = loadable.state === 'ready' ? loadable.data.items : null;
+  const items = allItems ?? [];
   const visible = useMemo(
-    () => visibleDiagrams(items, query, prefs.sort),
-    [items, query, prefs.sort],
+    () => visibleDiagrams(allItems ?? [], query, prefs.sort),
+    [allItems, query, prefs.sort],
   );
 
   const updatePrefs = (patch: Partial<{ view: LibraryView; sort: LibrarySort }>) => {

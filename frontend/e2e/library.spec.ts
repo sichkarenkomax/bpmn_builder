@@ -33,6 +33,8 @@ test('вид списка, поиск и сохранение выбора (1.8.
     ]);
     const row = table.locator('tbody tr', { hasText: title });
     await expect(row).toContainText('Процесс');
+    // 1.8.5: плитка и таблица без скруглённых углов.
+    await expect(table).toHaveCSS('border-radius', '0px');
     await expect(row).toContainText('BPMN 2.0');
 
     // Поиск фильтрует и в таблице.
@@ -45,6 +47,7 @@ test('вид списка, поиск и сохранение выбора (1.8.
 
     await page.getByRole('button', { name: 'Плитка' }).click();
     await expect(page.locator('.diagram-grid')).toBeVisible();
+    await expect(page.locator('.diagram-card').first()).toHaveCSS('border-radius', '0px');
   } finally {
     await request.delete(`${API}/diagrams/${id}`);
   }
