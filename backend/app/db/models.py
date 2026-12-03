@@ -9,6 +9,7 @@ from sqlalchemy import (
     JSON,
     DateTime,
     ForeignKey,
+    Index,
     Integer,
     LargeBinary,
     String,
@@ -158,6 +159,12 @@ class DiagramAcl(Base):
 
 class Comment(Base):
     __tablename__ = "comment"
+    __table_args__ = (
+        Index("ix_comment_diagram_created", "diagram_id", "created_at"),
+        Index("ix_comment_diagram_resolved_created", "diagram_id", "resolved_at", "created_at"),
+        Index("ix_comment_diagram_author_created", "diagram_id", "author_id", "created_at"),
+        Index("ix_comment_diagram_element_created", "diagram_id", "element_id", "created_at"),
+    )
 
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_uuid)
     diagram_id: Mapped[str] = mapped_column(
@@ -167,6 +174,51 @@ class Comment(Base):
     body: Mapped[str] = mapped_column(Text)
     author_id: Mapped[str | None] = mapped_column(String(64), default=None)
     resolved_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), default=None)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
+
+
+class CommentSubscription(Base):
+    """Подписка на ветку комментариев элемента (4.5).
+
+    `element_id = ""` — общая ветка диаграммы: пустая строка вместо NULL,
+    чтобы уникальный индекс работал одинаково в PostgreSQL и SQLite.
+    """
+
+    __tablename__ = "comment_subscription"
+    __table_args__ = (
+        UniqueConstraint("diagram_id", "element_id", "user_id", name="uq_comment_subscription"),
+        Index("ix_comment_subscription_thread", "diagram_id", "element_id"),
+    )
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_uuid)
+    diagram_id: Mapped[str] = mapped_column(
+        ForeignKey("diagram.id", ondelete="CASCADE"), index=True
+    )
+    element_id: Mapped[str] = mapped_column(String(255), default="")
+    user_id: Mapped[str] = mapped_column(String(36), index=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
+
+
+class Notification(Base):
+    """Уведомление об упоминании или ответе в комментариях (4.5)."""
+
+    __tablename__ = "notification"
+    __table_args__ = (
+        UniqueConstraint("user_id", "comment_id", "kind", name="uq_notification_comment_kind"),
+        Index("ix_notification_user_unread", "user_id", "read_at", "created_at"),
+    )
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_uuid)
+    user_id: Mapped[str] = mapped_column(String(36), index=True)
+    diagram_id: Mapped[str] = mapped_column(
+        ForeignKey("diagram.id", ondelete="CASCADE"), index=True
+    )
+    comment_id: Mapped[str] = mapped_column(
+        ForeignKey("comment.id", ondelete="CASCADE"), index=True
+    )
+    kind: Mapped[str] = mapped_column(String(16), default="comment")
+    author_id: Mapped[str | None] = mapped_column(String(36), default=None)
+    read_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), default=None)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
 
 

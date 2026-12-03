@@ -16,6 +16,7 @@ from app.api.routes import (
     folders,
     health,
     modules,
+    notifications,
     presence,
     simulation,
 )
@@ -89,6 +90,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(folders.router, prefix=settings.api_prefix)
     app.include_router(acl.router, prefix=settings.api_prefix)
     app.include_router(comments.router, prefix=settings.api_prefix)
+    app.include_router(comments.subscriptions_router, prefix=settings.api_prefix)
+    app.include_router(notifications.router, prefix=settings.api_prefix)
     app.include_router(exports.router, prefix=settings.api_prefix)
     app.include_router(simulation.router, prefix=settings.api_prefix)
     app.include_router(presence.router, prefix=settings.api_prefix)

@@ -35,13 +35,16 @@ import {
   deleteComment,
   downloadExportJob,
   downloadValidationReport,
+  fetchCommentSubscription,
   fetchComments,
   fetchDiagram,
   fetchExportJob,
   fetchValidation,
   saveDiagramXml,
+  setCommentSubscription,
   simulateDiagram,
   updateComment,
+  type CommentStatus,
   type DiagramComment,
   type ExportJobSummary,
   type ServerExportFormat,
@@ -55,12 +58,7 @@ import { blobToBase64, downloadBlob, downloadText, modelerSvg, svgToPng } from '
 import { ExportDialog, type ExportKind } from './ExportDialog';
 import { Select } from './Select';
 import { useToast } from './ToastProvider';
-import {
-  COMMENT_OVERLAY_TYPE,
-  commentsForElement,
-  groupOpenComments,
-  openCommentCount,
-} from '../lib/comments';
+import { COMMENT_OVERLAY_TYPE, groupOpenComments, openCommentCount } from '../lib/comments';
 import { CommentsPanel } from './CommentsPanel';
 import { ProblemsPanel } from './ProblemsPanel';
 import {
@@ -1745,7 +1743,15 @@ export function DiagramEditor({
   const resizeDefaultsRef = useRef(loadResizeDefaults());
   const [resizeSettings, setResizeSettings] = useState(() => ({ ...resizeDefaultsRef.current }));
   const [legendPosition, setLegendPosition] = useState<LegendPosition>(DEFAULT_LEGEND_POSITION);
+  // `markerComments` — открытые ветки для маркеров на холсте, `comments` —
+  // текущая страница выбранной ветки с учётом фильтров (4.6).
   const [comments, setComments] = useState<DiagramComment[]>([]);
+  const [markerComments, setMarkerComments] = useState<DiagramComment[]>([]);
+  const [commentsTotal, setCommentsTotal] = useState(0);
+  const [commentsStatus, setCommentsStatus] = useState<CommentStatus>('all');
+  const [commentsOnlyMine, setCommentsOnlyMine] = useState(false);
+  const [commentsLoadingMore, setCommentsLoadingMore] = useState(false);
+  const [commentSubscription, setThreadSubscribed] = useState<boolean | null>(null);
   const [commentsOpen, setCommentsOpen] = useState(false);
   const [commentsBusy, setCommentsBusy] = useState(false);
   const [commentsError, setCommentsError] = useState<string | null>(null);
@@ -2903,18 +2909,99 @@ export function DiagramEditor({
 
   // Комментарии живут в БД отдельно от XML (1.3.8): загрузка/мутации идут
   // через API, а не через стек команд — обсуждение не отменяется Ctrl+Z.
-  const loadComments = useCallback(async () => {
+  const commentSignal = useCallback(() => {
+    const controller = new AbortController();
+    window.setTimeout(() => controller.abort(), 15_000);
+    return controller.signal;
+  }, []);
+
+  // Для маркеров нужны все открытые ветки, а не только выбранная или
+  // отфильтрованная страница.
+  const loadMarkerComments = useCallback(async () => {
     try {
-      setComments(await fetchComments(diagramId));
-      setCommentsError(null);
+      const all: DiagramComment[] = [];
+      let offset = 0;
+      let total = 0;
+      do {
+        const page = await fetchComments(
+          diagramId,
+          { status: 'open', limit: 200, offset },
+          commentSignal(),
+        );
+        all.push(...page.items);
+        total = page.total;
+        offset += page.items.length;
+        if (page.items.length === 0) {
+          break;
+        }
+      } while (all.length < total);
+      setMarkerComments(all);
     } catch {
       setCommentsError('не удалось загрузить комментарии');
     }
-  }, [diagramId]);
+  }, [commentSignal, diagramId]);
+
+  const loadThread = useCallback(
+    async (offset = 0, append = false) => {
+      const element = selectedRef.current;
+      if (!element) {
+        setComments([]);
+        setCommentsTotal(0);
+        return;
+      }
+      try {
+        const page = await fetchComments(
+          diagramId,
+          {
+            elementId: element.id,
+            status: commentsStatus,
+            authorId: commentsOnlyMine ? currentUserId : null,
+            limit: 20,
+            offset,
+          },
+          commentSignal(),
+        );
+        setComments((current) => (append ? [...current, ...page.items] : page.items));
+        setCommentsTotal(page.total);
+        setCommentsError(null);
+      } catch {
+        setCommentsError('не удалось загрузить комментарии');
+      }
+    },
+    [commentSignal, commentsOnlyMine, commentsStatus, currentUserId, diagramId],
+  );
 
   useEffect(() => {
-    void loadComments();
-  }, [loadComments]);
+    void loadMarkerComments();
+  }, [loadMarkerComments]);
+
+  useEffect(() => {
+    const elementId = selected?.id ?? null;
+    if (!elementId) {
+      setComments([]);
+      setCommentsTotal(0);
+      setThreadSubscribed(null);
+      return;
+    }
+    setComments([]);
+    setCommentsTotal(0);
+    void loadThread(0, false);
+    let active = true;
+    fetchCommentSubscription(diagramId, elementId, commentSignal())
+      .then((result) => {
+        if (active) {
+          setThreadSubscribed(result.subscribed);
+        }
+      })
+      .catch(() => {
+        if (active) {
+          setThreadSubscribed(null);
+        }
+      });
+    return () => {
+      active = false;
+    };
+  }, [commentSignal, diagramId, loadThread, selected?.id]);
 
   useEffect(
     () => () => {
@@ -2923,12 +3010,6 @@ export function DiagramEditor({
     [],
   );
 
-  const commentSignal = () => {
-    const controller = new AbortController();
-    window.setTimeout(() => controller.abort(), 15_000);
-    return controller.signal;
-  };
-
   const addComment = async (body: string) => {
     const element = selectedRef.current;
     if (!element) {
@@ -2936,9 +3017,9 @@ export function DiagramEditor({
     }
     setCommentsBusy(true);
     try {
-      const created = await createComment(diagramId, element.id, body, commentSignal());
-      setComments((current) => [...current, created]);
+      await createComment(diagramId, element.id, body, commentSignal());
       setCommentsError(null);
+      await Promise.all([loadThread(0, false), loadMarkerComments()]);
     } catch {
       setCommentsError('комментарий не отправился');
     } finally {
@@ -2949,7 +3030,7 @@ export function DiagramEditor({
   const toggleCommentResolved = async (comment: DiagramComment) => {
     setCommentsBusy(true);
     try {
-      const updated = await updateComment(
+      await updateComment(
         diagramId,
         comment.id,
         {
@@ -2957,8 +3038,8 @@ export function DiagramEditor({
         },
         commentSignal(),
       );
-      setComments((current) => current.map((item) => (item.id === updated.id ? updated : item)));
       setCommentsError(null);
+      await Promise.all([loadThread(0, false), loadMarkerComments()]);
     } catch {
       setCommentsError('не удалось изменить комментарий');
     } finally {
@@ -2970,10 +3051,36 @@ export function DiagramEditor({
     setCommentsBusy(true);
     try {
       await deleteComment(diagramId, comment.id, commentSignal());
-      setComments((current) => current.filter((item) => item.id !== comment.id));
       setCommentsError(null);
+      await Promise.all([loadThread(0, false), loadMarkerComments()]);
     } catch {
       setCommentsError('не удалось удалить комментарий');
+    } finally {
+      setCommentsBusy(false);
+    }
+  };
+
+  const loadMoreComments = async () => {
+    setCommentsLoadingMore(true);
+    try {
+      await loadThread(comments.length, true);
+    } finally {
+      setCommentsLoadingMore(false);
+    }
+  };
+
+  const toggleCommentSubscription = async () => {
+    const element = selectedRef.current;
+    if (!element || commentSubscription === null) {
+      return;
+    }
+    setCommentsBusy(true);
+    try {
+      const result = await setCommentSubscription(diagramId, element.id, !commentSubscription);
+      setThreadSubscribed(result.subscribed);
+      setCommentsError(null);
+    } catch {
+      setCommentsError('не удалось изменить подписку на ветку');
     } finally {
       setCommentsBusy(false);
     }
@@ -3936,7 +4043,7 @@ export function DiagramEditor({
     const registry = modeler.get<ElementRegistryLike>('elementRegistry');
     const selection = modeler.get<SelectionLike>('selection');
     overlays.remove({ type: COMMENT_OVERLAY_TYPE });
-    for (const [elementId, thread] of groupOpenComments(comments)) {
+    for (const [elementId, thread] of groupOpenComments(markerComments)) {
       const element = registry.get(elementId);
       if (!element) {
         continue;
@@ -3966,7 +4073,7 @@ export function DiagramEditor({
     };
     // Коллаборация переимпортирует XML и пересоздаёт элементы; без revision
     // маркеры, добавленные до этого импорта, остаются в старом реестре.
-  }, [comments, ready, revision]);
+  }, [markerComments, ready, revision]);
 
   const getCanvas = useCallback((): CanvasLike | null => {
     return modelerRef.current?.get<CanvasLike>('canvas') ?? null;
@@ -5331,8 +5438,8 @@ export function DiagramEditor({
               onClick={() => setCommentsOpen((value) => !value)}
             >
               <span aria-hidden="true">💬</span>
-              {openCommentCount(comments) > 0 ? (
-                <span className="editor-toolbar__count">{openCommentCount(comments)}</span>
+              {openCommentCount(markerComments) > 0 ? (
+                <span className="editor-toolbar__count">{openCommentCount(markerComments)}</span>
               ) : null}
             </button>
             <button
@@ -5732,12 +5839,22 @@ export function DiagramEditor({
               <CommentsPanel
                 key={selected?.id ?? 'none'}
                 elementName={selected ? selected.businessObject.name || selected.id : null}
-                comments={commentsForElement(comments, selected?.id ?? null)}
+                comments={comments}
                 currentUserId={currentUserId}
                 diagramOwnerId={ownerId}
                 isAdmin={isAdmin}
                 busy={commentsBusy}
                 error={commentsError}
+                total={commentsTotal}
+                hasMore={comments.length < commentsTotal}
+                loadingMore={commentsLoadingMore}
+                status={commentsStatus}
+                onlyMine={commentsOnlyMine}
+                onStatusChange={setCommentsStatus}
+                onOnlyMineChange={setCommentsOnlyMine}
+                onLoadMore={() => void loadMoreComments()}
+                subscribed={commentSubscription}
+                onToggleSubscription={() => void toggleCommentSubscription()}
                 onCreate={(body) => void addComment(body)}
                 onToggleResolved={(comment) => void toggleCommentResolved(comment)}
                 onDelete={(comment) => void removeComment(comment)}

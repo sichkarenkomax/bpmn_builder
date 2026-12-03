@@ -1,4 +1,4 @@
-"""Схемы комментариев к элементу схемы (1.3.8).
+"""Схемы комментариев к элементу схемы (1.3.8, 4.5–4.6).
 
 Автор берётся из сессии (4.2): клиент не может прислать чужой `author_id`.
 """
@@ -6,8 +6,11 @@
 from __future__ import annotations
 
 from datetime import datetime
+from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field
+
+CommentStatus = Literal["all", "open", "resolved"]
 
 
 class CommentCreate(BaseModel):
@@ -32,4 +35,29 @@ class CommentRead(BaseModel):
     created_at: datetime
 
 
-__all__ = ["CommentCreate", "CommentRead", "CommentUpdate"]
+class CommentPage(BaseModel):
+    items: list[CommentRead]
+    total: int
+    limit: int
+    offset: int
+
+
+class CommentSubscriptionUpdate(BaseModel):
+    element_id: str | None = Field(default=None, max_length=255)
+    subscribed: bool
+
+
+class CommentSubscriptionRead(BaseModel):
+    element_id: str | None
+    subscribed: bool
+
+
+__all__ = [
+    "CommentCreate",
+    "CommentPage",
+    "CommentRead",
+    "CommentStatus",
+    "CommentSubscriptionRead",
+    "CommentSubscriptionUpdate",
+    "CommentUpdate",
+]

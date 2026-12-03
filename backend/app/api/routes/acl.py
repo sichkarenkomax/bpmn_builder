@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from app.api.deps import get_session, owner_access
 from app.core.acl import Principal
-from app.db.models import Diagram, DiagramAcl, User
+from app.db.models import Diagram, DiagramAcl, Notification, User
 from app.schemas.acl import AclEntryRead, AclGrant
 from fastapi import APIRouter, Depends, HTTPException, Response, status
 from sqlalchemy import select
@@ -98,6 +98,15 @@ async def revoke_access(
     )
     if entry is not None:
         await session.delete(entry)
+        # Отзыв доступа закрывает и уведомления по этой схеме: иначе текст
+        # комментариев остался бы виден в чужом списке уведомлений.
+        for notification in await session.scalars(
+            select(Notification).where(
+                Notification.diagram_id == diagram_id,
+                Notification.user_id == user_id,
+            )
+        ):
+            await session.delete(notification)
         await session.commit()
     return Response(status_code=status.HTTP_204_NO_CONTENT)
 

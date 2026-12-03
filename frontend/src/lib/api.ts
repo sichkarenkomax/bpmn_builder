@@ -648,8 +648,120 @@ export interface DiagramComment {
   created_at: string;
 }
 
-export function fetchComments(diagramId: string, signal?: AbortSignal): Promise<DiagramComment[]> {
-  return request<DiagramComment[]>(`/diagrams/${diagramId}/comments`, { signal });
+export type CommentStatus = 'all' | 'open' | 'resolved';
+
+export interface CommentPage {
+  items: DiagramComment[];
+  total: number;
+  limit: number;
+  offset: number;
+}
+
+export interface CommentQuery {
+  elementId?: string | null;
+  status?: CommentStatus;
+  authorId?: string | null;
+  limit?: number;
+  offset?: number;
+}
+
+export function fetchComments(
+  diagramId: string,
+  query: CommentQuery = {},
+  signal?: AbortSignal,
+): Promise<CommentPage> {
+  const params = new URLSearchParams();
+  if (query.elementId !== undefined && query.elementId !== null) {
+    params.set('element_id', query.elementId);
+  }
+  if (query.status && query.status !== 'all') {
+    params.set('status', query.status);
+  }
+  if (query.authorId) {
+    params.set('author_id', query.authorId);
+  }
+  params.set('limit', String(query.limit ?? 50));
+  params.set('offset', String(query.offset ?? 0));
+  return request<CommentPage>(`/diagrams/${diagramId}/comments?${params.toString()}`, { signal });
+}
+
+export interface CommentSubscription {
+  element_id: string | null;
+  subscribed: boolean;
+}
+
+export function fetchCommentSubscription(
+  diagramId: string,
+  elementId: string | null,
+  signal?: AbortSignal,
+): Promise<CommentSubscription> {
+  const params = new URLSearchParams();
+  if (elementId !== null) {
+    params.set('element_id', elementId);
+  }
+  return request<CommentSubscription>(
+    `/diagrams/${diagramId}/comment-subscription?${params.toString()}`,
+    { signal },
+  );
+}
+
+export function setCommentSubscription(
+  diagramId: string,
+  elementId: string | null,
+  subscribed: boolean,
+): Promise<CommentSubscription> {
+  return request<CommentSubscription>(`/diagrams/${diagramId}/comment-subscription`, {
+    method: 'PUT',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ element_id: elementId, subscribed }),
+  });
+}
+
+export interface NotificationItem {
+  id: string;
+  kind: 'mention' | 'comment';
+  diagram_id: string;
+  diagram_title: string;
+  comment_id: string;
+  element_id: string | null;
+  author_id: string | null;
+  author_name: string | null;
+  body: string;
+  created_at: string;
+  read_at: string | null;
+}
+
+export interface NotificationPage {
+  items: NotificationItem[];
+  total: number;
+  unread: number;
+  limit: number;
+  offset: number;
+}
+
+export function fetchNotifications(
+  options: { unreadOnly?: boolean; limit?: number; offset?: number } = {},
+  signal?: AbortSignal,
+): Promise<NotificationPage> {
+  const params = new URLSearchParams();
+  params.set('limit', String(options.limit ?? 20));
+  params.set('offset', String(options.offset ?? 0));
+  if (options.unreadOnly) {
+    params.set('unread_only', 'true');
+  }
+  return request<NotificationPage>(`/notifications?${params.toString()}`, { signal });
+}
+
+export function markNotificationRead(id: string, read = true): Promise<void> {
+  return requestNoContent(`/notifications/${id}`, {
+    method: 'PATCH',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ read }),
+  });
+}
+
+export function markAllNotificationsRead(): Promise<{ updated: number }> {
+  return request<{ updated: number }>('/notifications/read-all', { method: 'POST' });
 }
 
 export function createComment(

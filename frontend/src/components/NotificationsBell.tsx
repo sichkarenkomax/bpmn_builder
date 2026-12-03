@@ -1,0 +1,168 @@
+import { useCallback, useEffect, useState } from 'react';
+import { Link, useLocation } from 'react-router-dom';
+
+import {
+  fetchNotifications,
+  markAllNotificationsRead,
+  markNotificationRead,
+  type NotificationItem,
+} from '../lib/api';
+import { getStoredUser } from '../lib/auth';
+import { formatCommentTime } from '../lib/comments';
+
+/** Колокольчик уведомлений об упоминаниях и ответах в комментариях (4.5). */
+export function NotificationsBell() {
+  const user = getStoredUser();
+  const userId = user?.id;
+  const { pathname } = useLocation();
+  const [open, setOpen] = useState(false);
+  const [items, setItems] = useState<NotificationItem[]>([]);
+  const [unread, setUnread] = useState(0);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const load = useCallback(async () => {
+    if (!userId) {
+      return;
+    }
+    setLoading(true);
+    try {
+      const page = await fetchNotifications({ limit: 20 });
+      setItems(page.items);
+      setUnread(page.unread);
+      setError(null);
+    } catch {
+      setError('не удалось загрузить уведомления');
+    } finally {
+      setLoading(false);
+    }
+  }, [userId]);
+
+  useEffect(() => {
+    if (!userId) {
+      return;
+    }
+    void load();
+    const timer = window.setInterval(() => void load(), 30_000);
+    const onFocus = () => void load();
+    window.addEventListener('focus', onFocus);
+    return () => {
+      window.clearInterval(timer);
+      window.removeEventListener('focus', onFocus);
+    };
+  }, [load, userId]);
+
+  useEffect(() => {
+    setOpen(false);
+  }, [pathname]);
+
+  if (!user) {
+    return null;
+  }
+
+  const markRead = async (item: NotificationItem) => {
+    if (item.read_at) {
+      return;
+    }
+    setItems((current) =>
+      current.map((entry) =>
+        entry.id === item.id ? { ...entry, read_at: new Date().toISOString() } : entry,
+      ),
+    );
+    setUnread((current) => Math.max(0, current - 1));
+    try {
+      await markNotificationRead(item.id);
+    } catch {
+      void load();
+    }
+  };
+
+  const markAll = async () => {
+    setItems((current) =>
+      current.map((entry) => ({
+        ...entry,
+        read_at: entry.read_at ?? new Date().toISOString(),
+      })),
+    );
+    setUnread(0);
+    try {
+      await markAllNotificationsRead();
+    } catch {
+      void load();
+    }
+  };
+
+  return (
+    <div className="notifications">
+      <button
+        type="button"
+        className="app-icon-button notifications__trigger"
+        title="Уведомления"
+        aria-label={unread > 0 ? `Уведомления, непрочитанных: ${unread}` : 'Уведомления'}
+        aria-expanded={open}
+        onClick={() => setOpen((value) => !value)}
+      >
+        <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
+          <path d="M6.5 9.5a5.5 5.5 0 0 1 11 0c0 4 1.5 5.5 1.5 5.5H5s1.5-1.5 1.5-5.5Z" />
+          <path d="M10 18.5a2 2 0 0 0 4 0" />
+        </svg>
+        {unread > 0 ? (
+          <span className="notifications__badge">{unread > 9 ? '9+' : unread}</span>
+        ) : null}
+      </button>
+
+      {open ? (
+        <section className="notifications__panel" aria-label="Уведомления">
+          <header className="notifications__header">
+            <strong>Уведомления</strong>
+            <div className="notifications__actions">
+              {unread > 0 ? (
+                <button
+                  type="button"
+                  className="ghost-button ghost-button--small"
+                  onClick={markAll}
+                >
+                  Прочитать все
+                </button>
+              ) : null}
+              <button
+                type="button"
+                className="ghost-button ghost-button--small"
+                aria-label="Закрыть уведомления"
+                title="Закрыть"
+                onClick={() => setOpen(false)}
+              >
+                ×
+              </button>
+            </div>
+          </header>
+
+          {error ? <p className="notifications__error">{error}</p> : null}
+          {!error && items.length === 0 && !loading ? (
+            <p className="notifications__hint">Пока нет уведомлений.</p>
+          ) : null}
+
+          <div className="notifications__list">
+            {items.map((item) => (
+              <Link
+                key={item.id}
+                to={`/d/${item.diagram_id}`}
+                className={item.read_at ? 'notification' : 'notification notification--unread'}
+                onClick={() => void markRead(item)}
+              >
+                <span className="notification__kind">
+                  {item.kind === 'mention' ? 'Вас упомянули' : 'Новый ответ в ветке'}
+                </span>
+                <span className="notification__title">{item.diagram_title}</span>
+                <span className="notification__meta">
+                  {item.author_name ?? 'Коллега'} · {formatCommentTime(item.created_at)}
+                </span>
+                <span className="notification__body">{item.body}</span>
+              </Link>
+            ))}
+          </div>
+        </section>
+      ) : null}
+    </div>
+  );
+}
