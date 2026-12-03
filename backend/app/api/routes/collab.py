@@ -36,6 +36,7 @@ def _is_disconnect(error: BaseException) -> bool:
         return bool(error.exceptions) and all(_is_disconnect(item) for item in error.exceptions)
     return False
 
+
 WS_UNAUTHORIZED = 4401
 WS_FORBIDDEN = 4403
 WS_NOT_FOUND = 4404

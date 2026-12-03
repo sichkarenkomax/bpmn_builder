@@ -56,8 +56,7 @@ code {
   width: 42px;
   height: 42px;
   border-radius: 14px;
-  background: linear-gradient(145deg, #345fe8, #7c9fff);
-  box-shadow: 0 10px 24px rgb(53 104 240 / 34%);
+  background: transparent;
   color: #fff;
   text-decoration: none;
   transition:
@@ -68,7 +67,7 @@ code {
 .app-rail__brand:hover,
 .app-rail__brand:focus-visible {
   transform: translateY(-1px);
-  box-shadow: 0 14px 30px rgb(53 104 240 / 42%);
+  opacity: 0.82;
 }
 
 .app-rail__mark {
@@ -79,8 +78,14 @@ code {
   transform: translateY(-1px);
 }
 
-.app-rail__mark svg {
+.app-rail__mark svg,
+.app-rail__mark img {
   display: block;
+}
+
+.app-rail__mark img {
+  width: 34px;
+  height: 34px;
 }
 
 .app-rail__nav {
@@ -2323,13 +2328,13 @@ code {
   cursor: default;
 }
 
-@media (max-width: 1100px) {
+@media (max-width: 1199px) {
   .workspace {
     grid-template-columns: minmax(0, 1fr);
   }
 
-  /* Инспектор больше не отнимает высоту у холста: на узком окне он
-     открывается поверх как закрываемая панель. */
+  /* До 1200 px инспектор ведёт себя как в мобильной версии: не отнимает
+     ширину у холста, а открывается поверх как закрываемая панель. */
   .inspector {
     position: fixed;
     top: 96px;
