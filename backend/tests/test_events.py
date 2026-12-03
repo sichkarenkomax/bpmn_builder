@@ -126,4 +126,5 @@ async def test_comment_create_emits_event(
         "comment_id": created.json()["id"],
         "element_id": "Task_1",
         "author_id": "local",
+        "mentioned_user_ids": [],
     }

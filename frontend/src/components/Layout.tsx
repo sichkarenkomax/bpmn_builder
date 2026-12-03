@@ -5,6 +5,7 @@ import { logout } from '../lib/api';
 import { clearSession, getStoredUser } from '../lib/auth';
 import { FRONTEND_MODULES } from '../modules/registry';
 import { loadTheme } from '../lib/theme';
+import { NotificationsBell } from './NotificationsBell';
 import { ThemeToggle } from './ThemeToggle';
 
 function DiagramsIcon() {
@@ -201,6 +202,7 @@ export function Layout() {
             </span>
           </nav>
           <div className="app-topbar__actions">
+            <NotificationsBell />
             <BackendBadge />
             <ThemeToggle initial={loadTheme()} />
           </div>

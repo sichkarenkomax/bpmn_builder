@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 
 import { usePanelDrag } from '../hooks/usePanelDrag';
-import type { DiagramComment } from '../lib/api';
+import type { CommentStatus, DiagramComment } from '../lib/api';
 import { canModifyComment, commentAuthorLabel, formatCommentTime } from '../lib/comments';
 import { MARKDOWN_TOOLS } from '../lib/markdown-tools';
 import { applyFormat, type FormatKind, type TextSelection } from '../lib/markdown-toolbar';
@@ -22,6 +22,16 @@ export function CommentsPanel({
   onClose,
   scope,
   autoLayout,
+  total,
+  hasMore,
+  loadingMore,
+  status,
+  onlyMine,
+  onStatusChange,
+  onOnlyMineChange,
+  onLoadMore,
+  subscribed,
+  onToggleSubscription,
 }: {
   elementName: string | null;
   comments: DiagramComment[];
@@ -36,6 +46,16 @@ export function CommentsPanel({
   onClose: () => void;
   scope: string;
   autoLayout: boolean;
+  total: number;
+  hasMore: boolean;
+  loadingMore: boolean;
+  status: CommentStatus;
+  onlyMine: boolean;
+  onStatusChange: (status: CommentStatus) => void;
+  onOnlyMineChange: (onlyMine: boolean) => void;
+  onLoadMore: () => void;
+  subscribed: boolean | null;
+  onToggleSubscription: () => void;
 }) {
   const [body, setBody] = useState('');
   const [preview, setPreview] = useState(false);
@@ -77,6 +97,15 @@ export function CommentsPanel({
     setPendingSelection({ ...result, nonce: Date.now() });
   };
 
+  const insertMention = () => {
+    const textarea = textareaRef.current;
+    const start = textarea?.selectionStart ?? body.length;
+    const end = textarea?.selectionEnd ?? start;
+    const next = `${body.slice(0, start)}@${body.slice(end)}`;
+    setBody(next);
+    setPendingSelection({ start: start + 1, end: start + 1, nonce: Date.now() });
+  };
+
   return (
     <section
       ref={drag.panelRef}
@@ -109,9 +138,61 @@ export function CommentsPanel({
       )}
 
       {elementName ? (
+        <div className="comments-panel__filters" role="group" aria-label="Фильтры комментариев">
+          {(
+            [
+              ['all', 'Все'],
+              ['open', 'Открытые'],
+              ['resolved', 'Решённые'],
+            ] as const
+          ).map(([value, label]) => (
+            <button
+              key={value}
+              type="button"
+              className={
+                status === value
+                  ? 'comments-panel__filter comments-panel__filter--active'
+                  : 'comments-panel__filter'
+              }
+              aria-pressed={status === value}
+              onClick={() => onStatusChange(value)}
+            >
+              {label}
+            </button>
+          ))}
+          <label className="comments-panel__mine">
+            <input
+              type="checkbox"
+              checked={onlyMine}
+              disabled={!currentUserId}
+              onChange={(event) => onOnlyMineChange(event.target.checked)}
+            />
+            Мои
+          </label>
+          <button
+            type="button"
+            className="ghost-button ghost-button--small comments-panel__subscribe"
+            disabled={busy || subscribed === null}
+            title="Уведомлять об ответах в этой ветке"
+            aria-pressed={subscribed === true}
+            onClick={onToggleSubscription}
+          >
+            {subscribed ? 'Вы подписаны' : 'Подписаться'}
+          </button>
+          <span className="comments-panel__count">
+            {comments.length} из {total}
+          </span>
+        </div>
+      ) : null}
+
+      {elementName ? (
         <div className="comments-panel__list">
           {comments.length === 0 ? (
-            <p className="comments-panel__hint">Пока нет сообщений — начните обсуждение.</p>
+            <p className="comments-panel__hint">
+              {status === 'all' && !onlyMine
+                ? 'Пока нет сообщений — начните обсуждение.'
+                : 'Нет комментариев по выбранному фильтру.'}
+            </p>
           ) : (
             comments.map((comment) => (
               <article
@@ -153,6 +234,16 @@ export function CommentsPanel({
               </article>
             ))
           )}
+          {hasMore ? (
+            <button
+              type="button"
+              className="ghost-button ghost-button--small"
+              disabled={loadingMore}
+              onClick={onLoadMore}
+            >
+              {loadingMore ? 'Загружаю…' : 'Показать ещё'}
+            </button>
+          ) : null}
         </div>
       ) : null}
 
@@ -174,6 +265,16 @@ export function CommentsPanel({
             role="group"
             aria-label="Форматирование комментария"
           >
+            <button
+              type="button"
+              className="docs-editor__tool"
+              disabled={busy || preview}
+              title="Упомянуть коллегу: @email — он получит уведомление"
+              aria-label="Упомянуть коллегу"
+              onClick={insertMention}
+            >
+              @
+            </button>
             {MARKDOWN_TOOLS.map((item) => (
               <button
                 key={item.kind}
@@ -223,7 +324,9 @@ export function CommentsPanel({
             />
           )}
           <div className="comments-panel__send">
-            <span className="comments-panel__hint">Markdown · Ctrl+Enter — отправить</span>
+            <span className="comments-panel__hint">
+              Markdown · @email — уведомление · Ctrl+Enter — отправить
+            </span>
             <button
               type="button"
               className="ghost-button ghost-button--primary ghost-button--small"

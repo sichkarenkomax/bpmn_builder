@@ -110,7 +110,12 @@ scripts/benchmark_validation.py бенчмарк 200/500/1000 элементов
 
 Комментарии к элементам схемы — отдельный ресурс:
 `GET/POST /api/v1/diagrams/{id}/comments`, `PATCH/DELETE .../comments/{comment_id}`
-(resolve/reopen через `{"resolved": true|false}`). До этапа 4 автор — `local`.
+(resolve/reopen через `{"resolved": true|false}`). Список отдаёт страницу
+`{items,total,limit,offset}` и принимает `element_id`, `status=all|open|resolved`,
+`author_id`, `limit` (1–200) и `offset`. Упоминание `@email` создаёт уведомление,
+автор автоматически подписан на ветку; подписка переключается через
+`GET/PUT /api/v1/diagrams/{id}/comment-subscription`, уведомления — через
+`GET /api/v1/notifications` и `PATCH /api/v1/notifications/{id}`.
 
 Миграции: `make migrate` (или `cd backend && uv run alembic upgrade head`).
 
