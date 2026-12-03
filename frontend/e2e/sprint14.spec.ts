@@ -93,7 +93,7 @@ test('экспорт SVG и JSON из текущего холста, фокус 
     expect((await historyDownload).suggestedFilename()).toMatch(/\.json$/);
 
     const pdfDownload = page.waitForEvent('download');
-    await dialog.getByRole('button', { name: /PDF/ }).click();
+    await dialog.getByRole('button', { name: /^PDF печать/ }).click();
     const pdf = await pdfDownload;
     const pdfPath = await pdf.path();
     expect(pdfPath).toBeTruthy();

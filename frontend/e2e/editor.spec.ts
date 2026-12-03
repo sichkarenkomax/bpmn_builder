@@ -282,6 +282,9 @@ test('тема, комментарии и сохранение пережива�
     expect(pinBox!.y).toBeLessThan(taskBox!.y);
     expect(pinBox!.x).toBeLessThan(taskBox!.x + taskBox!.width);
 
+    // Сервер материализует CRDT-комнату с дебаунсом 0.8 с.
+    await page.waitForTimeout(1500);
+
     await page.reload();
     await expect(page.locator('[data-element-id="Task_Review"]')).toBeVisible();
 

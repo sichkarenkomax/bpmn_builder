@@ -95,6 +95,10 @@ test('Markdown-заметка: создание, правка, fallback, reload 
     // Plain-text fallback: в bpmn:text нет Markdown-маркеров.
     expect(savedXml).not.toMatch(/<bpmn:text>\*\*Согласовать/);
 
+    // Сервер материализует CRDT-комнату с дебаунсом 0.8 с; без паузы reload
+    // успевает подхватить состояние до последней правки.
+    await page.waitForTimeout(1500);
+
     // После перезагрузки форматирование и исходный Markdown на месте.
     await page.reload();
     const reloaded = page.locator('[data-element-id^="TextAnnotation_"]').first();
@@ -126,7 +130,7 @@ test('Markdown-заметка: создание, правка, fallback, reload 
     expect(readFileSync(pngPath!).subarray(1, 4).toString()).toBe('PNG');
 
     const pdfDownload = page.waitForEvent('download');
-    await dialog.getByRole('button', { name: /PDF/ }).click();
+    await dialog.getByRole('button', { name: /^PDF печать/ }).click();
     const pdfPath = await (await pdfDownload).path();
     expect(pdfPath).toBeTruthy();
     const pdfText = execFileSync('pdftotext', [pdfPath!, '-']).toString();

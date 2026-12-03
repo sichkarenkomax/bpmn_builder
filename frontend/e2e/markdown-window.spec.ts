@@ -101,6 +101,9 @@ test('большое окно Markdown: предпросмотр, примене
     expect(xml).toContain('/pic.png');
     expect(xml).toContain('const days = 2');
 
+    // Сервер материализует CRDT-комнату с дебаунсом 0.8 с.
+    await page.waitForTimeout(1500);
+
     await page.reload();
     await expect(page.locator('[data-element-id="Task_Review"]')).toBeVisible();
     await page.locator('[data-element-id="Task_Review"]').first().click();

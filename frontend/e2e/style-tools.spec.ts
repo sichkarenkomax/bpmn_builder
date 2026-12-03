@@ -162,6 +162,12 @@ async function saveDiagram(page: Page, diagramId: string) {
   ]);
 }
 
+async function saveDiagramForReload(page: Page, diagramId: string) {
+  await saveDiagram(page, diagramId);
+  // Сервер материализует CRDT-комнату с дебаунсом 0.8 с.
+  await page.waitForTimeout(1500);
+}
+
 test('связь комментария примыкает точками и идёт без диагоналей', async ({ page, request }) => {
   const created = await request.post(`${API}/diagrams`, {
     data: { title: `E2E association ${Date.now()}`, bpmn_xml: annotationXml },
@@ -666,7 +672,7 @@ test('многострочная вынесенная подпись сохра�
     expect(Math.abs(upright[0]!.y - upright[1]!.y)).toBeLessThan(5);
 
     // Направление и строки переживают сохранение и перезагрузку.
-    await saveDiagram(page, diagram.id);
+    await saveDiagramForReload(page, diagram.id);
     await page.reload();
     const reloaded = page.locator('[data-element-id="EndEvent_1_label"]').first();
     await expect(reloaded).toBeVisible();
@@ -871,8 +877,13 @@ test('портальные дефолты применяются к новой �
     const xml = await (await request.get(`${API}/diagrams/${diagram.id}/bpmn`)).text();
     expect(xml).toContain('bs:resize-tasks="false"');
     expect(xml).toContain('bs:resize-others="true"');
-    expect(xml).toContain('bs:theme="colored"');
+    // 1.9.3: тема по умолчанию действует без записи bs:theme в XML.
+    expect(xml).not.toContain('bs:theme=');
     expect(xml).toContain('bs:canvas="dark"');
+    await page.getByRole('button', { name: 'Тема', exact: true }).click();
+    const theme = page.getByRole('dialog', { name: 'Тема оформления' });
+    await expect(theme.locator('input[name="diagram-theme"][value="colored"]')).toBeChecked();
+    await page.keyboard.press('Escape');
   } finally {
     await request.delete(`${API}/diagrams/${diagram.id}`);
     await page.evaluate(() => window.localStorage.removeItem('bpmn-studio.portal-defaults'));
@@ -939,6 +950,7 @@ test('ручки ресайза стоят на углах повёрнутог�
     expect(afterVisual.y).toBeCloseTo(beforeVisual.y, 0);
 
     // После перезагрузки контур создаётся лениво и тоже должен быть повёрнут.
+    await page.waitForTimeout(1500);
     await page.reload();
     const reloaded = page.locator('[data-element-id="Annotation_1"]').first();
     await reloaded.click();

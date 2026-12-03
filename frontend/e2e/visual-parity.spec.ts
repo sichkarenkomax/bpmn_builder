@@ -216,7 +216,7 @@ test('холст, SVG и PDF совпадают с допуском меньше
     await page.getByRole('button', { name: 'Экспорт' }).click();
     dialog = page.getByRole('dialog', { name: 'Экспорт диаграммы' });
     const pdfDownload = page.waitForEvent('download');
-    await dialog.getByRole('button', { name: /PDF/ }).click();
+    await dialog.getByRole('button', { name: /^PDF печать/ }).click();
     const pdfPath = await (await pdfDownload).path();
     expect(pdfPath).toBeTruthy();
     const pdfBase = join(temp, 'page');

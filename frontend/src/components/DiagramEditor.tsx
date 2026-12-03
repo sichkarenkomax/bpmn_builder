@@ -3964,7 +3964,9 @@ export function DiagramEditor({
         overlays.remove({ type: COMMENT_OVERLAY_TYPE });
       }
     };
-  }, [comments, ready]);
+    // Коллаборация переимпортирует XML и пересоздаёт элементы; без revision
+    // маркеры, добавленные до этого импорта, остаются в старом реестре.
+  }, [comments, ready, revision]);
 
   const getCanvas = useCallback((): CanvasLike | null => {
     return modelerRef.current?.get<CanvasLike>('canvas') ?? null;

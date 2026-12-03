@@ -7,6 +7,7 @@ from collections.abc import Iterator
 from typing import Any, cast
 
 import pytest
+from app.api.routes.collab import _is_disconnect
 from app.bpmn import create_empty_document, serialize_bpmn
 from app.core.acl import Principal
 from app.core.collab import (
@@ -244,6 +245,13 @@ async def test_two_websocket_clients_converge_and_version_is_saved(
     assert state is not None and len(state.state) > 0
     assert any("Task_1" in row.xml for row in versions)
     await collab_engine.dispose()
+
+
+def test_websocket_disconnect_inside_task_group_is_not_an_error() -> None:
+    """Штатное закрытие приходит из pycrdt в ExceptionGroup, а не напрямую."""
+    assert _is_disconnect(WebSocketDisconnect(1001, ""))
+    assert _is_disconnect(ExceptionGroup("task group", [WebSocketDisconnect(1001, "")]))
+    assert not _is_disconnect(ExceptionGroup("task group", [RuntimeError("boom")]))
 
 
 def test_collab_rejection_uses_permanent_close_code(
