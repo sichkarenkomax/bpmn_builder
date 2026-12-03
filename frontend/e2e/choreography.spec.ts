@@ -159,6 +159,9 @@ test('хореография: дорожки участников, палитр�
     expect(savedXml.match(/<bpmn:choreographyTask/g)).toHaveLength(3);
     expect(savedXml).toContain('<bpmn:startEvent');
 
+    // Даём CRDT-комнате материализовать последнюю версию перед reload.
+    await page.waitForTimeout(1500);
+
     await page.reload();
     await expect(page.locator('[data-element-id="ChoreographyTask_1"]').first()).toBeVisible();
     await expect(page.locator(`[data-element-id="${eventId}"]`).first()).toBeVisible();

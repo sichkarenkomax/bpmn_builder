@@ -231,7 +231,7 @@ export function PropertiesPanel({
   const [attrDraft, setAttrDraft] = useState(element?.customProperties ?? []);
   const [layout, setLayout] = useState<PropertiesLayout>(() => loadPropertiesLayout());
   const [wide, setWide] = useState(
-    () => typeof window === 'undefined' || window.matchMedia('(min-width: 1101px)').matches,
+    () => typeof window === 'undefined' || window.matchMedia('(min-width: 1200px)').matches,
   );
 
   useEffect(() => {
@@ -240,7 +240,7 @@ export function PropertiesPanel({
   }, [element?.id]);
 
   useEffect(() => {
-    const query = window.matchMedia('(min-width: 1101px)');
+    const query = window.matchMedia('(min-width: 1200px)');
     const listener = () => setWide(query.matches);
     query.addEventListener('change', listener);
     return () => query.removeEventListener('change', listener);

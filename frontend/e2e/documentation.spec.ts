@@ -82,6 +82,9 @@ test('Markdown-панель документации: форматировани
     const savedXml = await (await request.get(`${API}/diagrams/${diagram.id}/bpmn`)).text();
     expect(savedXml).toContain('[Проверить SLA до пятницы](url)');
 
+    // Сервер материализует CRDT-комнату с дебаунсом 0.8 с.
+    await page.waitForTimeout(1500);
+
     // После перезагрузки документация на месте.
     await page.reload();
     await expect(page.locator('[data-element-id="Task_Review"]')).toBeVisible();

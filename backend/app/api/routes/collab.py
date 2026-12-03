@@ -23,6 +23,20 @@ logger = logging.getLogger(__name__)
 
 router = APIRouter(tags=["collab"])
 
+
+def _is_disconnect(error: BaseException) -> bool:
+    """Отличает штатное закрытие сокета от настоящей ошибки комнаты.
+
+    pycrdt обслуживает клиента внутри anyio task group, поэтому при закрытии
+    браузера `WebSocketDisconnect` приходит завёрнутым в `ExceptionGroup`.
+    """
+    if isinstance(error, WebSocketDisconnect):
+        return True
+    if isinstance(error, BaseExceptionGroup):
+        return bool(error.exceptions) and all(_is_disconnect(item) for item in error.exceptions)
+    return False
+
+
 WS_UNAUTHORIZED = 4401
 WS_FORBIDDEN = 4403
 WS_NOT_FOUND = 4404
@@ -102,9 +116,8 @@ async def diagram_collab(websocket: WebSocket, diagram_id: str, room_name: str) 
     channel = _WebSocketChannel(websocket, f"/{diagram_id}/{room_name}")
     try:
         await room.room.serve(channel)
-    except WebSocketDisconnect:
-        pass
-    except Exception:  # noqa: BLE001 - обрыв сокета не должен оставлять клиента в комнате
-        logger.exception("collab: ошибка комнаты")
+    except Exception as exc:  # noqa: BLE001 - обрыв сокета не должен оставлять клиента в комнате
+        if not _is_disconnect(exc):
+            logger.exception("collab: ошибка комнаты")
     finally:
         collab_hub.leave(room)

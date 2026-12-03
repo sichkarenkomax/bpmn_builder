@@ -121,21 +121,12 @@ export function Layout() {
       <aside className="app-rail" aria-label="Основная навигация">
         <Link className="app-rail__brand" to="/" aria-label="FLOC — Flow Composer, на главную">
           <span className="app-rail__mark" aria-hidden="true">
-            {/* Знак FLOC: «F» из потока — ствол, ветка со стрелкой и узел. */}
-            <svg viewBox="0 0 32 32" width="24" height="24" focusable="false">
-              <rect x="8" y="7" width="3" height="18" rx="1.5" fill="currentColor" />
-              <rect x="8" y="7" width="11" height="3" rx="1.5" fill="currentColor" />
-              <path
-                d="M19.5 5.5 23 9l-3.5 3.5"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="2.8"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-              />
-              <rect x="8" y="14.5" width="7.5" height="3" rx="1.5" fill="currentColor" />
-              <circle cx="18.5" cy="16" r="1.9" fill="currentColor" />
-            </svg>
+            <img
+              src="/brand/floc-logo-pack/svg/floc-icon-white.svg"
+              alt=""
+              width="34"
+              height="34"
+            />
           </span>
         </Link>
 

@@ -11,16 +11,21 @@ WORKDIR /app
 # Версия uv закреплена: uv.lock (revision 3) читают только достаточно свежие версии.
 COPY --from=ghcr.io/astral-sh/uv:0.12.7 /uv /uvx /bin/
 
-COPY pyproject.toml uv.lock ./
+RUN useradd --create-home --uid 10001 appuser \
+    && mkdir -p /app \
+    && chown appuser:appuser /app
+
+COPY --chown=appuser:appuser pyproject.toml uv.lock ./
+
+USER appuser
+ENV UV_CACHE_DIR=/home/appuser/.cache/uv
+
 RUN uv sync --frozen --no-dev
 
-COPY app ./app
+COPY --chown=appuser:appuser app ./app
 # Миграции нужны в образе: контейнер сам приводит схему БД к актуальной версии.
-COPY alembic.ini ./
-COPY migrations ./migrations
-
-RUN useradd --create-home --uid 10001 appuser && chown -R appuser:appuser /app
-USER appuser
+COPY --chown=appuser:appuser alembic.ini ./
+COPY --chown=appuser:appuser migrations ./migrations
 
 EXPOSE 8000
 

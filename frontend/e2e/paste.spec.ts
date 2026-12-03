@@ -59,12 +59,16 @@ test('вставка в пул: элемент в процессе, над пу�
         const response = await request.get(`${API}/diagrams/${diagram.id}/bpmn`);
         return response.text();
       })
-      .toContain(`bpmn:userTask id="${pastedId}"`);
+      .toMatch(new RegExp(`<bpmn:userTask[^>]*id="${pastedId}"`));
+
+    // Сервер материализует CRDT-комнату с дебаунсом 0.8 с.
+    await page.waitForTimeout(1500);
 
     await page.reload();
     const restored = page.locator(`[data-element-id="${pastedId}"]`).first();
     await expect(restored).toBeVisible();
-    expect(await fillOf(restored)).toBe(sourceFill);
+    // Тема применяется после загрузки модели; цвет появляется чуть позже.
+    await expect.poll(() => fillOf(restored)).toBe(sourceFill);
   } finally {
     await request.delete(`${API}/diagrams/${diagram.id}`);
   }

@@ -11,6 +11,47 @@ const sampleXml = readFileSync(resolve(here, 'fixtures/simple.bpmn'), 'utf8');
 const API = '/api/v1';
 const STORAGE_KEY = 'bpmn-studio.properties-layout.v1';
 
+test('до 1200 px свойства открываются поверх холста, как на мобильном', async ({
+  page,
+  request,
+}) => {
+  await page.setViewportSize({ width: 1150, height: 900 });
+  const created = await request.post(`${API}/diagrams`, {
+    data: { title: `E2E properties narrow ${Date.now()}`, bpmn_xml: sampleXml },
+  });
+  expect(created.ok()).toBeTruthy();
+  const diagram = (await created.json()) as { id: string };
+
+  try {
+    await page.goto(`/d/${diagram.id}`);
+    const task = page.locator('[data-element-id="Task_Review"]').first();
+    await expect(task).toBeVisible();
+    await task.click();
+
+    const close = page.getByRole('button', { name: 'Закрыть свойства' });
+    if (await close.isVisible()) {
+      await close.click();
+    }
+
+    const canvas = page.locator('.djs-container');
+    const before = await canvas.boundingBox();
+    await page.getByRole('button', { name: 'Свойства', exact: true }).click();
+
+    const inspector = page.locator('.inspector');
+    await expect(inspector).toBeVisible();
+    expect(await inspector.evaluate((element) => getComputedStyle(element).position)).toBe('fixed');
+    expect((await canvas.boundingBox())?.width).toBe(before?.width);
+    expect(
+      await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth),
+    ).toBe(true);
+
+    await close.click();
+    await expect(inspector).toBeHidden();
+  } finally {
+    await request.delete(`${API}/diagrams/${diagram.id}`);
+  }
+});
+
 test('порядок блоков и ширина свойств переживают перезагрузку', async ({ page, request }) => {
   await page.setViewportSize({ width: 1440, height: 1000 });
   const created = await request.post(`${API}/diagrams`, {
