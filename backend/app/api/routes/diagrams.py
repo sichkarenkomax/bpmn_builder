@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import hashlib
 from datetime import UTC, datetime, timedelta
-from typing import Any, cast
+from typing import Any, Literal, cast
 from urllib.parse import quote
 
 from app.api.deps import (
@@ -36,11 +36,12 @@ from app.schemas.diagram import (
     DiagramUpdate,
     VersionRead,
 )
-from app.schemas.validation import Finding, ValidationReport
+from app.schemas.validation import Finding, RuleInfo, ValidationReport
 from app.validation import (
     RuleCategory,
     ValidationEngine,
     build_engine,
+    default_registry,
     load_rule_config,
 )
 from app.validation.report import build_validation_docx
@@ -66,7 +67,7 @@ def _diagram_type(document: BpmnDocument) -> str:
     return "choreography" if document.choreographies else "process"
 
 
-_RULE_CATEGORIES = {"structure", "gateway", "event", "lane"}
+_RULE_CATEGORIES = {"structure", "gateway", "event", "lane", "style"}
 _REPORT_MEDIA_TYPE = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
 
 
@@ -385,6 +386,7 @@ async def put_bpmn(
     report = _report(document)
     response.headers["X-Validation-Errors"] = str(report.summary.errors)
     response.headers["X-Validation-Warnings"] = str(report.summary.warnings)
+    response.headers["X-Validation-Hints"] = str(report.summary.infos)
 
     if diagram.etag and etag == diagram.etag:
         return BpmnSaved(etag=diagram.etag, version_id=diagram.current_version_id or "")
@@ -423,9 +425,29 @@ def _categories(include: str | None) -> frozenset[RuleCategory] | None:
     return categories
 
 
-def _parse_engine(include: str | None) -> tuple[ValidationEngine, list[str]]:
+def _parse_engine(
+    include: str | None,
+    *,
+    style: Literal["on", "off"] | None = None,
+    strict: bool | None = None,
+    style_disabled: str | None = None,
+    branch_condition: Literal["expression", "name"] | None = None,
+) -> tuple[ValidationEngine, list[str]]:
     config = load_rule_config(get_settings().validation_rules_file)
-    return build_engine(config, categories=_categories(include)), list(config.errors)
+    disabled_style = (
+        {part.strip() for part in style_disabled.split(",") if part.strip()}
+        if style_disabled
+        else None
+    )
+    engine = build_engine(
+        config,
+        categories=_categories(include),
+        style_enabled=None if style is None else style == "on",
+        style_strict=strict,
+        style_disabled=disabled_style,
+        gateway_branch_condition=branch_condition,
+    )
+    return engine, list(config.errors)
 
 
 def _with_config(report: ValidationReport, config_errors: list[str]) -> ValidationReport:
@@ -454,11 +476,24 @@ def _xsd_report(exc: BpmnError, config_errors: list[str]) -> ValidationReport:
 
 
 async def _validate_saved(
-    session: AsyncSession, diagram: Diagram, include: str | None
+    session: AsyncSession,
+    diagram: Diagram,
+    include: str | None,
+    *,
+    style: Literal["on", "off"] | None = None,
+    strict: bool | None = None,
+    style_disabled: str | None = None,
+    branch_condition: Literal["expression", "name"] | None = None,
 ) -> ValidationReport:
     xml = await _current_xml(session, diagram)
     _check_size(xml)
-    engine, config_errors = _parse_engine(include)
+    engine, config_errors = _parse_engine(
+        include,
+        style=style,
+        strict=strict,
+        style_disabled=style_disabled,
+        branch_condition=branch_condition,
+    )
     try:
         document, _ = parse_and_validate_bpmn(xml)
     except BpmnError as exc:
@@ -501,6 +536,26 @@ _VALIDATE_RESPONSES: dict[int | str, dict[str, Any]] = {
 }
 
 
+@router.get(
+    "/validation/rules",
+    response_model=list[RuleInfo],
+)
+async def validation_rules() -> list[RuleInfo]:
+    """Каталог правил с описаниями для панели проблем (2.5.3)."""
+    return [
+        RuleInfo(
+            rule_id=rule.rule_id,
+            category=rule.category,
+            default_severity=rule.default_severity,
+            title=rule.title or rule.rule_id,
+            description=rule.description or rule.title or rule.rule_id,
+            group=rule.group,
+        )
+        for rule in sorted(default_registry.all(), key=lambda item: item.rule_id)
+        if rule.title is not None
+    ]
+
+
 @router.post(
     "/{diagram_id}/validate",
     response_model=ValidationReport,
@@ -511,14 +566,38 @@ async def validate_diagram_post(
     diagram_id: str,
     include: str | None = Query(
         default=None,
-        description="Категории правил: xsd,structure,gateway,event,lane",
+        description="Категории правил: xsd,structure,gateway,event,lane,style",
         examples=["structure,gateway"],
+    ),
+    style: Literal["on", "off"] | None = Query(
+        default=None,
+        description="Разово включить или выключить набор BPMN-STYLE-* поверх конфига",
+    ),
+    strict: bool | None = Query(
+        default=None,
+        description="Разово перевести рекомендации в предупреждения поверх конфига",
+    ),
+    style_disabled: str | None = Query(
+        default=None,
+        description="Разово отключить отдельные BPMN-STYLE-* через запятую",
+    ),
+    branch_condition: Literal["expression", "name"] | None = Query(
+        default=None,
+        description="BPMN-GATEWAY-001: проверять conditionExpression или название потока",
     ),
     session: AsyncSession = Depends(get_session),
 ) -> ValidationReport:
     """Проверяет сохранённый XML; не создаёт версию и не меняет диаграмму (2.2.1)."""
     diagram = await _load(session, diagram_id)
-    return await _validate_saved(session, diagram, include)
+    return await _validate_saved(
+        session,
+        diagram,
+        include,
+        style=style,
+        strict=strict,
+        style_disabled=style_disabled,
+        branch_condition=branch_condition,
+    )
 
 
 @router.get(
@@ -531,11 +610,23 @@ async def validate_diagram_post(
 async def validate_diagram(
     diagram_id: str,
     include: str | None = Query(default=None),
+    style: Literal["on", "off"] | None = Query(default=None),
+    strict: bool | None = Query(default=None),
+    style_disabled: str | None = Query(default=None),
+    branch_condition: Literal["expression", "name"] | None = Query(default=None),
     session: AsyncSession = Depends(get_session),
 ) -> ValidationReport:
     """Совместимый GET для UI; контракт для CI — `POST /validate`."""
     diagram = await _load(session, diagram_id)
-    return await _validate_saved(session, diagram, include)
+    return await _validate_saved(
+        session,
+        diagram,
+        include,
+        style=style,
+        strict=strict,
+        style_disabled=style_disabled,
+        branch_condition=branch_condition,
+    )
 
 
 @router.get("/{diagram_id}/validation/report.docx", dependencies=[Depends(viewer_access)])

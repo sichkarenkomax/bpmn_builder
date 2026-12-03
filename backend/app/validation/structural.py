@@ -114,6 +114,24 @@ def unreachable_nodes(context: RuleContext) -> list[Finding]:
         reachable = set(starts)
         for start in starts:
             reachable.update(nx.descendants(graph, start))
+        # У граничного события нет входящего потока: оно достижимо, когда
+        # достижима активность, к которой прикреплено. От события идёт обычный
+        # маршрут, поэтому добавляем и его потомков. Повторяем, пока находятся
+        # новые события: потомок может быть хозяином следующего граничного.
+        changed = True
+        while changed:
+            changed = False
+            for node in process.nodes:
+                if (
+                    node.type is not NodeType.BOUNDARY_EVENT
+                    or node.id in reachable
+                    or not node.attached_to
+                    or node.attached_to not in reachable
+                ):
+                    continue
+                reachable.add(node.id)
+                reachable.update(nx.descendants(graph, node.id))
+                changed = True
         for node in process.nodes:
             if node.type is NodeType.START_EVENT or node.id in reachable:
                 continue

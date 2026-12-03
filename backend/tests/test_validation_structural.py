@@ -17,8 +17,13 @@ from app.schemas.validation import Finding
 from app.validation import ValidationEngine
 
 
-def node(element_id: str, node_type: NodeType = NodeType.TASK, name: str | None = None) -> Node:
-    return Node(id=element_id, type=node_type, name=name)
+def node(
+    element_id: str,
+    node_type: NodeType = NodeType.TASK,
+    name: str | None = None,
+    attached_to: str | None = None,
+) -> Node:
+    return Node(id=element_id, type=node_type, name=name, attached_to=attached_to)
 
 
 def flow(flow_id: str, source: str, target: str) -> Flow:
@@ -59,7 +64,8 @@ def test_valid_document_has_no_findings() -> None:
     report = ValidationEngine().validate(document())
 
     assert report.valid is True
-    assert report.findings == []
+    # Спринт 2.5 добавил рекомендации по умолчанию: ошибок и предупреждений нет.
+    assert [item for item in report.findings if item.severity != "info"] == []
 
 
 def test_empty_process_is_a_pool_stub() -> None:
@@ -269,3 +275,36 @@ def test_parent_lane_without_refs_is_not_empty_leaf() -> None:
 
     assert "BPMN-STRUCT-009" not in codes(report.findings)
     assert "BPMN-STRUCT-008" not in codes(report.findings)
+
+
+def test_boundary_event_reachable_from_host_activity() -> None:
+    # У граничного события нет входящего потока: оно достижимо вместе с
+    # активностью, к которой прикреплено, а от события идёт свой маршрут.
+    report = ValidationEngine().validate(
+        document(
+            [
+                process(
+                    [
+                        node("Start", NodeType.START_EVENT),
+                        node("Task"),
+                        node("Timeout", NodeType.BOUNDARY_EVENT, attached_to="Task"),
+                        node("End", NodeType.END_EVENT),
+                        node("Lost", NodeType.BOUNDARY_EVENT, attached_to="LostHost"),
+                        node("LostHost"),
+                        node("LostTask"),
+                    ],
+                    [
+                        flow("F1", "Start", "Task"),
+                        flow("F2", "Task", "End"),
+                        flow("F3", "Timeout", "End"),
+                        flow("F4", "Lost", "LostTask"),
+                    ],
+                )
+            ]
+        )
+    )
+
+    unreachable = [item.element_id for item in report.findings if item.rule_id == "BPMN-STRUCT-003"]
+    assert "Timeout" not in unreachable
+    # Граничное событие у недостижимой активности само недостижимо.
+    assert "Lost" in unreachable

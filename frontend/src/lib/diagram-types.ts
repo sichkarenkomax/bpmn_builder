@@ -24,7 +24,7 @@ export const DIAGRAM_KINDS: DiagramKindOption[] = [
 
 /**
  * Пустая хореография: только участники, без задач. Файл — настоящий
- * `bpmn:choreography`, поэтому открывается и вне BPMN Studio.
+ * `bpmn:choreography`, поэтому открывается и вне FLOC.
  */
 export function buildEmptyChoreography(name = 'Новая хореография'): string {
   return `<?xml version="1.0" encoding="UTF-8"?>

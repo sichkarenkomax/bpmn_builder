@@ -186,6 +186,30 @@ describe('applyExternalLabelLayout', () => {
     cleanup();
   });
 
+  it('не сбрасывает родной пунктир непрерывающего граничного события', () => {
+    const { gfx, visual, cleanup } = makeGfx();
+    const circle = document.createElementNS(SVG_NS, 'circle');
+    circle.style.strokeDasharray = '6, 6';
+    visual.append(circle);
+    const icon = document.createElementNS(SVG_NS, 'path');
+    visual.append(icon);
+
+    applyStyleToGfx(gfx, undefined, 'bpmn:BoundaryEvent');
+    expect(circle.style.strokeDasharray).toBe('6, 6');
+
+    applyStyleToGfx(gfx, { $attrs: { 'bs:stroke-style': 'solid' } }, 'bpmn:BoundaryEvent');
+    expect(circle.style.strokeDasharray).toBe('none');
+
+    // Даже если предыдущий проход сбросил пунктир, по cancelActivity=false
+    // нотационный пунктир возвращается.
+    applyStyleToGfx(gfx, undefined, 'bpmn:BoundaryEvent', { boundaryInterrupting: false });
+    expect(circle.style.strokeDasharray).toBe('6');
+    expect(icon.style.strokeDasharray).toBe('');
+    applyStyleToGfx(gfx, undefined, 'bpmn:BoundaryEvent', { boundaryInterrupting: true });
+    expect(circle.style.strokeDasharray).toBe('');
+    cleanup();
+  });
+
   it('уменьшает отступ у мелких фреймов и не падает без labelTarget', () => {
     const small = makeGfx();
     applyExternalLabelLayout(small.gfx, labelElement(HOST, 100, 180, 20), 'left');

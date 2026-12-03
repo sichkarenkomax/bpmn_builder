@@ -176,6 +176,71 @@ def test_exclusive_gateway_uses_condition_and_default() -> None:
     assert "High" in high.counts and "Low" not in high.counts
 
 
+def test_manual_branches_stop_even_when_condition_matches() -> None:
+    report = simulate(document(exclusive_body()), variables={"amount": 10}, manual_branches=True)
+
+    assert report.completed is False
+    assert report.decision is not None
+    assert report.decision.reason == "manual"
+    assert {branch.flow_id for branch in report.decision.branches} == {"FLow", "FHigh"}
+
+    chosen = simulate(
+        document(exclusive_body()),
+        variables={"amount": 10},
+        choices={"Split": "FHigh"},
+        manual_branches=True,
+    )
+    assert chosen.completed
+    assert "High" in chosen.counts
+
+
+def test_manual_cycles_ask_again_after_limit() -> None:
+    body = """
+  <bpmn:process id="P">
+    <bpmn:startEvent id="Start"><bpmn:outgoing>F1</bpmn:outgoing></bpmn:startEvent>
+    <bpmn:exclusiveGateway id="Split" name="Повторить?">
+      <bpmn:incoming>F1</bpmn:incoming>
+      <bpmn:incoming>FA</bpmn:incoming>
+      <bpmn:outgoing>FBack</bpmn:outgoing>
+      <bpmn:outgoing>FEnd</bpmn:outgoing>
+    </bpmn:exclusiveGateway>
+    <bpmn:task id="A"><bpmn:incoming>FBack</bpmn:incoming>
+      <bpmn:outgoing>FA</bpmn:outgoing></bpmn:task>
+    <bpmn:endEvent id="End"><bpmn:incoming>FEnd</bpmn:incoming></bpmn:endEvent>
+    <bpmn:sequenceFlow id="F1" sourceRef="Start" targetRef="Split" />
+    <bpmn:sequenceFlow id="FBack" sourceRef="Split" targetRef="A" />
+    <bpmn:sequenceFlow id="FEnd" sourceRef="Split" targetRef="End" />
+    <bpmn:sequenceFlow id="FA" sourceRef="A" targetRef="Split" />
+  </bpmn:process>"""
+
+    once = simulate(
+        document(body),
+        choices={"Split": "FBack"},
+        manual_branches=True,
+        manual_cycles=1,
+    )
+    assert once.completed is False
+    assert once.decision is not None
+    assert once.decision.reason == "manual"
+    assert [step.node_id for step in once.steps] == ["Start", "Split", "A", "Split"]
+
+    twice = simulate(
+        document(body),
+        choices={"Split": "FBack"},
+        manual_branches=True,
+        manual_cycles=2,
+    )
+    assert twice.decision is not None
+    assert [step.node_id for step in twice.steps] == [
+        "Start",
+        "Split",
+        "A",
+        "Split",
+        "A",
+        "Split",
+    ]
+
+
 def script_body(script: str) -> str:
     return f"""
   <bpmn:process id="P" isExecutable="true">
@@ -379,8 +444,148 @@ def test_non_interrupting_boundary_timer_runs_in_parallel() -> None:
     assert report.counts["SubTask"] == 1
     assert report.counts["Late"] == 1
     assert report.tokens_completed == 2
+    assert report.tokens_started == 2
     timeout = next(step for step in report.steps if step.node_id == "Timeout")
     assert timeout.wait_ms == 300_000
+    # Непрерывающее событие отводит отдельный токен: подпроцесс идёт своим.
+    assert timeout.token != next(step for step in report.steps if step.node_id == "Sub").token
+
+
+def task_boundary_body(*, interrupting: bool = True) -> str:
+    cancel = "true" if interrupting else "false"
+    return f"""
+  <bpmn:process id="P" isExecutable="true">
+    <bpmn:startEvent id="Start"><bpmn:outgoing>F1</bpmn:outgoing></bpmn:startEvent>
+    <bpmn:task id="Task" name="Ждать">
+      <bpmn:incoming>F1</bpmn:incoming><bpmn:outgoing>F2</bpmn:outgoing>
+    </bpmn:task>
+    <bpmn:boundaryEvent id="Timeout" name="Просрочено"
+      attachedToRef="Task" cancelActivity="{cancel}">
+      <bpmn:outgoing>BF</bpmn:outgoing>
+      <bpmn:timerEventDefinition><bpmn:timeDuration>PT5M</bpmn:timeDuration>
+      </bpmn:timerEventDefinition>
+    </bpmn:boundaryEvent>
+    <bpmn:task id="Late" name="Эскалация">
+      <bpmn:incoming>BF</bpmn:incoming><bpmn:outgoing>BF2</bpmn:outgoing></bpmn:task>
+    <bpmn:endEvent id="End">
+      <bpmn:incoming>F2</bpmn:incoming><bpmn:incoming>BF2</bpmn:incoming>
+    </bpmn:endEvent>
+    <bpmn:sequenceFlow id="F1" sourceRef="Start" targetRef="Task" />
+    <bpmn:sequenceFlow id="F2" sourceRef="Task" targetRef="End" />
+    <bpmn:sequenceFlow id="BF" sourceRef="Timeout" targetRef="Late" />
+    <bpmn:sequenceFlow id="BF2" sourceRef="Late" targetRef="End" />
+  </bpmn:process>"""
+
+
+def test_boundary_timer_on_task_interrupts_task() -> None:
+    report = simulate(document(task_boundary_body()))
+
+    assert report.completed
+    assert [step.node_id for step in report.steps] == ["Start", "Task", "Timeout", "Late", "End"]
+    assert report.counts["Task"] == 1
+    assert "прерван" in (report.steps[1].message or "")
+
+
+def test_non_interrupting_boundary_timer_on_task_runs_both_paths() -> None:
+    report = simulate(document(task_boundary_body(interrupting=False)))
+
+    assert report.completed
+    ids = [step.node_id for step in report.steps]
+    assert ids[:4] == ["Start", "Task", "Timeout", "Late"]
+    assert report.counts["Task"] == 1
+    assert report.counts["Late"] == 1
+    assert report.counts["End"] == 2
+    assert report.tokens_completed == 2
+    assert report.tokens_started == 2
+    task = next(step for step in report.steps if step.node_id == "Task")
+    late = next(step for step in report.steps if step.node_id == "Late")
+    assert late.token != task.token
+    ends = [step.token for step in report.steps if step.node_id == "End"]
+    assert sorted(ends) == [task.token, late.token]
+
+
+def multi_boundary_body() -> str:
+    return """
+  <bpmn:process id="P" isExecutable="true">
+    <bpmn:startEvent id="Start"><bpmn:outgoing>F1</bpmn:outgoing></bpmn:startEvent>
+    <bpmn:task id="Task" name="Ждать">
+      <bpmn:incoming>F1</bpmn:incoming><bpmn:outgoing>F2</bpmn:outgoing>
+    </bpmn:task>
+    <bpmn:boundaryEvent id="Timeout" name="Просрочено" attachedToRef="Task">
+      <bpmn:outgoing>BF</bpmn:outgoing>
+      <bpmn:timerEventDefinition><bpmn:timeDuration>PT5M</bpmn:timeDuration>
+      </bpmn:timerEventDefinition>
+    </bpmn:boundaryEvent>
+    <bpmn:boundaryEvent id="Reminder" name="Напоминание" attachedToRef="Task"
+      cancelActivity="false">
+      <bpmn:outgoing>RF</bpmn:outgoing>
+      <bpmn:timerEventDefinition><bpmn:timeDuration>PT1M</bpmn:timeDuration>
+      </bpmn:timerEventDefinition>
+    </bpmn:boundaryEvent>
+    <bpmn:task id="Late" name="Эскалация">
+      <bpmn:incoming>BF</bpmn:incoming><bpmn:outgoing>BF2</bpmn:outgoing></bpmn:task>
+    <bpmn:task id="Remind" name="Напомнить">
+      <bpmn:incoming>RF</bpmn:incoming><bpmn:outgoing>RF2</bpmn:outgoing></bpmn:task>
+    <bpmn:endEvent id="End">
+      <bpmn:incoming>F2</bpmn:incoming><bpmn:incoming>BF2</bpmn:incoming>
+      <bpmn:incoming>RF2</bpmn:incoming>
+    </bpmn:endEvent>
+    <bpmn:sequenceFlow id="F1" sourceRef="Start" targetRef="Task" />
+    <bpmn:sequenceFlow id="F2" sourceRef="Task" targetRef="End" />
+    <bpmn:sequenceFlow id="BF" sourceRef="Timeout" targetRef="Late" />
+    <bpmn:sequenceFlow id="BF2" sourceRef="Late" targetRef="End" />
+    <bpmn:sequenceFlow id="RF" sourceRef="Reminder" targetRef="Remind" />
+    <bpmn:sequenceFlow id="RF2" sourceRef="Remind" targetRef="End" />
+  </bpmn:process>"""
+
+
+def test_manual_mode_offers_each_boundary_event() -> None:
+    report = simulate(document(multi_boundary_body()), manual_branches=True)
+
+    assert not report.completed
+    assert report.decision is not None
+    assert report.decision.node_id == "Task#boundary"
+    assert report.decision.reason == "manual"
+    assert [branch.flow_id for branch in report.decision.branches] == [
+        "BF",
+        "RF",
+        "none",
+    ]
+    assert [branch.flow_name for branch in report.decision.branches] == [
+        "Просрочено",
+        "Напоминание",
+        "Не сработало",
+    ]
+
+
+def test_manual_boundary_none_skips_event() -> None:
+    report = simulate(
+        document(multi_boundary_body()),
+        manual_branches=True,
+        choices={"Task#boundary": "none"},
+    )
+
+    assert report.completed
+    assert [step.node_id for step in report.steps] == ["Start", "Task", "End"]
+    assert report.tokens_started == 1
+
+
+def test_manual_boundary_picks_second_event() -> None:
+    report = simulate(
+        document(multi_boundary_body()),
+        manual_branches=True,
+        choices={"Task#boundary": "RF"},
+    )
+
+    assert report.completed
+    ids = [step.node_id for step in report.steps]
+    assert "Remind" in ids and "Late" not in ids
+    assert report.counts["Task"] == 1
+    assert report.counts["End"] == 2
+    assert report.tokens_started == 2
+    task = next(step for step in report.steps if step.node_id == "Task")
+    remind = next(step for step in report.steps if step.node_id == "Remind")
+    assert remind.token != task.token
 
 
 def error_boundary_body(*, boundary: bool = True) -> str:
@@ -558,8 +763,16 @@ def test_bad_condition_and_step_limit_are_reported() -> None:
     <bpmn:sequenceFlow id="F3" sourceRef="B" targetRef="A" />
   </bpmn:process>"""
     )
-    with pytest.raises(SimulationError, match="цикл"):
-        simulate(loop, max_steps=20)
+    report = simulate(loop, max_steps=20)
+
+    # Лимит не прячет журнал: клиент получает 20 шагов и подсказку о цикле.
+    assert report.completed is False
+    assert report.truncated is True
+    assert len(report.steps) == 20
+    assert report.cycle is not None
+    assert report.cycle.node_ids == ["A", "B", "A"]
+    assert report.cycle.start_index == 2
+    assert report.cycle.occurrences >= 2
 
 
 # --- таймеры ---------------------------------------------------------------
@@ -670,6 +883,36 @@ async def test_api_simulate_returns_steps_and_validation_errors(db_client: Async
 
     no_version = await db_client.post(f"{API}/diagrams/missing/simulate", json={})
     assert no_version.status_code == 404
+
+
+async def test_api_simulation_limit_returns_partial_report(db_client: AsyncClient) -> None:
+    loop_body = """
+  <bpmn:process id="P">
+    <bpmn:startEvent id="S"><bpmn:outgoing>F1</bpmn:outgoing></bpmn:startEvent>
+    <bpmn:task id="A"><bpmn:incoming>F1</bpmn:incoming>
+      <bpmn:outgoing>F2</bpmn:outgoing></bpmn:task>
+    <bpmn:task id="B"><bpmn:incoming>F2</bpmn:incoming>
+      <bpmn:outgoing>F3</bpmn:outgoing></bpmn:task>
+    <bpmn:sequenceFlow id="F1" sourceRef="S" targetRef="A" />
+    <bpmn:sequenceFlow id="F2" sourceRef="A" targetRef="B" />
+    <bpmn:sequenceFlow id="F3" sourceRef="B" targetRef="A" />
+  </bpmn:process>"""
+    created = await db_client.post(
+        f"{API}/diagrams", json={"title": "Лимит шагов", "bpmn_xml": xml(loop_body)}
+    )
+    assert created.status_code == 201, created.text
+    diagram: dict[str, Any] = created.json()
+
+    response = await db_client.post(
+        f"{API}/diagrams/{diagram['id']}/simulate", json={"max_steps": 20}
+    )
+
+    assert response.status_code == 200, response.text
+    report = response.json()
+    assert report["truncated"] is True
+    assert report["completed"] is False
+    assert len(report["steps"]) == 20
+    assert report["cycle"]["node_ids"] == ["A", "B", "A"]
 
 
 async def test_api_simulate_reports_unsimulatable_schema(db_client: AsyncClient) -> None:

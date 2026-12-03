@@ -35,6 +35,10 @@ export function SimulationPanel({
   onVariablesChange,
   heatmap,
   onHeatmapChange,
+  manual,
+  onManualChange,
+  manualCycles,
+  onManualCyclesChange,
   onRun,
   onChooseBranch,
   onStep,
@@ -45,6 +49,7 @@ export function SimulationPanel({
   autoLayout,
   variables,
   choices,
+  branchIndex,
 }: {
   report: SimulationReport | null;
   index: number;
@@ -57,6 +62,10 @@ export function SimulationPanel({
   onVariablesChange: (text: string) => void;
   heatmap: boolean;
   onHeatmapChange: (value: boolean) => void;
+  manual: boolean;
+  onManualChange: (value: boolean) => void;
+  manualCycles: number;
+  onManualCyclesChange: (value: number) => void;
   onRun: () => void;
   onChooseBranch: (flowId: string) => void;
   onStep: (index: number) => void;
@@ -67,6 +76,7 @@ export function SimulationPanel({
   autoLayout: boolean;
   variables: Record<string, SimulationVariable>;
   choices: Record<string, string>;
+  branchIndex: number;
 }) {
   const steps = report?.steps ?? [];
   const total = steps.length;
@@ -146,6 +156,36 @@ export function SimulationPanel({
           />
           <span>Тепловая карта</span>
         </label>
+        <label
+          className="simulation-panel__heatmap"
+          title="На каждом шлюзе с несколькими выходами прогон ждёт ваш выбор"
+        >
+          <input
+            type="checkbox"
+            checked={manual}
+            onChange={(event) => onManualChange(event.currentTarget.checked)}
+          />
+          <span>Выбирать ветку вручную</span>
+        </label>
+        <label
+          className="simulation-panel__cycles"
+          title="Сколько раз подряд провести токен по выбранной ветке, прежде чем снова спросить"
+        >
+          <span>Циклов</span>
+          <input
+            type="number"
+            min={1}
+            max={100}
+            value={manualCycles}
+            disabled={!manual}
+            aria-label="Циклов до нового выбора ветки"
+            onChange={(event) =>
+              onManualCyclesChange(
+                Math.min(100, Math.max(1, Math.trunc(Number(event.currentTarget.value) || 1))),
+              )
+            }
+          />
+        </label>
         <label className="simulation-panel__speed">
           <span>Скорость</span>
           <Select value={speed} onChange={(event) => onSpeedChange(Number(event.target.value))}>
@@ -190,19 +230,26 @@ export function SimulationPanel({
       {report?.decision ? (
         <div className="simulation-panel__decision" role="group" aria-label="Выбор ветки симуляции">
           <p className="simulation-panel__hint">
-            {report.decision.reason === 'variables_missing'
-              ? 'Условие ссылается на переменные, которых нет в прогоне.'
-              : report.decision.reason === 'no_match'
-                ? 'Ни одно условие не выполнилось.'
-                : 'У ветвей не заданы условия.'}{' '}
+            {report.decision.reason === 'manual'
+              ? 'Включён ручной выбор ветки.'
+              : report.decision.reason === 'variables_missing'
+                ? 'Условие ссылается на переменные, которых нет в прогоне.'
+                : report.decision.reason === 'no_match'
+                  ? 'Ни одно условие не выполнилось.'
+                  : 'У ветвей не заданы условия.'}{' '}
             Выберите ветку у «{report.decision.node_name || report.decision.node_id}»:
           </p>
           <div className="simulation-panel__branches">
-            {report.decision.branches.map((branch) => (
+            {report.decision.branches.map((branch, branchPosition) => (
               <button
                 key={branch.flow_id}
                 type="button"
-                className="ghost-button ghost-button--small"
+                className={
+                  branchPosition === branchIndex
+                    ? 'ghost-button ghost-button--small ghost-button--active'
+                    : 'ghost-button ghost-button--small'
+                }
+                aria-current={branchPosition === branchIndex ? 'true' : undefined}
                 onClick={() => onChooseBranch(branch.flow_id)}
               >
                 <span>{branch.flow_name || branch.target_name || branch.flow_id}</span>
@@ -213,15 +260,54 @@ export function SimulationPanel({
               </button>
             ))}
           </div>
+          <p className="simulation-panel__hint">
+            ↑/↓ — выбрать ветку, Enter — подтвердить. Пробел — пуск/пауза, ←/→ — шаг по журналу.
+          </p>
         </div>
+      ) : null}
+
+      {report?.cycle ? (
+        <div className="simulation-panel__cycle" role="status" aria-live="polite">
+          <p>
+            <strong>Похоже на цикл.</strong> Прогон остановлен на лимите {report.max_steps} шагов,
+            но журнал сохранён. Повторяется участок ({report.cycle.occurrences} раза):
+          </p>
+          <div className="simulation-panel__cycle-path">
+            {report.cycle.labels.map((label, cycleIndex) => {
+              const stepIndex = report.cycle!.start_index - 1 + cycleIndex;
+              return (
+                <button
+                  key={`${label}-${cycleIndex}`}
+                  type="button"
+                  className="ghost-button ghost-button--small"
+                  title={`Перейти к шагу ${stepIndex + 1}`}
+                  onClick={() => onStep(Math.min(stepIndex, total - 1))}
+                >
+                  {label}
+                </button>
+              );
+            })}
+          </div>
+          <p className="simulation-panel__hint">
+            Цикл может быть задуман. Проверьте условия и поток по умолчанию на шлюзе перед
+            повторяющимся участком; если цикл ожидаем — увеличьте лимит шагов в запросе.
+          </p>
+        </div>
+      ) : report?.truncated ? (
+        <p className="simulation-panel__error" role="status">
+          Прогон остановлен на лимите {report.max_steps} шагов. Повторяющийся участок не найден —
+          возможно, ветвление создало слишком много параллельных токенов.
+        </p>
       ) : null}
 
       {report ? (
         <>
           <p className="simulation-panel__summary" role="status" aria-live="polite">
-            {report.completed
-              ? `Завершено: ${total} шагов, токенов ${report.tokens_completed}/${report.tokens_started}`
-              : `Не завершено: ${total} шагов, токенов ${report.tokens_completed}/${report.tokens_started}`}
+            {report.truncated
+              ? `Остановлено на лимите: ${total} шагов, токенов ${report.tokens_completed}/${report.tokens_started}`
+              : report.completed
+                ? `Завершено: ${total} шагов, токенов ${report.tokens_completed}/${report.tokens_started}`
+                : `Не завершено: ${total} шагов, токенов ${report.tokens_completed}/${report.tokens_started}`}
           </p>
 
           {currentStep ? (
@@ -325,6 +411,8 @@ export function SimulationPanel({
         report={report}
         variables={variables}
         choices={choices}
+        manual={manual}
+        manualCycles={manualCycles}
       />
 
       {autoLayout ? null : (
@@ -349,11 +437,15 @@ function SimulationLibrary({
   report,
   variables,
   choices,
+  manual,
+  manualCycles,
 }: {
   diagramId: string;
   report: SimulationReport | null;
   variables: Record<string, SimulationVariable>;
   choices: Record<string, string>;
+  manual: boolean;
+  manualCycles: number;
 }) {
   const [runs, setRuns] = useState<SimulationRun[]>([]);
   const [cases, setCases] = useState<SimulationTestCase[]>([]);
@@ -404,7 +496,7 @@ function SimulationLibrary({
       if (!report) {
         return;
       }
-      await saveSimulationRun(diagramId, variables, choices);
+      await saveSimulationRun(diagramId, variables, choices, manual, manualCycles);
       await refresh();
     });
 

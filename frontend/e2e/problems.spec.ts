@@ -48,7 +48,7 @@ test('ручной режим проверки: без автозапуска, �
       page.waitForResponse(
         (response) => response.url().includes(`/diagrams/${diagram.id}/validate`) && response.ok(),
       ),
-      page.getByRole('button', { name: 'Проверить схему' }).click(),
+      page.getByRole('button', { name: /^Проблемы/ }).click(),
     ]);
     await expect(status).toContainText('Актуально');
     expect(validationRequests).toHaveLength(1);
@@ -149,9 +149,12 @@ test('ошибка валидации: панель, переход к элем�
 
   try {
     // По умолчанию проверка теперь только по требованию: тесту нужен авторежим.
-    await page.addInitScript(() =>
-      window.localStorage.setItem('bpmn-studio.validation-mode', 'after-save'),
-    );
+    // Рекомендации стиля выключены, иначе у лишней задачи их три и счётчик
+    // перестаёт проверять именно структурные ошибки.
+    await page.addInitScript(() => {
+      window.localStorage.setItem('bpmn-studio.validation-mode', 'after-save');
+      window.localStorage.setItem('bpmn-studio.validation-style', 'off');
+    });
     await page.goto(`/d/${diagram.id}`);
     const task = page.locator('[data-element-id="Task_Unused"]').first();
     await expect(task).toBeVisible();
@@ -168,10 +171,12 @@ test('ошибка валидации: панель, переход к элем�
     await expect(task).toHaveClass(/selected/);
     await expect(page.locator('.inspector--open')).toBeVisible();
 
-    // Панель перекрывает контекстную панель фигуры — закрываем её перед удалением.
+    // Панель перекрывает холст — закрываем её перед удалением.
+    // Выбор находки не открывает context pad, но оставляет задачу выделенной,
+    // поэтому удаляем её клавишей Delete.
     await panel.getByRole('button', { name: 'Закрыть' }).click();
     await expect(panel).toHaveCount(0);
-    await page.locator('.djs-context-pad [data-action="delete"]').click();
+    await page.keyboard.press('Delete');
     await expect(task).toHaveCount(0);
 
     // Автосохранение и проверка не должны блокироваться удалением.
@@ -185,7 +190,7 @@ test('ошибка валидации: панель, переход к элем�
       page.waitForResponse(
         (response) => response.url().includes(`/diagrams/${diagram.id}/validate`) && response.ok(),
       ),
-      page.getByRole('button', { name: 'Проверить схему' }).click(),
+      reopened.getByRole('button', { name: 'Проверить' }).click(),
     ]);
 
     await expect(reopened.getByText('Проблем не найдено.')).toBeVisible();

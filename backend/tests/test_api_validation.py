@@ -60,6 +60,60 @@ async def test_include_limits_rule_categories(db_client: AsyncClient) -> None:
     assert unknown.json()["detail"]["code"] == "UnknownValidationCategory"
 
 
+async def test_style_rules_can_be_included_and_switched_off(db_client: AsyncClient) -> None:
+    diagram = await _create(db_client, gateway_errors_xml())
+
+    styled = await db_client.post(f"{API}/diagrams/{diagram['id']}/validate?include=style")
+    assert styled.status_code == 200
+    assert styled.json()["findings"]
+    assert all(item["rule_id"].startswith("BPMN-STYLE-") for item in styled.json()["findings"])
+
+    off = await db_client.post(f"{API}/diagrams/{diagram['id']}/validate?include=style&style=off")
+    assert off.json()["findings"] == []
+
+    strict = await db_client.post(
+        f"{API}/diagrams/{diagram['id']}/validate?include=style&strict=true"
+    )
+    assert strict.json()["findings"]
+    assert all(item["severity"] == "warning" for item in strict.json()["findings"])
+    assert strict.json()["valid"] is True
+
+    target = styled.json()["findings"][0]["rule_id"]
+    without_one = await db_client.post(
+        f"{API}/diagrams/{diagram['id']}/validate?include=style&style_disabled={target}"
+    )
+    remaining = {item["rule_id"] for item in without_one.json()["findings"]}
+    assert target not in remaining
+
+
+async def test_gateway_branch_condition_can_be_checked_by_name(
+    db_client: AsyncClient,
+) -> None:
+    diagram = await _create(db_client, gateway_errors_xml())
+
+    response = await db_client.post(
+        f"{API}/diagrams/{diagram['id']}/validate?include=gateway&branch_condition=name"
+    )
+
+    assert response.status_code == 200
+    findings = [
+        item for item in response.json()["findings"] if item["rule_id"] == "BPMN-GATEWAY-001"
+    ]
+    assert {item["element_id"] for item in findings} == {"Flow_A", "Flow_B"}
+    assert all("нет названия" in item["message"] for item in findings)
+
+
+async def test_rules_catalog_has_style_descriptions(db_client: AsyncClient) -> None:
+    response = await db_client.get(f"{API}/diagrams/validation/rules")
+
+    assert response.status_code == 200
+    rules = {item["rule_id"]: item for item in response.json()}
+    assert "BPMN-STYLE-003" in rules
+    assert rules["BPMN-STYLE-003"]["title"]
+    assert rules["BPMN-STYLE-003"]["description"]
+    assert rules["BPMN-STYLE-003"]["group"] == "tasks"
+
+
 async def test_post_validate_missing_diagram_is_404(db_client: AsyncClient) -> None:
     response = await db_client.post(f"{API}/diagrams/nope/validate")
 
@@ -126,6 +180,7 @@ async def test_put_returns_validation_headers(db_client: AsyncClient) -> None:
     assert response.status_code == 200
     assert int(response.headers["X-Validation-Errors"]) >= 1
     assert int(response.headers["X-Validation-Warnings"]) >= 1
+    assert int(response.headers["X-Validation-Hints"]) >= 1
 
 
 async def test_put_still_saves_with_validation_errors(db_client: AsyncClient) -> None:
@@ -161,6 +216,7 @@ async def test_docx_report_contains_findings(db_client: AsyncClient) -> None:
     assert "Отчёт о проверке процесса" in text
     assert "Проверка шлюзов" in text
     assert "BPMN-GATEWAY-001" in table_text
+    assert "Рекомендация" in table_text
 
 
 async def test_openapi_documents_validate_contract(client: AsyncClient) -> None:

@@ -46,6 +46,17 @@ describe('validateCombo', () => {
     expect(validateCombo('f2')).toBeNull();
     expect(validateCombo('delete')).toBeNull();
     expect(validateCombo('space')).toBeNull();
+    expect(validateCombo('f', 'toggleDefaultFlow')).toBeNull();
+    expect(validateCombo('f', 'save')).toContain('модификатор');
+  });
+
+  it('новые горячие клавиши заданы по умолчанию', () => {
+    expect(DEFAULT_SHORTCUTS.validate).toBe('mod+q');
+    expect(DEFAULT_SHORTCUTS.toggleDefaultFlow).toBe('f');
+    expect(DEFAULT_SHORTCUTS.simulation).toBe('alt+q');
+    expect(DEFAULT_SHORTCUTS.simulationRestart).toBe('alt+shift+q');
+    expect(DEFAULT_SHORTCUTS.autoLayout).toBe('alt+a');
+    expect(DEFAULT_SHORTCUTS.comments).toBe('alt+c');
   });
 });
 

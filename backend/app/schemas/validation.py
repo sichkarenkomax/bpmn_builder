@@ -34,6 +34,19 @@ class Finding(BaseModel):
     hint: str | None = Field(default=None, max_length=2000)
 
 
+class RuleInfo(BaseModel):
+    """Описание правила для панели проблем и настроек набора (2.5.3)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    rule_id: str = Field(pattern=RULE_ID_PATTERN, max_length=64)
+    category: str = Field(min_length=1, max_length=32)
+    default_severity: Severity
+    title: str = Field(min_length=1, max_length=200)
+    description: str = Field(min_length=1, max_length=2000)
+    group: str | None = Field(default=None, max_length=64)
+
+
 class ValidationSummary(BaseModel):
     """Счётчики по severity. `errors` определяет `valid`."""
 
@@ -96,6 +109,7 @@ class ValidationReport(BaseModel):
 
 __all__ = [
     "Finding",
+    "RuleInfo",
     "Severity",
     "ValidationReport",
     "ValidationSummary",

@@ -15,7 +15,7 @@ type VariableValue = bool | int | float | str
 
 SimulationStepAction = Literal["completed", "waiting"]
 
-SimulationDecisionReason = Literal["no_conditions", "variables_missing", "no_match"]
+SimulationDecisionReason = Literal["manual", "no_conditions", "variables_missing", "no_match"]
 
 
 class SimulationRequest(BaseModel):
@@ -28,6 +28,12 @@ class SimulationRequest(BaseModel):
     #: не задано или его нельзя вычислить.
     choices: dict[str, str] = Field(default_factory=dict)
     max_steps: int = Field(default=500, ge=1, le=5000)
+    #: Останавливаться на каждом разветвлении и ждать выбора ветки в панели,
+    #: даже если условие позволяет выбрать её автоматически.
+    manual_branches: bool = False
+    #: Сколько раз подряд применять ручной выбор к одному шлюзу, прежде чем
+    #: снова спросить ветку. Так цикл в ручном режиме не упирается в лимит шагов.
+    manual_cycles: int = Field(default=1, ge=1, le=100)
 
 
 class SimulationStep(BaseModel):
@@ -77,6 +83,24 @@ class SimulationDecision(BaseModel):
     branches: list[SimulationBranch] = Field(min_length=1)
 
 
+class SimulationCycle(BaseModel):
+    """Повторяющийся участок пути токена — безопасная подсказка о цикле.
+
+    Это не утверждение об ошибке схемы: цикл может быть задуман. Движок лишь
+    показывает, где токен ходит по кругу, чтобы лимит шагов не был тупиком.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    #: Узлы цикла в порядке прохождения; последний совпадает с первым.
+    node_ids: list[str] = Field(min_length=2)
+    labels: list[str] = Field(min_length=2)
+    #: Номер шага, с которого начинается показанный участок.
+    start_index: int = Field(ge=1)
+    #: Сколько раз участок успел повториться в журнале.
+    occurrences: int = Field(ge=2)
+
+
 class SimulationReport(BaseModel):
     """Результат прогона; ошибки структуры приходят как 400, а не как отчёт."""
 
@@ -92,6 +116,10 @@ class SimulationReport(BaseModel):
     max_steps: int = Field(ge=1)
     #: Если задано, прогон ждёт ручного выбора ветки и продолжается с `choices`.
     decision: SimulationDecision | None = None
+    #: Движок остановился на `max_steps`, не пройдя очередь токенов.
+    truncated: bool = False
+    #: Если прогон упирался в лимит, здесь повторяющийся участок пути.
+    cycle: SimulationCycle | None = None
 
 
 class SimulationRunCreate(SimulationRequest):
@@ -183,6 +211,7 @@ class TestCaseResult(BaseModel):
 __all__ = [
     "SIMULATION_SCHEMA_VERSION",
     "SimulationBranch",
+    "SimulationCycle",
     "SimulationDecision",
     "SimulationDecisionReason",
     "SimulationReport",

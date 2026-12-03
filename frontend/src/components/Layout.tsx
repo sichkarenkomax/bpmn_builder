@@ -119,9 +119,23 @@ export function Layout() {
   return (
     <div className={`app-shell${editorFocus ? ' app-shell--editor' : ''}`}>
       <aside className="app-rail" aria-label="Основная навигация">
-        <Link className="app-rail__brand" to="/" aria-label="BPMN Studio — на главную">
+        <Link className="app-rail__brand" to="/" aria-label="FLOC — Flow Composer, на главную">
           <span className="app-rail__mark" aria-hidden="true">
-            ⌁
+            {/* Знак FLOC: «F» из потока — ствол, ветка со стрелкой и узел. */}
+            <svg viewBox="0 0 32 32" width="24" height="24" focusable="false">
+              <rect x="8" y="7" width="3" height="18" rx="1.5" fill="currentColor" />
+              <rect x="8" y="7" width="11" height="3" rx="1.5" fill="currentColor" />
+              <path
+                d="M19.5 5.5 23 9l-3.5 3.5"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2.8"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              />
+              <rect x="8" y="14.5" width="7.5" height="3" rx="1.5" fill="currentColor" />
+              <circle cx="18.5" cy="16" r="1.9" fill="currentColor" />
+            </svg>
           </span>
         </Link>
 
@@ -185,8 +199,8 @@ export function Layout() {
       <div className="app-frame">
         <header className="app-topbar">
           <nav className="app-topbar__crumbs" aria-label="Хлебные крошки">
-            <Link className="app-topbar__root" to="/">
-              BPMN Studio
+            <Link className="app-topbar__root" to="/" title="FLOC — Flow Composer">
+              FLOC
             </Link>
             <span className="app-topbar__separator" aria-hidden="true">
               /

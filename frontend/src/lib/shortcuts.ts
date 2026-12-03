@@ -18,6 +18,10 @@ export type ShortcutAction =
   | 'editLabel'
   | 'changeType'
   | 'toggleDefaultFlow'
+  | 'simulation'
+  | 'simulationRestart'
+  | 'autoLayout'
+  | 'comments'
   | 'settings';
 
 export type ShortcutGroup = 'Файл' | 'Правка' | 'Вид' | 'Элемент';
@@ -31,7 +35,7 @@ export interface ShortcutDefinition {
 
 export const SHORTCUT_DEFINITIONS: readonly ShortcutDefinition[] = [
   { action: 'save', label: 'Сохранить', group: 'Файл', combo: 'mod+s' },
-  { action: 'validate', label: 'Проверить схему', group: 'Файл', combo: 'mod+shift+v' },
+  { action: 'validate', label: 'Проверить схему', group: 'Файл', combo: 'mod+q' },
   { action: 'undo', label: 'Отменить', group: 'Правка', combo: 'mod+z' },
   { action: 'redo', label: 'Повторить', group: 'Правка', combo: 'mod+y' },
   { action: 'copy', label: 'Копировать', group: 'Правка', combo: 'mod+c' },
@@ -50,8 +54,22 @@ export const SHORTCUT_DEFINITIONS: readonly ShortcutDefinition[] = [
     action: 'toggleDefaultFlow',
     label: 'Поток по умолчанию',
     group: 'Элемент',
-    combo: 'shift+d',
+    combo: 'f',
   },
+  { action: 'simulation', label: 'Запустить симуляцию', group: 'Вид', combo: 'alt+q' },
+  {
+    action: 'simulationRestart',
+    label: 'Перезапустить симуляцию',
+    group: 'Вид',
+    combo: 'alt+shift+q',
+  },
+  {
+    action: 'autoLayout',
+    label: 'Автоположение панелей',
+    group: 'Вид',
+    combo: 'alt+a',
+  },
+  { action: 'comments', label: 'Показать комментарии', group: 'Вид', combo: 'alt+c' },
   { action: 'settings', label: 'Настройки', group: 'Вид', combo: 'mod+/' },
 ];
 
@@ -173,7 +191,7 @@ export function normalizeCombo(input: string): string | null {
 }
 
 /** Ошибка валидации или null, если комбинация допустима. */
-export function validateCombo(combo: string): string | null {
+export function validateCombo(combo: string, action?: ShortcutAction): string | null {
   const normalized = normalizeCombo(combo);
   if (!normalized) {
     return 'Нужна клавиша или комбинация клавиш';
@@ -195,6 +213,11 @@ export function validateCombo(combo: string): string | null {
   ].includes(key);
 
   if (!hasModifier && !isFunctionKey && !isNamedKey) {
+    // У «Потока по умолчанию» исторически одиночная F: разрешаем букву
+    // только этому действию, чтобы не открывать весь алфавит для остальных.
+    if (action === 'toggleDefaultFlow' && /^[a-z]$/.test(key)) {
+      return null;
+    }
     return 'Без модификатора можно только F1–F12 и служебные клавиши';
   }
   return null;
@@ -282,7 +305,7 @@ export function mergeShortcuts(stored: unknown): ShortcutMap {
     if (typeof value !== 'string') {
       continue;
     }
-    if (validateCombo(value) !== null) {
+    if (validateCombo(value, definition.action) !== null) {
       continue;
     }
     const normalized = normalizeCombo(value);

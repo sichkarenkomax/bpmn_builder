@@ -442,6 +442,7 @@ export function applyStyleToGfx(
   gfx: SVGGElement | undefined,
   carrier: ExtendedStyleCarrier | undefined,
   type = '',
+  options: { boundaryInterrupting?: boolean } = {},
 ): void {
   if (!gfx) {
     return;
@@ -497,7 +498,25 @@ export function applyStyleToGfx(
   for (const child of gfx.querySelectorAll<SVGElement>('.djs-visual > *')) {
     if (child instanceof SVGElement) {
       child.style.strokeWidth = Number.isFinite(width) ? String(width) : '';
-      if (dash !== undefined) {
+      if (type === 'bpmn:BoundaryEvent') {
+        // Пунктир — только у окружности события, не у значка внутри: иконка
+        // таймера/ошибки/сообщения должна оставаться целой.
+        if (child.tagName !== 'circle') {
+          continue;
+        }
+        // Пунктир непрерывающего граничного события — часть нотации, а не
+        // ручной стиль. Возвращаем его даже если слой стилей или тема уже
+        // успели сбросить stroke-dasharray. Явные dashed/dotted важнее.
+        if (dash !== undefined && style.strokeStyle !== 'solid') {
+          child.style.strokeDasharray = dash;
+        } else if (options.boundaryInterrupting === false) {
+          child.style.strokeDasharray = '6';
+        } else if (options.boundaryInterrupting === true) {
+          child.style.strokeDasharray = '';
+        } else if (style.strokeStyle === 'solid') {
+          child.style.strokeDasharray = 'none';
+        }
+      } else if (dash !== undefined) {
         child.style.strokeDasharray = dash;
       } else if (type !== 'bpmn:Group') {
         // У группы пунктир задаёт сам bpmn-js; не сбрасываем его без явного

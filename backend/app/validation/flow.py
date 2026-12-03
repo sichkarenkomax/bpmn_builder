@@ -69,9 +69,19 @@ def _process_id(context: RuleContext, node: Node) -> str:
     return ""
 
 
-@default_registry.rule("BPMN-GATEWAY-001", category="gateway")
+@default_registry.rule(
+    "BPMN-GATEWAY-001",
+    category="gateway",
+    title="Ветка шлюза определена",
+    description=(
+        "У каждой не-default ветки шлюза должно быть условие или название — "
+        "в зависимости от режима проверки в настройках. Иначе ветку нельзя "
+        "отличить от остальных ни при чтении, ни при исполнении."
+    ),
+)
 def gateway_branch_without_condition(context: RuleContext) -> list[Finding]:
     findings: list[Finding] = []
+    by_name = context.gateway_branch_condition == "name"
     for node in context.nodes_by_id.values():
         if node.type not in _SPLIT_GATEWAYS:
             continue
@@ -79,7 +89,22 @@ def gateway_branch_without_condition(context: RuleContext) -> list[Finding]:
         if len(flows) < 2:
             continue
         for flow in flows:
-            if flow.id == node.default_flow or flow.condition:
+            if flow.id == node.default_flow:
+                continue
+            if by_name:
+                if flow.name and flow.name.strip():
+                    continue
+                findings.append(
+                    _finding(
+                        "BPMN-GATEWAY-001",
+                        f"у ветки {_labelled(node)} нет названия",
+                        element_id=flow.id,
+                        element_name=flow.name,
+                        hint="назовите поток или назначьте его потоком по умолчанию",
+                    )
+                )
+                continue
+            if flow.condition:
                 continue
             findings.append(
                 _finding(

@@ -67,6 +67,17 @@ def test_rules_can_be_disabled_and_severity_overridden() -> None:
     )
 
 
+def test_gateway_branch_condition_mode_is_configurable() -> None:
+    config = parse_rule_config({"gateway": {"branch_condition": "name"}})
+
+    assert config.errors == ()
+    assert config.gateway_branch_condition == "name"
+    assert build_engine(config).options.gateway_branch_condition == "name"
+
+    broken = parse_rule_config({"gateway": {"branch_condition": "magic"}})
+    assert broken.errors
+
+
 def test_unknown_rule_code_is_config_warning() -> None:
     config = parse_rule_config({"rules": {"BPMN-UNKNOWN-999": {"enabled": False}}})
 

@@ -520,9 +520,9 @@ test('поток по умолчанию из ПКМ и сброс размер�
     xml = await (await request.get(`${API}/diagrams/${diagram.id}/bpmn`)).text();
     expect(xml).not.toContain('default="Flow_a"');
 
-    // Горячая клавиша Shift+D назначает поток по умолчанию.
+    // Горячая клавиша F назначает поток по умолчанию.
     await clickConnection(page, 'Flow_b');
-    await page.keyboard.press('Shift+D');
+    await page.keyboard.press('f');
     await saveDiagram(page, diagram.id);
     xml = await (await request.get(`${API}/diagrams/${diagram.id}/bpmn`)).text();
     expect(xml).toContain('default="Flow_b"');

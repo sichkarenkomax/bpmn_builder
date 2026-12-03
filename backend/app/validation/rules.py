@@ -12,7 +12,11 @@ import networkx as nx
 from app.bpmn.model import BpmnDocument, Flow, Node, Process
 from app.schemas.validation import RULE_ID_PATTERN, Finding, Severity
 
-RuleCategory = Literal["structure", "gateway", "event", "lane"]
+RuleCategory = Literal["structure", "gateway", "event", "lane", "style"]
+
+#: Чем считать заполненную ветку: `expression` — conditionExpression,
+#: `name` — название sequenceFlow. Настраивается в конфиге и запросе.
+BranchConditionMode = Literal["expression", "name"]
 
 RuleCheck = Callable[["RuleContext"], Iterable[Finding]]
 
@@ -31,6 +35,8 @@ class RuleContext:
     processes: Mapping[str, Process]
     nodes_by_id: Mapping[str, Node]
     flows_by_id: Mapping[str, Flow]
+    #: Как проверять «ветку без условия» — задача 2.5.3 / настройка 2.5.
+    gateway_branch_condition: BranchConditionMode = "expression"
 
     def node(self, element_id: str | None) -> Node | None:
         if element_id is None:
@@ -47,12 +53,19 @@ class RuleContext:
 
 @dataclass(frozen=True, slots=True)
 class Rule:
-    """Одно правило с неизменным кодом и категорией."""
+    """Одно правило с неизменным кодом и категорией.
+
+    `title`, `description` и `group` — только метаданные для панели проблем и
+    настроек набора: на выполнение правила они не влияют.
+    """
 
     rule_id: str
     category: RuleCategory
     default_severity: Severity
     check: RuleCheck
+    title: str | None = None
+    description: str | None = None
+    group: str | None = None
 
     def __post_init__(self) -> None:
         if re.fullmatch(RULE_ID_PATTERN, self.rule_id) is None:
@@ -84,6 +97,9 @@ class RuleRegistry:
         *,
         category: RuleCategory,
         severity: Severity = "error",
+        title: str | None = None,
+        description: str | None = None,
+        group: str | None = None,
     ) -> Callable[[RuleCheck], RuleCheck]:
         """Декоратор: `@registry.rule("BPMN-STRUCT-001", category="structure")`."""
 
@@ -94,6 +110,9 @@ class RuleRegistry:
                     category=category,
                     default_severity=severity,
                     check=check,
+                    title=title,
+                    description=description,
+                    group=group,
                 )
             )
             return check
@@ -131,6 +150,7 @@ default_registry = RuleRegistry()
 
 
 __all__ = [
+    "BranchConditionMode",
     "Rule",
     "RuleCategory",
     "RuleCheck",

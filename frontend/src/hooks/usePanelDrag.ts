@@ -1,5 +1,6 @@
 import {
   useEffect,
+  useLayoutEffect,
   useRef,
   useState,
   type MouseEvent as ReactMouseEvent,
@@ -41,6 +42,37 @@ interface ResizeState {
 
 const MIN_WIDTH = 240;
 const MIN_HEIGHT = 120;
+const STACK_GAP = 8;
+
+interface StackEntry {
+  top: number;
+  height: number;
+}
+
+/** Первые позиции панелей в колонке: общие для всех хуков одной схемы. */
+const stacks = new Map<string, Map<string, StackEntry>>();
+
+function stackFor(scope: string): Map<string, StackEntry> {
+  let stack = stacks.get(scope);
+  if (!stack) {
+    stack = new Map();
+    stacks.set(scope, stack);
+  }
+  return stack;
+}
+
+function nextStackTop(scope: string, name: string): number {
+  const stack = stackFor(scope);
+  const existing = stack.get(name);
+  if (existing) {
+    return existing.top;
+  }
+  let top = 0;
+  for (const entry of stack.values()) {
+    top = Math.max(top, entry.top + entry.height + STACK_GAP);
+  }
+  return top;
+}
 
 function clamp(value: number, min: number, max: number): number {
   return Math.min(Math.max(value, min), Math.max(min, max));
@@ -59,6 +91,7 @@ export function usePanelDrag(name: string, scope: string, auto: boolean) {
   const layoutRef = useRef(layout);
   const [dragging, setDragging] = useState(false);
   const [resizing, setResizing] = useState(false);
+  const [stackTop, setStackTop] = useState(0);
   const dragRef = useRef<DragState | null>(null);
   const resizeRef = useRef<ResizeState | null>(null);
 
@@ -78,6 +111,28 @@ export function usePanelDrag(name: string, scope: string, auto: boolean) {
     layoutRef.current = next;
     setLayout(next);
   }, [auto]);
+
+  // Автоположение оставляет панели в потоке. Ручной режим вынимает каждую
+  // панель из потока: изменение размера или закрытие одной больше не сдвигает
+  // соседние. Позиция фиксируется при открытии и потом не пересчитывается.
+  useLayoutEffect(() => {
+    const node = panelRef.current;
+    if (!node || auto) {
+      return;
+    }
+    const top = nextStackTop(scope, name);
+    const stack = stackFor(scope);
+    if (!stack.has(name)) {
+      stack.set(name, { top, height: node.getBoundingClientRect().height });
+    }
+    setStackTop(top);
+    return () => {
+      stack.delete(name);
+      if (stack.size === 0) {
+        stacks.delete(scope);
+      }
+    };
+  }, [auto, name, scope]);
 
   const canvasBounds = () => {
     const node = panelRef.current;
@@ -202,6 +257,12 @@ export function usePanelDrag(name: string, scope: string, auto: boolean) {
     }
     resizeRef.current = null;
     setResizing(false);
+    // Высота нужна только для следующей панели, открытой ниже; уже открытые
+    // панели не сдвигаются.
+    const entry = stackFor(scope).get(name);
+    if (entry && panelRef.current) {
+      entry.height = panelRef.current.getBoundingClientRect().height;
+    }
     savePanelLayout(scope, name, layoutRef.current);
   };
 
@@ -210,6 +271,14 @@ export function usePanelDrag(name: string, scope: string, auto: boolean) {
     dragging,
     resizing,
     panelStyle: {
+      ...(auto
+        ? {}
+        : {
+            position: 'absolute' as const,
+            top: stackTop,
+            right: 0,
+            left: 'auto' as const,
+          }),
       transform:
         auto || (layout.x === 0 && layout.y === 0)
           ? undefined
