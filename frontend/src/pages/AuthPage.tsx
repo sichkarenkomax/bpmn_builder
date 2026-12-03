@@ -53,7 +53,7 @@ export function AuthPage() {
     <section className="page page--centered auth-page">
       <div className="auth-card">
         <header className="auth-card__head">
-          <span className="page-head__eyebrow">BPMN Studio</span>
+          <span className="page-head__eyebrow">FLOC — Flow Composer</span>
           <h1 className="page-head__title">{mode === 'login' ? 'Вход' : 'Регистрация'}</h1>
           <p className="page-head__subtitle">
             {mode === 'login'

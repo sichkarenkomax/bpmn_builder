@@ -1,7 +1,12 @@
-# BPMN Studio
+<p align="center">
+  <img src="docs/assets/logo.svg" alt="FLOC — Flow Composer" width="300" />
+</p>
+
+# FLOC — Flow Composer
 
 Редактор BPMN-схем: цветное моделирование как в Bizagi, проверки, прогон токена и
-совместная работа как в StormBPM. План и статусы — в [docs/ROADMAP.md](docs/ROADMAP.md).
+совместная работа как в StormBPM. FLOC расшифровывается как **Flow Composer** —
+компоновщик потоков. План и статусы — в [docs/ROADMAP.md](docs/ROADMAP.md).
 
 Текущее состояние: **v0.3** — исполняемая симуляция токена. Помимо редактора с
 оформлением, документацией и комментариями, экспорта в 8 форматов и проверки схемы
@@ -10,7 +15,7 @@
 прогонов и тест-кейсы с pass/fail. Тег `v0.3` ставится после приёмки на живом стеке —
 статус в [docs/ROADMAP.md](docs/ROADMAP.md).
 
-![Демо BPMN Studio: редактор, этапы внутри пула и экспорт](docs/assets/demo.gif)
+![Демо FLOC: редактор, этапы внутри пула и экспорт](docs/assets/demo.gif)
 
 ## Быстрый старт
 

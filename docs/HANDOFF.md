@@ -28,7 +28,7 @@
 
 - База сессий: `/root/.local/share/opencode/opencode.db` (SQLite, режим WAL; читать только на чтение,
   чтобы не мешать живому процессу: `sqlite3.connect('file:...?mode=ro', uri=True)`).
-- Проект BPMN Studio: `project.id = 570f31126f2ae4d1b3adee6c7ea2f76572f473de`
+- Проект FLOC (бывш. BPMN Studio): `project.id = 570f31126f2ae4d1b3adee6c7ea2f76572f473de`
   (`project.worktree = /home/projects/bpmnSoft`).
 - Сессии по проекту:
   - `ses_e2f2c27c5ffewr7oib9iRByJKb` — 12.11 20:35, старт «Нужна софтина…»; оборвалась

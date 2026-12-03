@@ -72,9 +72,15 @@ code {
 }
 
 .app-rail__mark {
+  display: grid;
+  place-items: center;
   font-size: 24px;
   line-height: 1;
   transform: translateY(-1px);
+}
+
+.app-rail__mark svg {
+  display: block;
 }
 
 .app-rail__nav {

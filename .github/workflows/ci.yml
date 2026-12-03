@@ -98,6 +98,6 @@ jobs:
       - name: Проверить docker-compose
         run: docker compose config --quiet
       - name: Собрать образ бэкенда
-        run: docker build -t bpmn-studio-backend:ci ./backend
+        run: docker build -t floc-bpmn-backend:ci ./backend
       - name: Собрать образ фронтенда
-        run: docker build -t bpmn-studio-frontend:ci ./frontend
+        run: docker build -t floc-bpmn-frontend:ci ./frontend

@@ -3,7 +3,7 @@ import { expect, test } from '@playwright/test';
 test('оболочка: навигация, хлебные крошки и активный пункт', async ({ page }) => {
   await page.goto('/');
 
-  await expect(page.getByRole('link', { name: 'BPMN Studio — на главную' })).toBeVisible();
+  await expect(page.getByRole('link', { name: 'FLOC — Flow Composer, на главную' })).toBeVisible();
   await expect(page.locator('.app-topbar__current')).toHaveText('Диаграммы');
   await expect(page.getByRole('link', { name: 'Диаграммы' })).toHaveAttribute(
     'aria-current',
@@ -15,7 +15,7 @@ test('оболочка: навигация, хлебные крошки и ак�
   await expect(page.locator('.app-topbar__current')).toHaveText('Новая диаграмма');
   await expect(page.getByRole('link', { name: 'Новая' })).toHaveAttribute('aria-current', 'page');
 
-  await page.getByRole('link', { name: 'BPMN Studio — на главную' }).click();
+  await page.getByRole('link', { name: 'FLOC — Flow Composer, на главную' }).click();
   await expect(page).toHaveURL(/\/$/);
   await expect(page.locator('.app-topbar__current')).toHaveText('Диаграммы');
 });

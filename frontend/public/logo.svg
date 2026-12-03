@@ -1,0 +1,49 @@
+<svg
+  xmlns="http://www.w3.org/2000/svg"
+  viewBox="0 0 260 64"
+  width="260"
+  height="64"
+  role="img"
+  aria-label="FLOC — Flow Composer"
+>
+  <defs>
+    <linearGradient id="floc-tile" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#345fe8" />
+      <stop offset="1" stop-color="#7c9fff" />
+    </linearGradient>
+  </defs>
+  <rect width="64" height="64" rx="14" fill="url(#floc-tile)" />
+  <rect x="19" y="17" width="6" height="30" rx="3" fill="#fff" />
+  <rect x="19" y="17" width="22" height="6" rx="3" fill="#fff" />
+  <path
+    d="M42 13.5 49 20l-7 6.5"
+    fill="none"
+    stroke="#fff"
+    stroke-width="5.5"
+    stroke-linecap="round"
+    stroke-linejoin="round"
+  />
+  <rect x="19" y="29" width="15" height="6" rx="3" fill="#fff" />
+  <circle cx="41" cy="32" r="3.6" fill="#fff" />
+  <text
+    x="80"
+    y="33"
+    fill="#0f172a"
+    font-family="'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif"
+    font-size="27"
+    font-weight="700"
+    letter-spacing="3"
+  >
+    FLOC
+  </text>
+  <text
+    x="81"
+    y="51"
+    fill="#475569"
+    font-family="'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif"
+    font-size="13"
+    letter-spacing="1.2"
+  >
+    Flow Composer
+  </text>
+</svg>
