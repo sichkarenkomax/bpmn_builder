@@ -36,12 +36,10 @@ function DiagramHeader({
   meta,
   draft,
   onOpenSettings,
-  onCheck,
 }: {
   meta: DiagramSummary;
   draft: MetaDraft;
   onOpenSettings: () => void;
-  onCheck: () => void;
 }) {
   return (
     <div className="page-head page-head--diagram">
@@ -61,14 +59,6 @@ function DiagramHeader({
         </p>
       </div>
       <div className="page-head__actions">
-        <button
-          type="button"
-          className="btn btn--ghost"
-          aria-label="Проверить схему"
-          onClick={onCheck}
-        >
-          Проверить
-        </button>
         <button type="button" className="btn btn--ghost" onClick={onOpenSettings}>
           Настройки схемы
         </button>
@@ -120,12 +110,7 @@ function DiagramWorkspace({ meta, xml }: { meta: DiagramSummary; xml: string }) 
 
   return (
     <>
-      <DiagramHeader
-        meta={meta}
-        draft={draft}
-        onOpenSettings={() => setSettingsOpen(true)}
-        onCheck={() => setValidateSignal((value) => value + 1)}
-      />
+      <DiagramHeader meta={meta} draft={draft} onOpenSettings={() => setSettingsOpen(true)} />
       <DiagramEditor
         diagramId={meta.id}
         ownerId={meta.owner_id}
@@ -135,6 +120,7 @@ function DiagramWorkspace({ meta, xml }: { meta: DiagramSummary; xml: string }) 
         onSettingsOpen={() => setSettingsOpen(true)}
         onSettingsClose={() => setSettingsOpen(false)}
         validateSignal={validateSignal}
+        onCheck={() => setValidateSignal((value) => value + 1)}
         metaDraft={draft}
         metaSaving={saving}
         metaError={error}

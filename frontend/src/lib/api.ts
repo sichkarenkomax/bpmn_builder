@@ -71,6 +71,26 @@ export interface ValidationReport {
   config_errors?: string[];
 }
 
+export interface ValidationRuleInfo {
+  rule_id: string;
+  category: string;
+  default_severity: ValidationFinding['severity'];
+  title: string;
+  description: string;
+  group: string | null;
+}
+
+export interface ValidationOptions {
+  /** Разово включить или выключить набор рекомендаций. */
+  style?: 'on' | 'off';
+  /** Разово перевести рекомендации в предупреждения. */
+  strict?: boolean;
+  /** Разово отключить отдельные рекомендации BPMN-STYLE-*. */
+  styleDisabled?: string[];
+  /** Чем проверять ветку BPMN-GATEWAY-001: условием или названием. */
+  branchCondition?: 'expression' | 'name';
+}
+
 export interface AuthUser {
   id: string;
   email: string | null;
@@ -268,8 +288,33 @@ export function fetchVersions(id: string, signal?: AbortSignal): Promise<Version
   return request<VersionSummary[]>(`/diagrams/${id}/versions?limit=20`, { signal });
 }
 
-export function fetchValidation(id: string, signal?: AbortSignal): Promise<ValidationReport> {
-  return request<ValidationReport>(`/diagrams/${id}/validate`, { method: 'POST', signal });
+export function fetchValidation(
+  id: string,
+  signal?: AbortSignal,
+  options: ValidationOptions = {},
+): Promise<ValidationReport> {
+  const query = new URLSearchParams();
+  if (options.style) {
+    query.set('style', options.style);
+  }
+  if (options.strict !== undefined) {
+    query.set('strict', String(options.strict));
+  }
+  if (options.styleDisabled && options.styleDisabled.length > 0) {
+    query.set('style_disabled', options.styleDisabled.join(','));
+  }
+  if (options.branchCondition) {
+    query.set('branch_condition', options.branchCondition);
+  }
+  const suffix = query.size > 0 ? `?${query.toString()}` : '';
+  return request<ValidationReport>(`/diagrams/${id}/validate${suffix}`, {
+    method: 'POST',
+    signal,
+  });
+}
+
+export function fetchValidationRules(signal?: AbortSignal): Promise<ValidationRuleInfo[]> {
+  return request<ValidationRuleInfo[]>('/diagrams/validation/rules', { signal });
 }
 
 export type SimulationVariable = boolean | number | string;
@@ -302,8 +347,15 @@ export interface SimulationDecision {
   node_id: string;
   node_name: string | null;
   node_type: string;
-  reason: 'no_conditions' | 'variables_missing' | 'no_match';
+  reason: 'manual' | 'no_conditions' | 'variables_missing' | 'no_match';
   branches: SimulationBranch[];
+}
+
+export interface SimulationCycle {
+  node_ids: string[];
+  labels: string[];
+  start_index: number;
+  occurrences: number;
 }
 
 export interface SimulationReport {
@@ -315,6 +367,8 @@ export interface SimulationReport {
   tokens_completed: number;
   max_steps: number;
   decision: SimulationDecision | null;
+  truncated: boolean;
+  cycle: SimulationCycle | null;
 }
 
 export function simulateDiagram(
@@ -322,11 +376,18 @@ export function simulateDiagram(
   variables: Record<string, SimulationVariable> = {},
   choices: Record<string, string> = {},
   signal?: AbortSignal,
+  manualBranches = false,
+  manualCycles = 1,
 ): Promise<SimulationReport> {
   return request<SimulationReport>(`/diagrams/${id}/simulate`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ variables, choices }),
+    body: JSON.stringify({
+      variables,
+      choices,
+      manual_branches: manualBranches,
+      manual_cycles: manualCycles,
+    }),
     signal,
   });
 }
@@ -377,11 +438,18 @@ export function saveSimulationRun(
   id: string,
   variables: Record<string, SimulationVariable> = {},
   choices: Record<string, string> = {},
+  manualBranches = false,
+  manualCycles = 1,
 ): Promise<SimulationRun> {
   return request<SimulationRun>(`/diagrams/${id}/simulation-runs`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ variables, choices }),
+    body: JSON.stringify({
+      variables,
+      choices,
+      manual_branches: manualBranches,
+      manual_cycles: manualCycles,
+    }),
   });
 }
 

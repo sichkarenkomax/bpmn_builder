@@ -376,6 +376,42 @@ test('симуляция: панели стоят друг под другом �
   }
 });
 
+test('симуляция: размер и закрытие панели не сдвигают соседнюю', async ({ page, request }) => {
+  const created = await request.post(`${API}/diagrams`, {
+    data: { title: `E2E simulation independent ${Date.now()}`, bpmn_xml: sampleXml },
+  });
+  expect(created.ok()).toBeTruthy();
+  const diagram = (await created.json()) as { id: string };
+
+  try {
+    await page.goto(`/d/${diagram.id}`);
+    await expect(page.locator('[data-element-id="StartEvent_1"]').first()).toBeVisible();
+    await page.getByRole('button', { name: 'Симуляция процесса' }).click();
+    await page.getByRole('button', { name: 'Комментарии', exact: true }).click();
+    await expect.poll(async () => (await panelBoxes(page)).comments !== null).toBe(true);
+    const before = await panelBoxes(page);
+    expect(before.comments).not.toBeNull();
+
+    const handle = await page.locator('.simulation-panel .comments-panel__resize').boundingBox();
+    expect(handle).not.toBeNull();
+    if (handle) {
+      await page.mouse.move(handle.x + handle.width / 2, handle.y + handle.height / 2);
+      await page.mouse.down();
+      await page.mouse.move(handle.x + 60, handle.y + 80, { steps: 8 });
+      await page.mouse.up();
+    }
+    const afterResize = await panelBoxes(page);
+    expect(afterResize.comments?.y ?? 0).toBeCloseTo(before.comments?.y ?? 0, 0);
+
+    await page.locator('.simulation-panel').getByRole('button', { name: 'Закрыть' }).click();
+    await expect(page.locator('.simulation-panel')).toHaveCount(0);
+    const afterClose = await page.locator('.comments-panel').boundingBox();
+    expect(afterClose?.y ?? 0).toBeCloseTo(before.comments?.y ?? 0, 0);
+  } finally {
+    await request.delete(`${API}/diagrams/${diagram.id}`);
+  }
+});
+
 test('симуляция: положение и размер панели сохраняются между открытиями', async ({
   page,
   request,
@@ -598,6 +634,11 @@ test('симуляция: переменные из панели выбираю�
 
     await page.getByRole('button', { name: 'Симуляция процесса' }).click();
     const panel = page.getByRole('complementary', { name: 'Симуляция процесса' });
+    // Ручной выбор включён по умолчанию; выключаем его, чтобы проверить
+    // автоматический выбор ветки по переменной.
+    const manual = panel.getByLabel('Выбирать ветку вручную');
+    await expect(manual).toBeChecked();
+    await manual.uncheck();
     // Без переменной прогон спрашивает ветку, с `ok = true` — идёт сам.
     await expect(panel.getByRole('group', { name: 'Выбор ветки симуляции' })).toBeVisible();
     await panel.locator('.simulation-panel__variables summary').click();

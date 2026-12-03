@@ -50,11 +50,16 @@
   --warning: #b45309;
   --error: #c0392b;
   --info: #2563eb;
+  /* Рекомендации BPMN-STYLE-*: фиолетовый, чтобы не сливаться с синими
+     комментариями и синими информационными тостами. */
+  --hint: #6d28d9;
   /* Мягкие фоны статусов: панели, баннеры, подсказки. */
   --ok-soft: color-mix(in srgb, var(--ok) 10%, var(--surface));
   --warning-soft: color-mix(in srgb, var(--warning) 12%, var(--surface));
   --error-soft: color-mix(in srgb, var(--error) 10%, var(--surface));
   --info-soft: color-mix(in srgb, var(--info) 10%, var(--surface));
+  --hint-soft: color-mix(in srgb, var(--hint) 10%, var(--surface));
+  --hint-border: color-mix(in srgb, var(--hint) 32%, var(--border));
   --ok-border: color-mix(in srgb, var(--ok) 32%, var(--border));
   --warning-border: color-mix(in srgb, var(--warning) 38%, var(--border));
   --error-border: color-mix(in srgb, var(--error) 35%, var(--border));
@@ -141,6 +146,7 @@
   --warning: #f0b35a;
   --error: #ff7a6b;
   --info: #7ea2ff;
+  --hint: #c4b5fd;
   --focus-ring: color-mix(in srgb, var(--accent) 55%, transparent);
 
   --rail-bg: #050a11;

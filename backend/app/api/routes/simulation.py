@@ -32,7 +32,10 @@ SIMULATION_RUN_LIMIT = 20
 
 _SIMULATE_RESPONSES: dict[int | str, dict[str, Any]] = {
     200: {
-        "description": "Журнал прогона: шаги, счётчики прохождений, завершённость",
+        "description": (
+            "Журнал прогона: шаги, счётчики прохождений, завершённость. "
+            "При лимите шагов возвращается частичный журнал с truncated=true и циклом"
+        ),
         "content": {
             "application/json": {
                 "example": {
@@ -61,7 +64,8 @@ _SIMULATE_RESPONSES: dict[int | str, dict[str, Any]] = {
     400: {
         "description": (
             "XML не разбирается или схема невыполнима (нет старта, тупик, "
-            "ошибка в условии, неверный ручной выбор ветки)"
+            "ошибка в условии, неверный ручной выбор ветки). Лимит шагов — "
+            "не ошибка: отчёт приходит с truncated=true"
         )
     },
     404: {"description": "Диаграмма не найдена"},
@@ -130,6 +134,8 @@ async def _simulate_diagram(
             variables=payload.variables,
             choices=payload.choices,
             max_steps=payload.max_steps,
+            manual_branches=payload.manual_branches,
+            manual_cycles=payload.manual_cycles,
         )
     except SimulationError as exc:
         raise HTTPException(

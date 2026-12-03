@@ -48,7 +48,7 @@ export function ShortcutEditor({
       if (!normalized) {
         return;
       }
-      const invalid = validateCombo(normalized);
+      const invalid = validateCombo(normalized, capturing);
       if (invalid) {
         setError(invalid);
         return;

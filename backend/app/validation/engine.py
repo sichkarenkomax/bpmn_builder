@@ -11,6 +11,7 @@ import networkx as nx
 from app.bpmn.model import BpmnDocument, Flow, Node, Process
 from app.schemas.validation import Finding, Severity, ValidationReport
 from app.validation.rules import (
+    BranchConditionMode,
     Rule,
     RuleCategory,
     RuleContext,
@@ -28,6 +29,11 @@ class EngineOptions:
     categories: frozenset[RuleCategory] | None = None
     disabled_rule_ids: frozenset[str] = frozenset()
     severity_overrides: Mapping[str, Severity] = field(default_factory=dict)
+    #: Строгий режим рекомендаций: `info` из категории style становится warning.
+    #: На `valid` это не влияет — рекомендации не блокируют сохранение.
+    style_strict: bool = False
+    #: Как проверять BPMN-GATEWAY-001: conditionExpression или название потока.
+    gateway_branch_condition: BranchConditionMode = "expression"
 
 
 def _process_graph(process: Process) -> nx.DiGraph[str]:
@@ -53,7 +59,11 @@ def build_graph(document: BpmnDocument) -> nx.DiGraph[str]:
     return graph
 
 
-def build_context(document: BpmnDocument) -> RuleContext:
+def build_context(
+    document: BpmnDocument,
+    *,
+    gateway_branch_condition: BranchConditionMode = "expression",
+) -> RuleContext:
     """Индексы по id и графы процессов для правил."""
     processes: dict[str, Process] = {process.id: process for process in document.processes}
     nodes: dict[str, Node] = {}
@@ -72,6 +82,7 @@ def build_context(document: BpmnDocument) -> RuleContext:
         processes=processes,
         nodes_by_id=nodes,
         flows_by_id=flows,
+        gateway_branch_condition=gateway_branch_condition,
     )
 
 
@@ -95,7 +106,10 @@ class ValidationEngine:
     ) -> ValidationReport:
         started = time.perf_counter()
         actual = options or self.options
-        context = build_context(document)
+        context = build_context(
+            document,
+            gateway_branch_condition=actual.gateway_branch_condition,
+        )
         findings: list[Finding] = []
         seen: set[tuple[str, str | None, str | None, int | None, int | None, str]] = set()
 
@@ -115,9 +129,10 @@ class ValidationEngine:
                 if key in seen:
                     continue
                 seen.add(key)
-                findings.append(
-                    self._with_severity(finding, actual.severity_overrides.get(rule.rule_id))
-                )
+                severity = actual.severity_overrides.get(rule.rule_id)
+                if severity is None and actual.style_strict and rule.category == "style":
+                    severity = "warning"
+                findings.append(self._with_severity(finding, severity))
 
         findings.sort(key=_finding_order)
         duration_ms = (time.perf_counter() - started) * 1000

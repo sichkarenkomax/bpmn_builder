@@ -858,6 +858,12 @@ code {
   visibility: hidden;
 }
 
+/* В режиме выбора клик по карточке/строке отмечает её, а не открывает схему. */
+.diagram-card--selecting .diagram-card__link,
+.diagram-table tr.is-selectable {
+  cursor: pointer;
+}
+
 .diagram-card.is-selected,
 .diagram-table tr.is-selected {
   outline: 2px solid var(--accent);
@@ -2878,6 +2884,20 @@ code {
   accent-color: var(--accent);
 }
 
+.settings-style-rules {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 4px 0 2px;
+}
+
+.settings-rule-id {
+  margin-left: 6px;
+  color: var(--text-muted);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+
 .settings-field input {
   width: 84px;
   padding: 5px 8px;
@@ -3399,7 +3419,7 @@ code {
 }
 
 .validation-pin--info {
-  background: #2563eb;
+  background: var(--hint);
 }
 
 /* Колонка оверлеев холста: панели стоят друг под другом и не наезжают
@@ -3579,6 +3599,13 @@ code {
   padding-left: 16px;
 }
 
+.problems-panel__summary {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+  line-height: 1.4;
+}
+
 .problems-panel__filters {
   display: flex;
   flex-wrap: wrap;
@@ -3620,6 +3647,11 @@ code {
 .problems-panel__filter--warning .problems-panel__dot,
 .problems-panel__group--warning .problems-panel__dot {
   background: var(--warning);
+}
+
+.problems-panel__filter--info .problems-panel__dot,
+.problems-panel__group--info .problems-panel__dot {
+  background: var(--hint);
 }
 
 .problems-panel__count {
@@ -3711,6 +3743,26 @@ code {
   color: var(--text-muted);
   font-size: 11px;
   line-height: 1.3;
+}
+
+.problem__rule {
+  margin-top: 2px;
+  padding: 4px 8px;
+  border: 1px solid var(--hint-border);
+  border-radius: 7px;
+  background: var(--hint-soft);
+  color: var(--text-muted);
+  font-size: 11px;
+  line-height: 1.35;
+}
+
+.problem__rule summary {
+  color: var(--hint);
+  cursor: pointer;
+}
+
+.problem__rule p {
+  margin: 4px 0 0;
 }
 
 .comment {
@@ -4495,6 +4547,35 @@ code {
   background: var(--surface-muted);
 }
 
+.simulation-panel__cycle {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px;
+  border: 1px solid var(--warning-border);
+  border-radius: 8px;
+  background: var(--warning-soft);
+  color: var(--text);
+  font-size: 11.5px;
+}
+
+.simulation-panel__cycle p {
+  margin: 0;
+}
+
+.simulation-panel__cycle-path {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+}
+
+.simulation-panel__cycle-path .ghost-button {
+  max-width: 100%;
+  white-space: normal;
+  text-align: left;
+}
+
 .simulation-panel__branches {
   display: flex;
   flex-direction: column;
@@ -4766,6 +4847,17 @@ code {
   filter: drop-shadow(0 0 4px rgb(37 99 235 / 55%));
 }
 
+/* Пройденные управляющие потоки чуть жирнее обычных. */
+.djs-element.bpmn-sim-flow .djs-visual > :first-child {
+  stroke: #2563eb;
+  stroke-width: 2.2;
+}
+
+.djs-element.bpmn-sim-flow-active .djs-visual > :first-child {
+  stroke: #1d4ed8;
+  stroke-width: 3;
+}
+
 /* --- Оверлей токена симуляции (этап 3) --- */
 
 .sim-tokens {
@@ -4852,6 +4944,25 @@ code {
 
 .simulation-panel__variables code {
   font-size: 11px;
+}
+
+.simulation-panel__cycles {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 12px;
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+
+.simulation-panel__cycles input {
+  width: 48px;
+  padding: 2px 4px;
+  border: 1px solid var(--border);
+  border-radius: 5px;
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
 }
 
 .simulation-panel__heatmap {

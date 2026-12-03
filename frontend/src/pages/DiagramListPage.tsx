@@ -724,10 +724,15 @@ export function DiagramListPage() {
                   key={diagram.id}
                   className={`${selected.has(diagram.id) ? 'is-selected' : ''}${
                     draggedDiagrams.includes(diagram.id) ? ' is-dragging' : ''
-                  }`}
+                  }${multiSelect ? ' is-selectable' : ''}`}
                   draggable
                   onDragStart={(event) => startDiagramDrag(event, diagram.id)}
                   onDragEnd={clearDrag}
+                  onClick={
+                    multiSelect
+                      ? () => toggleSelected(diagram.id, !selected.has(diagram.id))
+                      : undefined
+                  }
                 >
                   {multiSelect ? (
                     <td className="diagram-table__check">
@@ -735,12 +740,13 @@ export function DiagramListPage() {
                         type="checkbox"
                         aria-label={`Выбрать ${diagram.title}`}
                         checked={selected.has(diagram.id)}
+                        onClick={(event) => event.stopPropagation()}
                         onChange={(event) => toggleSelected(diagram.id, event.target.checked)}
                       />
                     </td>
                   ) : null}
                   <td>
-                    {trashed ? (
+                    {trashed || multiSelect ? (
                       <span className="diagram-table__title">{diagram.title}</span>
                     ) : (
                       <Link
@@ -887,8 +893,13 @@ export function DiagramListPage() {
                     />
                   </label>
                 ) : null}
-                {trashed ? (
-                  <div className="diagram-card__link">{card}</div>
+                {trashed || multiSelect ? (
+                  <div
+                    className="diagram-card__link"
+                    onClick={() => toggleSelected(diagram.id, !selected.has(diagram.id))}
+                  >
+                    {card}
+                  </div>
                 ) : (
                   <Link className="diagram-card__link" to={`/d/${diagram.id}`} draggable={false}>
                     {card}

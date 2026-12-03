@@ -1,6 +1,7 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 
 import { Select } from '../components/Select';
+import { fetchValidationRules, type ValidationRuleInfo } from '../lib/api';
 import { ShortcutEditor } from '../components/ShortcutEditor';
 import {
   AUTOSAVE_DEFAULT_SECONDS,
@@ -23,10 +24,20 @@ import {
   type ResizeDefaults,
 } from '../lib/resize-defaults';
 import { loadShortcuts, saveShortcuts, type ShortcutMap } from '../lib/shortcuts';
+import { loadSimulationManual, saveSimulationManual } from '../lib/simulation-settings';
 import { loadTypePaletteEnabled, saveTypePaletteEnabled } from '../lib/type-palette';
 import {
+  loadDisabledStyleRules,
+  loadGatewayBranchCondition,
   loadValidationMode,
+  loadValidationStrict,
+  loadValidationStyle,
+  saveDisabledStyleRules,
+  saveGatewayBranchCondition,
   saveValidationMode,
+  saveValidationStrict,
+  saveValidationStyle,
+  type GatewayBranchCondition,
   type ValidationMode,
 } from '../lib/validation-settings';
 
@@ -37,6 +48,16 @@ import {
 export function SettingsPage() {
   const [autosaveDraft, setAutosaveDraft] = useState(() => String(loadAutosaveSeconds()));
   const [validationMode, setValidationMode] = useState<ValidationMode>(() => loadValidationMode());
+  const [validationStyle, setValidationStyle] = useState(() => loadValidationStyle());
+  const [validationStrict, setValidationStrict] = useState(() => loadValidationStrict());
+  const [styleRules, setStyleRules] = useState<ValidationRuleInfo[]>([]);
+  const [disabledStyleRules, setDisabledStyleRules] = useState<string[]>(() =>
+    loadDisabledStyleRules(),
+  );
+  const [simulationManual, setSimulationManual] = useState(() => loadSimulationManual());
+  const [branchCondition, setBranchCondition] = useState<GatewayBranchCondition>(() =>
+    loadGatewayBranchCondition(),
+  );
   const [markdownToolbar, setMarkdownToolbar] = useState(() => loadMarkdownToolbarEnabled());
   const [typePalette, setTypePalette] = useState(() => loadTypePaletteEnabled());
   const [mouseMode, setMouseMode] = useState<CanvasMouseMode>(() => loadCanvasMouseMode());
@@ -47,6 +68,26 @@ export function SettingsPage() {
   });
   const [shortcuts, setShortcuts] = useState<ShortcutMap>(() => loadShortcuts());
   const [saved, setSaved] = useState(false);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    void fetchValidationRules(controller.signal)
+      .then((rules) => {
+        setStyleRules(rules.filter((rule) => rule.category === 'style'));
+      })
+      .catch(() => {
+        // Каталог — подсказка: без сети настройка всё равно сохраняется.
+      });
+    return () => controller.abort();
+  }, []);
+
+  const toggleStyleRule = (ruleId: string, enabled: boolean) => {
+    const next = enabled
+      ? disabledStyleRules.filter((item) => item !== ruleId)
+      : [...disabledStyleRules, ruleId];
+    setDisabledStyleRules(saveDisabledStyleRules(next));
+    flashSaved();
+  };
 
   const flashSaved = () => {
     setSaved(true);
@@ -129,6 +170,100 @@ export function SettingsPage() {
           <p className="dialog__hint">
             «Только по требованию» — значение по умолчанию: проверка запускается кнопкой «Проверить»
             или горячей клавишей. «После сохранения» обновляет отчёт автоматически.
+          </p>
+          <label className="settings-field settings-field--checkbox">
+            <input
+              type="checkbox"
+              checked={validationStyle}
+              onChange={(event) => {
+                setValidationStyle(saveValidationStyle(event.target.checked));
+                flashSaved();
+              }}
+            />
+            <span>Правила хорошего тона (BPMN-STYLE-*)</span>
+          </label>
+          <p className="dialog__hint">
+            Рекомендации по качеству схемы не блокируют сохранение и не делают отчёт невалидным.
+            Ниже каждую рекомендацию можно выключить отдельно; это действует на проверки из
+            редактора и не меняет конфиг сервера для CI.
+          </p>
+          {styleRules.length > 0 ? (
+            <div className="settings-style-rules">
+              {styleRules.map((rule) => (
+                <label
+                  key={rule.rule_id}
+                  className="settings-field settings-field--checkbox"
+                  title={rule.description}
+                >
+                  <input
+                    type="checkbox"
+                    checked={!disabledStyleRules.includes(rule.rule_id)}
+                    onChange={(event) => toggleStyleRule(rule.rule_id, event.currentTarget.checked)}
+                  />
+                  <span>
+                    {rule.title} <small className="settings-rule-id">{rule.rule_id}</small>
+                  </span>
+                </label>
+              ))}
+            </div>
+          ) : null}
+          <label className="settings-field settings-field--checkbox">
+            <input
+              type="checkbox"
+              checked={validationStrict}
+              onChange={(event) => {
+                setValidationStrict(saveValidationStrict(event.target.checked));
+                flashSaved();
+              }}
+            />
+            <span>Строгий режим рекомендаций</span>
+          </label>
+          <p className="dialog__hint">
+            В строгом режиме рекомендации показываются как предупреждения: они заметнее, но
+            по-прежнему не влияют на поле «valid».
+          </p>
+          <label className="settings-field">
+            <span>«Ветка без условия» проверять по</span>
+            <Select
+              value={branchCondition}
+              onChange={(event) => {
+                setBranchCondition(
+                  saveGatewayBranchCondition(event.target.value as GatewayBranchCondition),
+                );
+                flashSaved();
+              }}
+            >
+              <option value="expression">Условию (conditionExpression)</option>
+              <option value="name">Названию потока</option>
+            </Select>
+          </label>
+          <p className="dialog__hint">
+            Поток по умолчанию не проверяется в обоих режимах. В режиме названия ветка считается
+            заполненной, даже если условие не задано.
+          </p>
+        </div>
+      </div>
+
+      <div className="settings-card">
+        <h2 className="settings-card__title">Симуляция</h2>
+
+        <div className="settings-section">
+          <h3 className="settings-section__title">Выбор ветки</h3>
+          <label className="settings-field settings-field--checkbox">
+            <input
+              type="checkbox"
+              checked={simulationManual}
+              onChange={(event) => {
+                setSimulationManual(saveSimulationManual(event.target.checked));
+                flashSaved();
+              }}
+            />
+            <span>По умолчанию выбирать ветку вручную</span>
+          </label>
+          <p className="dialog__hint">
+            Чекбокс в панели симуляции включён по умолчанию: прогон останавливается на шлюзе до
+            вычисления условий, и вы сами выбираете поток. Параллельный шлюз проходит все ветки без
+            выбора.
           </p>
         </div>
       </div>

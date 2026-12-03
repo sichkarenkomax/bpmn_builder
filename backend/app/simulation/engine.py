@@ -15,11 +15,16 @@
 раскрытый (`isExpanded`) входит через внутренние стартовые события и выходит
 через внутренние концы на исходящие потоки подпроцесса; вложенность любой
 глубины, внутренние узлы видны в журнале и счётчиках, переменные общие.
-Граничное событие с таймером прерывает подпроцесс и уводит токен по своему
-потоку; `cancelActivity="false"` запускает параллельную ветку, не останавливая
-подпроцесс. Ошибка скрипта внутри подпроцесса перехватывается ближайшим
-граничным событием-ошибкой (`errorEventDefinition`), остальные ошибки
-по-прежнему дают `SimulationError`.
+Граничные события работают у задач и подпроцессов: прерывающее событие
+уводит токен по своему потоку, `cancelActivity="false"` запускает параллельную
+ветку, не останавливая активность. Таймер даёт шаг `waiting`; событие без
+таймера считается сработавшим сразу — в детерминированной симуляции нет
+внешнего источника сообщений. Ошибка скрипта ловится ближайшим граничным
+событием-ошибкой (`errorEventDefinition`) у задачи или внешнего подпроцесса,
+остальные ошибки по-прежнему дают `SimulationError`. В ручном режиме
+граничная развилка спрашивается как ветка шлюза: для активности со многими
+событиями можно выбрать, какое сработало, или «не сработало» (`choices` по
+ключу `id#boundary`).
 """
 
 from __future__ import annotations
@@ -33,6 +38,7 @@ from typing import NoReturn
 from app.bpmn.model import BpmnDocument, Flow, Node, NodeType
 from app.schemas.simulation import (
     SimulationBranch,
+    SimulationCycle,
     SimulationDecision,
     SimulationDecisionReason,
     SimulationReport,
@@ -50,7 +56,7 @@ from app.simulation.timers import timer_wait_ms
 
 
 class SimulationError(ValueError):
-    """Схему нельзя выполнить: нет старта, тупик, лимит шагов."""
+    """Схему нельзя выполнить: нет старта, тупик, битое выражение."""
 
 
 class _NeedsChoice(Exception):
@@ -81,6 +87,14 @@ def _flow_list(flows: list[Flow]) -> str:
 #: Присваивание в скрипт-задаче: `имя = выражение` из безопасного вычислителя.
 _ASSIGNMENT_RE = re.compile(r"^([A-Za-z_][A-Za-z0-9_]*)\s*=\s*(.+)$")
 
+#: Значение выбора граничной развилки: ни одно событие не сработало.
+BOUNDARY_NONE = "none"
+
+
+def _boundary_choice_key(node: Node) -> str:
+    """Ключ выбора в `choices`: граничная развилка отдельно от потоков задачи."""
+    return f"{node.id}#boundary"
+
 
 class _Runner:
     def __init__(
@@ -89,11 +103,17 @@ class _Runner:
         variables: Mapping[str, VariableValue],
         choices: Mapping[str, str],
         max_steps: int,
+        manual_branches: bool = False,
+        manual_cycles: int = 1,
     ) -> None:
         self._document = document
         self._variables = dict(variables)
         self._choices = dict(choices)
         self._max_steps = max_steps
+        self._manual_branches = manual_branches
+        self._manual_cycles = manual_cycles
+        #: Сколько раз уже применён сохранённый выбор для каждого шлюза.
+        self._choice_uses: dict[str, int] = defaultdict(int)
         self._nodes: dict[str, Node] = {node.id: node for node in document.all_nodes()}
         self._flows: dict[str, Flow] = {flow.id: flow for flow in document.all_flows()}
         #: вложенный узел → id подпроцесса, в котором он лежит.
@@ -116,6 +136,8 @@ class _Runner:
             self._incoming[flow.target_ref].append(flow)
         self._queue: deque[_Token] = deque()
         self._steps: list[SimulationStep] = []
+        #: Путь каждого токена: (номер шага, id узла) — для диагностики цикла.
+        self._token_paths: dict[int, list[tuple[int, str]]] = defaultdict(list)
         self._counts: dict[str, int] = defaultdict(int)
         self._arrivals: dict[str, set[str]] = defaultdict(set)
         self._next_token = 1
@@ -135,25 +157,31 @@ class _Runner:
             self._next_token += 1
             self._started += 1
 
+        truncated = False
         try:
             while self._queue:
+                # Лимит проверяем до шага: частичный журнал остаётся у клиента,
+                # а не превращается в 400 без единого шага диагностики.
+                if len(self._steps) >= self._max_steps:
+                    truncated = True
+                    break
                 token = self._queue.popleft()
                 self._advance(token)
-                if len(self._steps) >= self._max_steps:
-                    raise SimulationError(
-                        f"симуляция остановлена после {self._max_steps} шагов: возможно, цикл"
-                    )
         except _NeedsChoice as exc:
             self._decision = exc.decision
 
         return SimulationReport(
-            completed=self._decision is None and self._completed > 0 and not self._queue,
+            completed=(
+                not truncated and self._decision is None and self._completed > 0 and not self._queue
+            ),
             steps=self._steps,
             counts=dict(sorted(self._counts.items())),
             tokens_started=self._started,
             tokens_completed=self._completed,
             max_steps=self._max_steps,
             decision=self._decision,
+            truncated=truncated,
+            cycle=self._detect_cycle() if truncated else None,
         )
 
     # --- шаг токена -------------------------------------------------------
@@ -175,6 +203,24 @@ class _Runner:
         if node.type is NodeType.SUB_PROCESS:
             self._enter_subprocess(token, node, changed)
             return
+
+        # Граничные события есть не только у подпроцессов: таймер на задаче
+        # тоже должен увести токен (прерывающий) или запустить параллельную
+        # ветку (непрерывающий). В ручном режиме сработавшее событие выбирает
+        # пользователь — как ветку шлюза.
+        boundaries, fired = self._pick_boundary(node)
+        if fired is not None and fired.cancel_activity is not False:
+            self._log(
+                token,
+                node,
+                "completed",
+                message=f"прерван граничным событием {_labelled(fired)}",
+                changed=changed,
+            )
+            self._counts[node.id] += 1
+            self._trigger_boundary(token, fired)
+            return
+        non_interrupting = self._fired_non_interrupting(node, boundaries, fired)
 
         incoming = self._incoming.get(node.id, [])
         is_parallel_join = node.type is NodeType.PARALLEL_GATEWAY and len(incoming) > 1
@@ -234,6 +280,9 @@ class _Runner:
                 self._exit_subprocess(token, node)
             return
 
+        for boundary in non_interrupting:
+            self._trigger_boundary(token, boundary, fork=True)
+
         outgoing = self._outgoing.get(node.id, [])
         if not outgoing:
             raise SimulationError(f"тупик: у {_labelled(node)} нет исходящего потока")
@@ -245,43 +294,35 @@ class _Runner:
     # --- подпроцессы ------------------------------------------------------
 
     def _enter_subprocess(self, token: _Token, node: Node, changed: tuple[str, ...]) -> None:
-        boundaries = self._boundary.get(node.id, [])
-        interrupting = [
-            item for item in boundaries if item.timer and item.cancel_activity is not False
-        ]
-        if interrupting:
-            boundary = interrupting[0]
+        boundaries, fired = self._pick_boundary(node)
+        if fired is not None and fired.cancel_activity is not False:
             self._log(
                 token,
                 node,
                 "completed",
-                message=f"прерван граничным событием {_labelled(boundary)}",
+                message=f"прерван граничным событием {_labelled(fired)}",
                 changed=changed,
             )
             self._counts[node.id] += 1
-            self._trigger_boundary(token, boundary)
+            self._trigger_boundary(token, fired)
             return
 
         # Неразрушающий таймер запускает параллельную ветку, подпроцесс продолжается.
-        non_interrupting = [
-            item
-            for item in boundaries
-            if item.timer and item.cancel_activity is False and item.error_ref is None
-        ]
+        non_interrupting = self._fired_non_interrupting(node, boundaries, fired)
 
         if not node.is_expanded:
             # Свёрнутый подпроцесс — «чёрный ящик»: один шаг без внутренностей.
             self._log(token, node, "completed", changed=changed)
             self._counts[node.id] += 1
             for boundary in non_interrupting:
-                self._trigger_boundary(token, boundary)
+                self._trigger_boundary(token, boundary, fork=True)
             self._leave_subprocess(token, node, "подпроцесса")
             return
 
         self._log(token, node, "completed", message="вход в подпроцесс", changed=changed)
         self._counts[node.id] += 1
         for boundary in non_interrupting:
-            self._trigger_boundary(token, boundary)
+            self._trigger_boundary(token, boundary, fork=True)
         starts = [
             inner
             for inner in node.nodes
@@ -311,7 +352,26 @@ class _Runner:
             self._queue.append(_Token(flow.target_ref, token.token, flow.id, scope))
 
     def _handle_script_error(self, token: _Token, node: Node, error: SimulationError) -> bool:
-        """Ищет граничное событие-ошибку у своего или внешнего подпроцесса."""
+        """Ищет граничное событие-ошибку у задачи, затем у внешних подпроцессов."""
+        own = next(
+            (item for item in self._boundary.get(node.id, []) if item.error_ref is not None),
+            None,
+        )
+        if own is not None:
+            self._log(
+                token,
+                node,
+                "completed",
+                message=f"прерван ошибкой: {error}",
+            )
+            self._counts[node.id] += 1
+            self._trigger_boundary(
+                token,
+                own,
+                action="completed",
+                message=f"ошибка перехвачена: {error}",
+            )
+            return True
         scope = token.scope
         while scope is not None:
             owner = self._nodes[scope]
@@ -337,6 +397,93 @@ class _Runner:
             scope = self._parents.get(scope)
         return False
 
+    def _pick_boundary(self, node: Node) -> tuple[list[Node], Node | None]:
+        """Граничная развилка: сохранённый выбор, ручной вопрос или автоматика.
+
+        Возвращает все не-ошибочные события активности и сработавшее из них;
+        `None` — ни одно событие не сработало. В ручном режиме, как у шлюза,
+        прогон останавливается и ждёт выбора: какое событие сработало или
+        «не сработало», если событий несколько.
+        """
+        boundaries = [item for item in self._boundary.get(node.id, []) if item.error_ref is None]
+        if not boundaries:
+            return boundaries, None
+
+        key = _boundary_choice_key(node)
+        choice = self._choices.get(key)
+        if choice is not None and (
+            not self._manual_branches or self._choice_uses[key] < self._manual_cycles
+        ):
+            self._choice_uses[key] += 1
+            if choice == BOUNDARY_NONE:
+                return boundaries, None
+            for boundary in boundaries:
+                if any(flow.id == choice for flow in self._outgoing.get(boundary.id, [])):
+                    return boundaries, boundary
+            raise SimulationError(
+                f"выбранный поток {choice!r} не исходит из граничного события у {_labelled(node)}"
+            )
+
+        if self._manual_branches:
+            self._demand_boundary_choice(node, boundaries)
+
+        interrupting = [item for item in boundaries if item.cancel_activity is not False]
+        return boundaries, interrupting[0] if interrupting else None
+
+    def _fired_non_interrupting(
+        self,
+        node: Node,
+        boundaries: list[Node],
+        fired: Node | None,
+    ) -> list[Node]:
+        """Непрерывающие события, которые запускают параллельную ветку."""
+        if fired is not None:
+            return [fired] if fired.cancel_activity is False else []
+        # Без ручного режима срабатывают все непрерывающие события. Явный
+        # выбор «не сработало» (ручной режим или сохранённый выбор) — ни одного.
+        if self._manual_branches or _boundary_choice_key(node) in self._choices:
+            return []
+        return [item for item in boundaries if item.cancel_activity is False]
+
+    def _demand_boundary_choice(self, node: Node, boundaries: list[Node]) -> None:
+        branches: list[SimulationBranch] = []
+        for boundary in boundaries:
+            outward = self._outgoing.get(boundary.id, [])
+            if not outward:
+                continue
+            flow = outward[0]
+            branches.append(
+                SimulationBranch(
+                    flow_id=flow.id,
+                    flow_name=boundary.name,
+                    target_id=flow.target_ref,
+                    target_name=self._nodes[flow.target_ref].name
+                    if flow.target_ref in self._nodes
+                    else None,
+                    condition=None,
+                )
+            )
+        if not branches:
+            return
+        branches.append(
+            SimulationBranch(
+                flow_id=BOUNDARY_NONE,
+                flow_name="Не сработало",
+                target_id=node.id,
+                target_name=node.name,
+                condition=None,
+            )
+        )
+        raise _NeedsChoice(
+            SimulationDecision(
+                node_id=_boundary_choice_key(node),
+                node_name=node.name,
+                node_type=node.type,
+                reason="manual",
+                branches=branches,
+            )
+        )
+
     def _trigger_boundary(
         self,
         token: _Token,
@@ -344,13 +491,26 @@ class _Runner:
         *,
         action: SimulationStepAction = "waiting",
         message: str | None = None,
+        fork: bool = False,
     ) -> None:
-        if message is None and boundary.timer is not None:
-            message = f"ожидание таймера: {boundary.timer.expression}"
-        self._steps.append(
+        # Непрерывающее событие не уводит текущий токен, а отводит от него
+        # отдельный: обе ветки идут параллельно и видны двумя токенами.
+        token_number = token.token
+        if fork:
+            token_number = self._next_token
+            self._next_token += 1
+            self._started += 1
+        if message is None:
+            message = (
+                f"ожидание таймера: {boundary.timer.expression}"
+                if boundary.timer is not None
+                else "сработало граничное событие"
+            )
+        self._append_step(
+            token,
             SimulationStep(
                 index=len(self._steps) + 1,
-                token=token.token,
+                token=token_number,
                 node_id=boundary.id,
                 node_name=boundary.name,
                 node_type=boundary.type,
@@ -358,7 +518,7 @@ class _Runner:
                 message=message,
                 wait_ms=timer_wait_ms(boundary.timer),
                 variables=dict(self._variables),
-            )
+            ),
         )
         self._counts[boundary.id] += 1
         outgoing = self._outgoing.get(boundary.id, [])
@@ -368,7 +528,7 @@ class _Runner:
             )
         scope = self._parents.get(boundary.attached_to or "")
         for flow in outgoing:
-            self._queue.append(_Token(flow.target_ref, token.token, flow.id, scope))
+            self._queue.append(_Token(flow.target_ref, token_number, flow.id, scope))
 
     def _run_script(self, node: Node) -> tuple[str, ...]:
         """Исполняет присваивания скрипт-задачи и возвращает изменённые имена.
@@ -426,11 +586,32 @@ class _Runner:
             return outgoing
 
         choice = self._choices.get(node.id)
-        if choice is not None:
+        # В ручном режиме выбор не зацикливает прогон навсегда: после
+        # заданного числа применений снова спрашиваем ветку. Это даёт
+        # безопасный выход из петли без увеличения лимита шагов.
+        if choice is not None and (
+            not self._manual_branches or self._choice_uses[node.id] < self._manual_cycles
+        ):
             for flow in outgoing:
                 if flow.id == choice:
+                    self._choice_uses[node.id] += 1
                     return [flow]
             raise SimulationError(f"выбранный поток {choice!r} не исходит из {_labelled(node)}")
+
+        # Ручной режим: на разветвлении останавливаемся до вычисления условий,
+        # чтобы пользователь сам решил, какая ветка пойдёт. Параллельный шлюз
+        # исключён: там токен обязан пройти по всем выходам.
+        if (
+            self._manual_branches
+            and node.type
+            in {
+                NodeType.EXCLUSIVE_GATEWAY,
+                NodeType.INCLUSIVE_GATEWAY,
+                NodeType.EVENT_BASED_GATEWAY,
+            }
+            and len(outgoing) > 1
+        ):
+            self._demand_choice(node, outgoing, "manual")
 
         if node.type is NodeType.EXCLUSIVE_GATEWAY:
             return self._single_branch(node, outgoing)
@@ -542,6 +723,10 @@ class _Runner:
 
     # --- журнал -----------------------------------------------------------
 
+    def _append_step(self, token: _Token, step: SimulationStep) -> None:
+        self._steps.append(step)
+        self._token_paths[step.token].append((step.index, step.node_id))
+
     def _log(
         self,
         token: _Token,
@@ -551,7 +736,8 @@ class _Runner:
         wait_ms: int | None = None,
         changed: tuple[str, ...] = (),
     ) -> None:
-        self._steps.append(
+        self._append_step(
+            token,
             SimulationStep(
                 index=len(self._steps) + 1,
                 token=token.token,
@@ -564,8 +750,40 @@ class _Runner:
                 wait_ms=wait_ms,
                 variables=dict(self._variables),
                 changed=list(changed),
-            )
+            ),
         )
+
+    def _detect_cycle(self) -> SimulationCycle | None:
+        """Ищет повторяющийся участок пути одного токена.
+
+        Диагностика намеренно консервативная: повтор узла в пути токена — это
+        либо задуманный цикл, либо зацикливание. Движок не решает за
+        пользователя, а показывает участок и даёт перейти к его началу.
+        """
+        best: SimulationCycle | None = None
+        for visits in self._token_paths.values():
+            first_seen: dict[str, int] = {}
+            for position, (_, node_id) in enumerate(visits):
+                start = first_seen.get(node_id)
+                if start is None:
+                    first_seen[node_id] = position
+                    continue
+                length = position - start
+                if length <= 0:
+                    continue
+                occurrences = 1 + (len(visits) - position) // length
+                candidate = SimulationCycle(
+                    node_ids=[item[1] for item in visits[start : position + 1]],
+                    labels=[
+                        _labelled(self._nodes[item[1]]) if item[1] in self._nodes else item[1]
+                        for item in visits[start : position + 1]
+                    ],
+                    start_index=visits[start][0],
+                    occurrences=max(2, occurrences),
+                )
+                if best is None or candidate.occurrences > best.occurrences:
+                    best = candidate
+        return best
 
 
 def simulate(
@@ -574,6 +792,8 @@ def simulate(
     variables: Mapping[str, VariableValue] | None = None,
     choices: Mapping[str, str] | None = None,
     max_steps: int = 500,
+    manual_branches: bool = False,
+    manual_cycles: int = 1,
 ) -> SimulationReport:
     """Выполняет схему и возвращает журнал шагов, счётчики и признак завершения.
 
@@ -582,7 +802,14 @@ def simulate(
     """
     if max_steps < 1:
         raise SimulationError("max_steps должен быть положительным")
-    return _Runner(document, variables or {}, choices or {}, max_steps).run()
+    return _Runner(
+        document,
+        variables or {},
+        choices or {},
+        max_steps,
+        manual_branches=manual_branches,
+        manual_cycles=manual_cycles,
+    ).run()
 
 
 __all__ = ["SimulationError", "simulate"]

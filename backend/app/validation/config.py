@@ -14,6 +14,12 @@
     "BPMN-STRUCT-008": {"severity": "info"}
   },
   "disabled_rules": ["BPMN-STRUCT-007"],
+  "style": {
+    "enabled": true,
+    "strict": false,
+    "groups": {"layout": false}
+  },
+  "gateway": {"branch_condition": "name"},
   "custom_rules": [
     {"id": "BPMN-CUSTOM-001", "kind": "max_elements", "max": 50},
     {"id": "BPMN-CUSTOM-002", "kind": "required_attribute",
@@ -37,12 +43,14 @@ from app.bpmn.model import Node, NodeType
 from app.schemas.validation import RULE_ID_PATTERN, Finding, Severity
 from app.validation.engine import EngineOptions, ValidationEngine
 from app.validation.rules import (
+    BranchConditionMode,
     Rule,
     RuleCategory,
     RuleContext,
     RuleRegistry,
     default_registry,
 )
+from app.validation.style import STYLE_GROUPS
 
 CustomKind = Literal[
     "max_elements",
@@ -87,6 +95,30 @@ class CustomRuleConfig(BaseModel):
         return self
 
 
+class GatewayConfig(BaseModel):
+    """Настройки правил шлюзов.
+
+    `branch_condition`: `expression` — ветка заполнена, если у потока есть
+    conditionExpression; `name` — если у потока есть название. Поток по
+    умолчанию не проверяется ни в одном режиме.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    branch_condition: BranchConditionMode = "expression"
+
+
+class StyleConfig(BaseModel):
+    """Настройки набора рекомендаций: весь набор, режим и группы."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    enabled: bool = True
+    strict: bool = False
+    #: Группа → включена ли она. Неизвестная группа — предупреждение конфига.
+    groups: dict[str, bool] = Field(default_factory=dict)
+
+
 class RuleConfigFile(BaseModel):
     """Формат файла конфига; неизвестные ключи — ошибка, а не молчание."""
 
@@ -95,6 +127,8 @@ class RuleConfigFile(BaseModel):
     rules: dict[str, RuleOverride] = Field(default_factory=dict)
     disabled_rules: list[str] = Field(default_factory=list)
     custom_rules: list[CustomRuleConfig] = Field(default_factory=list)
+    style: StyleConfig = Field(default_factory=StyleConfig)
+    gateway: GatewayConfig = Field(default_factory=GatewayConfig)
 
 
 @dataclass(frozen=True, slots=True)
@@ -105,6 +139,9 @@ class RuleConfig:
     overrides: Mapping[str, Severity] = field(default_factory=dict)
     custom_rules: tuple[CustomRuleConfig, ...] = ()
     errors: tuple[str, ...] = ()
+    style_enabled: bool = True
+    style_strict: bool = False
+    gateway_branch_condition: BranchConditionMode = "expression"
 
 
 def parse_rule_config(data: object | None) -> RuleConfig:
@@ -134,6 +171,21 @@ def parse_rule_config(data: object | None) -> RuleConfig:
         if default_registry.get(rule_id) is None:
             errors.append(f"неизвестный код правила в disabled_rules: {rule_id}")
 
+    style = parsed.style
+    if not style.enabled:
+        disabled.update(rule.rule_id for rule in default_registry.all() if rule.category == "style")
+    for group, enabled in style.groups.items():
+        if group not in STYLE_GROUPS:
+            errors.append(f"неизвестная группа правил стиля: {group}")
+            continue
+        if enabled:
+            continue
+        disabled.update(
+            rule.rule_id
+            for rule in default_registry.all()
+            if rule.category == "style" and rule.group == group
+        )
+
     seen: set[str] = set()
     custom: list[CustomRuleConfig] = []
     for rule in parsed.custom_rules:
@@ -151,6 +203,9 @@ def parse_rule_config(data: object | None) -> RuleConfig:
         overrides=overrides,
         custom_rules=tuple(custom),
         errors=tuple(errors),
+        style_enabled=style.enabled,
+        style_strict=style.strict,
+        gateway_branch_condition=parsed.gateway.branch_condition,
     )
 
 
@@ -304,25 +359,53 @@ def build_registry(config: RuleConfig) -> RuleRegistry:
 
 
 def build_engine(
-    config: RuleConfig, *, categories: frozenset[RuleCategory] | None = None
+    config: RuleConfig,
+    *,
+    categories: frozenset[RuleCategory] | None = None,
+    style_enabled: bool | None = None,
+    style_strict: bool | None = None,
+    style_disabled: Iterable[str] | None = None,
+    gateway_branch_condition: BranchConditionMode | None = None,
 ) -> ValidationEngine:
-    """Собирает движок из конфига; ошибки конфига отдаются отдельно в отчёте."""
+    """Собирает движок из конфига; ошибки конфига отдаются отдельно в отчёте.
+
+    `style_enabled`/`style_strict` — разовые переопределения из запроса (UI).
+    Они не меняют файл конфига: сохранённые настройки остаются источником
+    истины для CI.
+    """
     registry = build_registry(config)
+    disabled = set(config.disabled)
+    enabled = config.style_enabled if style_enabled is None else style_enabled
+    style_ids = {rule.rule_id for rule in registry.all() if rule.category == "style"}
+    if not enabled:
+        disabled.update(style_ids)
+    if style_disabled:
+        # Разовые отключения отдельных рекомендаций из UI. Неизвестные id
+        # игнорируем: каталог правил мог измениться между запросами.
+        disabled.update(rule_id for rule_id in style_disabled if rule_id in style_ids)
     return ValidationEngine(
         registry,
         options=EngineOptions(
             categories=categories,
-            disabled_rule_ids=config.disabled,
+            disabled_rule_ids=frozenset(disabled),
             severity_overrides=config.overrides,
+            style_strict=config.style_strict if style_strict is None else style_strict,
+            gateway_branch_condition=(
+                config.gateway_branch_condition
+                if gateway_branch_condition is None
+                else gateway_branch_condition
+            ),
         ),
     )
 
 
 __all__ = [
     "CustomRuleConfig",
+    "GatewayConfig",
     "RuleConfig",
     "RuleConfigFile",
     "RuleOverride",
+    "StyleConfig",
     "build_engine",
     "build_registry",
     "load_rule_config",

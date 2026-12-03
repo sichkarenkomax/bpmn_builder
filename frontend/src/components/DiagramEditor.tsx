@@ -83,7 +83,14 @@ import {
 import { usePresence } from '../hooks/usePresence';
 import { useCollab } from '../hooks/useCollab';
 import { fragmentToXml, seedFragment, syncFragment } from '../lib/collab';
-import { loadValidationMode, type ValidationMode } from '../lib/validation-settings';
+import {
+  loadDisabledStyleRules,
+  loadGatewayBranchConditionOverride,
+  loadValidationMode,
+  loadValidationStrictOverride,
+  loadValidationStyleOverride,
+  type ValidationMode,
+} from '../lib/validation-settings';
 import {
   clearDiagramPreferences,
   loadDiagramPreferences,
@@ -193,11 +200,13 @@ import {
   formatCombo,
   loadShortcuts,
   matchesCombo,
+  normalizeCombo,
   SHORTCUT_DEFINITIONS,
   type ShortcutAction,
   type ShortcutMap,
 } from '../lib/shortcuts';
 import { centerOf, type TokenPoint } from '../lib/simulation-token';
+import { loadSimulationManual } from '../lib/simulation-settings';
 import { parseSimulationVariables } from '../lib/simulation-variables';
 import { ContextMenu, type ContextMenuItem, type ContextMenuState } from './ContextMenu';
 import { ReplaceMenu, type ReplaceEntry, type ReplaceMenuState } from './ReplaceMenu';
@@ -363,6 +372,10 @@ interface ElementRegistryLike {
 interface SelectionLike {
   get: () => DiagramElement[];
   select: (elements: DiagramElement[]) => void;
+}
+
+interface ContextPadLike {
+  close: () => void;
 }
 
 interface EditorEvent {
@@ -1642,6 +1655,7 @@ export function DiagramEditor({
   initialEtag,
   settingsOpen,
   validateSignal,
+  onCheck,
   onSettingsOpen,
   onSettingsClose,
   metaDraft,
@@ -1656,6 +1670,7 @@ export function DiagramEditor({
   initialEtag: string | null;
   settingsOpen: boolean;
   validateSignal: number;
+  onCheck: () => void;
   onSettingsOpen: () => void;
   onSettingsClose: () => void;
   metaDraft: DiagramMetaDraft;
@@ -1736,6 +1751,8 @@ export function DiagramEditor({
   const [commentsError, setCommentsError] = useState<string | null>(null);
   const [warningsOpen, setWarningsOpen] = useState(true);
   const [problemsOpen, setProblemsOpen] = useState(false);
+  const problemsOpenRef = useRef(problemsOpen);
+  problemsOpenRef.current = problemsOpen;
   const [highlightedFinding, setHighlightedFinding] = useState<ValidationFinding | null>(null);
   const [autoLayout, setAutoLayout] = useState(false);
   const [validation, setValidation] = useState<ValidationReport | null>(null);
@@ -1771,7 +1788,7 @@ export function DiagramEditor({
             ? 'Актуально'
             : 'Не проверялось';
   const validationSummaryTitle = validation
-    ? `Ошибки: ${validation.summary.errors}; предупреждения: ${validation.summary.warnings}; информация: ${validation.summary.infos}`
+    ? `Ошибки: ${validation.summary.errors}; предупреждения: ${validation.summary.warnings}; рекомендации: ${validation.summary.infos}`
     : undefined;
   const [mouseMode, setMouseMode] = useState<CanvasMouseMode>(
     () => preferences.mouseMode ?? loadCanvasMouseMode(),
@@ -1798,12 +1815,15 @@ export function DiagramEditor({
   const [simulationChoices, setSimulationChoices] = useState<Record<string, string>>({});
   const [simulationRunId, setSimulationRunId] = useState(0);
   const [simulationIndex, setSimulationIndex] = useState(0);
+  const [simulationBranchIndex, setSimulationBranchIndex] = useState(0);
   const [simulationPlaying, setSimulationPlaying] = useState(false);
   const [simulationSpeed, setSimulationSpeed] = useState(1);
   const [simulationBusy, setSimulationBusy] = useState(false);
   const [simulationError, setSimulationError] = useState<string | null>(null);
   const [simulationVariablesText, setSimulationVariablesText] = useState('');
   const [simulationHeatmap, setSimulationHeatmap] = useState(false);
+  const [simulationManual, setSimulationManual] = useState(() => loadSimulationManual());
+  const [simulationCycles, setSimulationCycles] = useState(1);
   const simulationAbortRef = useRef<AbortController | null>(null);
   const [viewbox, setViewbox] = useState({ x: 0, y: 0, width: 0, height: 0, scale: 1 });
   const stageDragRef = useRef<StageDragState | null>(null);
@@ -1827,7 +1847,12 @@ export function DiagramEditor({
       if (gfx) {
         gfx.dataset['locked'] = isElementLocked(element.di) ? 'true' : '';
       }
-      applyStyleToGfx(gfx, element.di, element.type);
+      applyStyleToGfx(gfx, element.di, element.type, {
+        boundaryInterrupting:
+          element.businessObject.$type === 'bpmn:BoundaryEvent'
+            ? (element.businessObject as { cancelActivity?: boolean }).cancelActivity !== false
+            : undefined,
+      });
       renderChoreographyShape(gfx, element);
       styleChoreographyConnection(gfx, element.businessObject);
       if (element.businessObject.$type === 'bpmn:TextAnnotation') {
@@ -2350,7 +2375,14 @@ export function DiagramEditor({
         setSimulationPlaying(false);
       }
       try {
-        const report = await simulateDiagram(diagramId, variables, choices, controller.signal);
+        const report = await simulateDiagram(
+          diagramId,
+          variables,
+          choices,
+          controller.signal,
+          simulationManual,
+          simulationCycles,
+        );
         setSimulation(report);
         if (keepPosition) {
           // Ручной выбор ветки дописывает прогон с того же шага: токен не прыгает в начало.
@@ -2378,7 +2410,7 @@ export function DiagramEditor({
         }
       }
     },
-    [diagramId],
+    [diagramId, simulationCycles, simulationManual],
   );
 
   // Переменные процесса задаются по строке «имя = значение» перед прогоном.
@@ -2388,17 +2420,108 @@ export function DiagramEditor({
   );
 
   // Ветка, которую не определить по условию, выбирается вручную в панели.
-  const chooseSimulationBranch = (flowId: string) => {
-    const decision = simulation?.decision;
-    if (!decision) {
+  const chooseSimulationBranch = useCallback(
+    (flowId: string) => {
+      const decision = simulation?.decision;
+      if (!decision) {
+        return;
+      }
+      void runSimulation(
+        { ...simulationChoices, [decision.node_id]: flowId },
+        simulationVariables.variables,
+        { keepPosition: true },
+      );
+    },
+    [runSimulation, simulation?.decision, simulationChoices, simulationVariables.variables],
+  );
+
+  useEffect(() => {
+    setSimulationBranchIndex(0);
+  }, [simulation?.decision]);
+
+  // Управление симуляцией с клавиатуры: пробел — пуск/пауза, стрелки —
+  // шаг по журналу, вверх/вниз — выбор ветки, Enter — подтверждение.
+  useEffect(() => {
+    if (!simulationOpen) {
       return;
     }
-    void runSimulation(
-      { ...simulationChoices, [decision.node_id]: flowId },
-      simulationVariables.variables,
-      { keepPosition: true },
-    );
-  };
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (overlayOpenRef.current) {
+        return;
+      }
+      const target = event.target;
+      if (
+        target instanceof HTMLElement &&
+        (target.tagName === 'INPUT' ||
+          target.tagName === 'TEXTAREA' ||
+          target.tagName === 'SELECT' ||
+          target.isContentEditable)
+      ) {
+        return;
+      }
+      const reserved = new Set(
+        Object.values(shortcutsRef.current)
+          .map((combo) => normalizeCombo(combo))
+          .filter((combo): combo is string => combo !== null),
+      );
+      // Внутри панели симуляции и на её кнопке-переключателе пробел и Enter
+      // управляют прогоном, а не нажимают попавшую в фокус кнопку: иначе
+      // переключатель закрывает панель вместо пуска или выбора ветки.
+      const focusControl = target instanceof Element ? target.closest('button, a') : null;
+      const interactive =
+        focusControl !== null &&
+        !focusControl.closest('.simulation-panel') &&
+        !focusControl.matches('[data-simulation-toggle]');
+      const steps = simulation?.steps ?? [];
+      const decision = simulation?.decision;
+      let handled = false;
+
+      if (event.key === ' ' || event.key === 'Spacebar') {
+        if (reserved.has('space') || steps.length === 0) {
+          return;
+        }
+        handled = true;
+        if (simulationIndex >= steps.length - 1) {
+          setSimulationIndex(0);
+          setSimulationPlaying(true);
+        } else {
+          setSimulationPlaying((value) => !value);
+        }
+      } else if (event.key === 'ArrowRight' || event.key === 'ArrowLeft') {
+        if (steps.length === 0) {
+          return;
+        }
+        handled = true;
+        setSimulationPlaying(false);
+        const delta = event.key === 'ArrowRight' ? 1 : -1;
+        setSimulationIndex((value) => Math.max(0, Math.min(steps.length - 1, value + delta)));
+      } else if ((event.key === 'ArrowDown' || event.key === 'ArrowUp') && decision) {
+        handled = true;
+        const delta = event.key === 'ArrowDown' ? 1 : -1;
+        setSimulationBranchIndex((value) => {
+          const size = decision.branches.length;
+          return (value + delta + size) % size;
+        });
+      } else if (event.key === 'Enter' && decision && !interactive) {
+        handled = true;
+        const branch = decision.branches[simulationBranchIndex] ?? decision.branches[0];
+        if (branch) {
+          chooseSimulationBranch(branch.flow_id);
+        }
+      } else if (event.key === 'Enter' && focusControl?.matches('[data-simulation-toggle]')) {
+        // Enter на кнопке-переключателе не должен закрывать панель: выбор
+        // ветки подтверждается выше, а без выбора клавиша просто не работает.
+        handled = true;
+      }
+
+      if (handled) {
+        event.preventDefault();
+        event.stopPropagation();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown, true);
+    return () => window.removeEventListener('keydown', onKeyDown, true);
+  }, [chooseSimulationBranch, simulation, simulationBranchIndex, simulationIndex, simulationOpen]);
 
   // Автопроигрывание журнала: один шаг раз в 900 мс, скорость — множитель.
   // На шаге таймера ждём его длительность, но не дольше 3 с: час ожидания
@@ -2506,23 +2629,39 @@ export function DiagramEditor({
     const canvas = modeler.get<CanvasLike>('canvas');
     const registry = modeler.get<ElementRegistryLike>('elementRegistry');
     const marked: DiagramElement[] = [];
+    const markedFlows: DiagramElement[] = [];
     if (simulationOpen && simulation) {
       simulation.steps.slice(0, simulationIndex + 1).forEach((step, index) => {
         const element = registry.get(step.node_id);
-        if (!element) {
-          return;
+        if (element) {
+          canvas.addMarker?.(
+            element,
+            index === simulationIndex ? 'bpmn-sim-active' : 'bpmn-sim-visited',
+          );
+          marked.push(element);
         }
-        canvas.addMarker?.(
-          element,
-          index === simulationIndex ? 'bpmn-sim-active' : 'bpmn-sim-visited',
-        );
-        marked.push(element);
+        // Управляющий поток, по которому токен пришёл на этот шаг: делаем
+        // его заметнее, чтобы путь читался не только по узлам.
+        if (step.flow_id) {
+          const flow = registry.get(step.flow_id);
+          if (flow) {
+            canvas.addMarker?.(
+              flow,
+              index === simulationIndex ? 'bpmn-sim-flow-active' : 'bpmn-sim-flow',
+            );
+            markedFlows.push(flow);
+          }
+        }
       });
     }
     return () => {
       for (const element of marked) {
         canvas.removeMarker?.(element, 'bpmn-sim-active');
         canvas.removeMarker?.(element, 'bpmn-sim-visited');
+      }
+      for (const flow of markedFlows) {
+        canvas.removeMarker?.(flow, 'bpmn-sim-flow');
+        canvas.removeMarker?.(flow, 'bpmn-sim-flow-active');
       }
     };
   }, [simulationOpen, simulation, simulationIndex, ready]);
@@ -3429,7 +3568,7 @@ export function DiagramEditor({
     const invalidateValidation = () => {
       setValidation(null);
       setValidationError(null);
-      if (validationModeRef.current === 'manual') {
+      if (validationModeRef.current === 'manual' && !problemsOpenRef.current) {
         return;
       }
       if (validationTimer !== null) {
@@ -3616,8 +3755,14 @@ export function DiagramEditor({
       setValidationError(null);
       return;
     }
-    if (validationMode === 'manual' && validationNonce === lastValidationNonceRef.current) {
-      // В ручном режиме сохранение не запускает проверку: ждём кнопку или клавишу.
+    if (
+      validationMode === 'manual' &&
+      !problemsOpen &&
+      validationNonce === lastValidationNonceRef.current
+    ) {
+      // В ручном режиме сохранение не запускает проверку, пока панель закрыта.
+      // Открытая панель обновляется после сохранения сама: правка элемента
+      // не должна требовать закрыть и снова открыть «Проблемы».
       setValidationBusy(false);
       return;
     }
@@ -3628,7 +3773,15 @@ export function DiagramEditor({
     // Небольшой дебаунс гасит лишние запросы, если сохранение и открытие
     // панели происходят почти одновременно.
     const timer = window.setTimeout(() => {
-      fetchValidation(diagramId, controller.signal)
+      const styleOverride = loadValidationStyleOverride();
+      fetchValidation(diagramId, controller.signal, {
+        // Не отправляем значение по умолчанию: без явной настройки действует
+        // конфиг сервера, а не localStorage.
+        style: styleOverride === undefined ? undefined : styleOverride ? 'on' : 'off',
+        strict: loadValidationStrictOverride(),
+        styleDisabled: loadDisabledStyleRules(),
+        branchCondition: loadGatewayBranchConditionOverride(),
+      })
         .then((report) => setValidation(report))
         .catch(() => {
           // Значки не должны мешать редактированию, если проверка недоступна.
@@ -3646,7 +3799,7 @@ export function DiagramEditor({
       window.clearTimeout(timer);
       controller.abort();
     };
-  }, [diagramId, ready, save.kind, validationNonce, validationMode]);
+  }, [diagramId, problemsOpen, ready, save.kind, validationNonce, validationMode]);
 
   const downloadReport = async () => {
     if (reportDownloading) {
@@ -3664,6 +3817,34 @@ export function DiagramEditor({
     }
   };
 
+  // Находка может относиться ко всей схеме (корень, процесс, collaboration):
+  // у такого элемента нет своей геометрии, а его выбор показывает context pad
+  // с «удалить», стирающим схему целиком. Такие находки только подсвечиваем.
+  const isDiagramWideFinding = (element: DiagramElement) => {
+    if (!element.parent) {
+      return true;
+    }
+    return (
+      element.type === 'bpmn:Process' ||
+      element.type === 'bpmn:Collaboration' ||
+      element.type === 'bpmn:Definitions'
+    );
+  };
+
+  // Переход к находке не должен показывать context pad: у пула или дорожки
+  // «удалить» тоже убирает слишком много, а пользователь пришёл посмотреть
+  // находку, а не редактировать элемент.
+  const focusFindingElement = (element: DiagramElement) => {
+    const modeler = modelerRef.current;
+    if (!modeler) {
+      return;
+    }
+    modeler.get<SelectionLike>('selection').select([element]);
+    modeler.get<ContextPadLike>('contextPad', false)?.close();
+    modeler.get<CanvasLike>('canvas').scrollToElement(element, 80);
+    setInspectorOpen(true);
+  };
+
   // Маркеры предупреждений/ошибок: цвет значка — худшая severity элемента.
   useEffect(() => {
     const modeler = modelerRef.current;
@@ -3672,7 +3853,6 @@ export function DiagramEditor({
     }
     const overlays = modeler.get<OverlaysLike>('overlays');
     const registry = modeler.get<ElementRegistryLike>('elementRegistry');
-    const selection = modeler.get<SelectionLike>('selection');
     overlays.remove({ type: VALIDATION_OVERLAY_TYPE });
     for (const [elementId, summary] of summarizeFindingsByElement(validation.findings)) {
       const element = registry.get(elementId);
@@ -3692,8 +3872,9 @@ export function DiagramEditor({
         ) ?? validation.findings.find((finding) => finding.element_id === elementId);
       badge.addEventListener('click', (event) => {
         event.stopPropagation();
-        selection.select([element]);
-        setInspectorOpen(true);
+        if (!isDiagramWideFinding(element)) {
+          focusFindingElement(element);
+        }
         setProblemsOpen(true);
         setHighlightedFinding(badgeFinding ?? null);
       });
@@ -3718,9 +3899,9 @@ export function DiagramEditor({
     if (!element) {
       return;
     }
-    modeler.get<SelectionLike>('selection').select([element]);
-    modeler.get<CanvasLike>('canvas').scrollToElement(element, 80);
-    setInspectorOpen(true);
+    if (!isDiagramWideFinding(element)) {
+      focusFindingElement(element);
+    }
     setProblemsOpen(true);
     setHighlightedFinding(finding);
   };
@@ -3734,8 +3915,8 @@ export function DiagramEditor({
     setValidationNonce((value) => value + 1);
   }, [notify, save.kind]);
 
-  // Кнопка «Проверить» в шапке управляет той же проверкой, что и горячая
-  // клавиша: открывает панель проблем и запрашивает отчёт по сохранённой версии.
+  // Кнопка «Проверить» в панели проблем управляет той же проверкой, что и
+  // горячая клавиша: запрашивает отчёт по сохранённой версии.
   const lastValidateSignalRef = useRef(validateSignal);
   useEffect(() => {
     if (validateSignal === lastValidateSignalRef.current) {
@@ -3910,6 +4091,24 @@ export function DiagramEditor({
           setMinimapOpen(minimap.isOpen());
           return;
         }
+        case 'simulation':
+        case 'simulationRestart':
+          // Alt+Q запускает прогон сразу: панель не должна ждать нажатия «Запустить».
+          setSimulationOpen(true);
+          void runSimulation({}, simulationVariables.variables);
+          return;
+        case 'comments':
+          setCommentsOpen((value) => !value);
+          return;
+        case 'autoLayout':
+          setAutoLayout((current) => {
+            const next = !current;
+            if (next) {
+              clearAllPanelLayouts(diagramId);
+            }
+            return next;
+          });
+          return;
         case 'settings':
           onSettingsOpen();
           return;
@@ -3955,7 +4154,17 @@ export function DiagramEditor({
         }
       }
     },
-    [checkValidation, duplicateSelection, getCanvas, onSettingsOpen, pasteAtPointer, persist],
+    [
+      checkValidation,
+      diagramId,
+      duplicateSelection,
+      getCanvas,
+      onSettingsOpen,
+      pasteAtPointer,
+      persist,
+      runSimulation,
+      simulationVariables.variables,
+    ],
   );
 
   // Горячие клавиши перехватываются до bpmn-js: так переназначение реально работает.
@@ -5023,6 +5232,7 @@ export function DiagramEditor({
                 title="Симуляция процесса: прогон токена по схеме"
                 aria-label="Симуляция процесса"
                 aria-pressed={simulationOpen}
+                data-simulation-toggle="true"
                 onClick={() => {
                   setSimulationOpen((value) => !value);
                   if (!simulation) {
@@ -5470,6 +5680,7 @@ export function DiagramEditor({
                 onSelect={openFinding}
                 onDownload={() => void downloadReport()}
                 downloading={reportDownloading}
+                onCheck={onCheck}
                 onClose={() => setProblemsOpen(false)}
                 highlighted={highlightedFinding}
                 scope={diagramId}
@@ -5489,6 +5700,10 @@ export function DiagramEditor({
                 onVariablesChange={setSimulationVariablesText}
                 heatmap={simulationHeatmap}
                 onHeatmapChange={setSimulationHeatmap}
+                manual={simulationManual}
+                onManualChange={setSimulationManual}
+                manualCycles={simulationCycles}
+                onManualCyclesChange={setSimulationCycles}
                 onRun={() => void runSimulation({}, simulationVariables.variables)}
                 onChooseBranch={chooseSimulationBranch}
                 onStep={(next) => {
@@ -5508,6 +5723,7 @@ export function DiagramEditor({
                 autoLayout={autoLayout}
                 variables={simulationVariables.variables}
                 choices={simulationChoices}
+                branchIndex={simulationBranchIndex}
               />
             ) : null}
             {commentsOpen ? (

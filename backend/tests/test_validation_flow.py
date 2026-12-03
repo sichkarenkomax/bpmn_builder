@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from app.bpmn.model import BpmnDocument, Flow, FlowType, Node, NodeType, Process
-from app.validation import ValidationEngine
+from app.validation import EngineOptions, ValidationEngine
 
 
 def node(
@@ -66,6 +66,38 @@ def test_exclusive_split_branch_without_condition() -> None:
     findings = [item for item in report.findings if item.rule_id == "BPMN-GATEWAY-001"]
     assert [item.element_id for item in findings] == ["F_B"]
     assert any(item.rule_id == "BPMN-GATEWAY-002" for item in report.findings)
+
+
+def test_gateway_branch_can_be_checked_by_flow_name() -> None:
+    process = Process(
+        id="Process_1",
+        nodes=[
+            node("Start", NodeType.START_EVENT),
+            node("Split", NodeType.EXCLUSIVE_GATEWAY, name="Развилка", default_flow="F_Default"),
+            node("A"),
+            node("B"),
+            node("C"),
+            node("End", NodeType.END_EVENT),
+        ],
+        flows=[
+            flow("F0", "Start", "Split"),
+            flow("F_Named", "Split", "A", condition="x > 0"),
+            flow("F_Unnamed", "Split", "B"),
+            flow("F_Default", "Split", "C"),
+            flow("F_EA", "A", "End"),
+            flow("F_EB", "B", "End"),
+            flow("F_EC", "C", "End"),
+        ],
+    )
+    process.flows[1].name = "Одобрено"
+
+    report = ValidationEngine(options=EngineOptions(gateway_branch_condition="name")).validate(
+        document(process)
+    )
+
+    findings = [item for item in report.findings if item.rule_id == "BPMN-GATEWAY-001"]
+    assert [item.element_id for item in findings] == ["F_Unnamed"]
+    assert "нет названия" in findings[0].message
 
 
 def test_default_flow_is_not_required_to_have_condition() -> None:
@@ -281,4 +313,5 @@ def test_clean_gateway_process_has_no_gateway_findings() -> None:
     report = ValidationEngine().validate(document(process))
 
     assert report.valid is True
-    assert report.findings == []
+    # BPMN-STYLE-* — рекомендации по умолчанию, они не делают схему лучше/хуже.
+    assert [item for item in report.findings if item.severity != "info"] == []

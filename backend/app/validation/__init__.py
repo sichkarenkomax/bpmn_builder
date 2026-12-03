@@ -1,5 +1,6 @@
 """Валидация BPMN: реестр правил и движок (этап 2)."""
 
+from app.validation import style as style_rules  # noqa: F401  (регистрирует BPMN-STYLE-*)
 from app.validation.config import (
     CustomRuleConfig,
     RuleConfig,
@@ -27,6 +28,7 @@ from app.validation.flow import (
     start_event_without_outgoing,
 )
 from app.validation.rules import (
+    BranchConditionMode,
     Rule,
     RuleCategory,
     RuleCheck,
@@ -47,6 +49,7 @@ from app.validation.structural import (
 )
 
 __all__ = [
+    "BranchConditionMode",
     "CustomRuleConfig",
     "EngineOptions",
     "Rule",

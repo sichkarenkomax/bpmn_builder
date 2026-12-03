@@ -15,8 +15,8 @@ from docx.shared import Pt
 
 from app.schemas.validation import ValidationReport
 
-_SEVERITY_LABEL = {"error": "Ошибка", "warning": "Предупреждение", "info": "Информация"}
-_COLUMNS = ("Важность", "Правило", "Элемент", "Сообщение", "Подсказка")
+_SEVERITY_LABEL = {"error": "Ошибка", "warning": "Предупреждение", "info": "Рекомендация"}
+_COLUMNS = ("Важность", "Рекомендация", "Правило", "Элемент", "Сообщение", "Подсказка")
 
 
 def _element_reference(finding: object) -> str:
@@ -45,7 +45,7 @@ def build_validation_docx(
     document.add_paragraph(
         f"Итог: {status}; ошибок — {report.summary.errors}, "
         f"предупреждений — {report.summary.warnings}, "
-        f"информации — {report.summary.infos}."
+        f"рекомендаций — {report.summary.infos}."
     )
     if report.config_errors:
         document.add_paragraph("Замечания к конфигу правил:")
@@ -65,10 +65,12 @@ def build_validation_docx(
         for finding in report.findings:
             cells = table.add_row().cells
             cells[0].text = _SEVERITY_LABEL[finding.severity]
-            cells[1].text = finding.rule_id
-            cells[2].text = _element_reference(finding)
-            cells[3].text = finding.message
-            cells[4].text = finding.hint or "—"
+            # Отдельная колонка явно помечает рекомендации (2.5.3).
+            cells[1].text = "да" if finding.severity == "info" else "—"
+            cells[2].text = finding.rule_id
+            cells[3].text = _element_reference(finding)
+            cells[4].text = finding.message
+            cells[5].text = finding.hint or "—"
 
     footer = document.add_paragraph(
         f"Схема контракта: {report.schema_version}; проверка {report.duration_ms:.1f} мс."

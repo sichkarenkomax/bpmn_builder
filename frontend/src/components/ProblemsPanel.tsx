@@ -1,7 +1,12 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 
 import { usePanelDrag } from '../hooks/usePanelDrag';
-import type { ValidationFinding, ValidationReport } from '../lib/api';
+import {
+  fetchValidationRules,
+  type ValidationFinding,
+  type ValidationReport,
+  type ValidationRuleInfo,
+} from '../lib/api';
 
 const SEVERITIES = ['error', 'warning', 'info'] as const;
 type Severity = (typeof SEVERITIES)[number];
@@ -9,7 +14,7 @@ type Severity = (typeof SEVERITIES)[number];
 const SEVERITY_LABEL: Record<Severity, string> = {
   error: 'Ошибки',
   warning: 'Предупреждения',
-  info: 'Информация',
+  info: 'Рекомендации',
 };
 
 /** Панель результатов проверки схемы (2.3.2–2.3.3). */
@@ -21,6 +26,7 @@ export function ProblemsPanel({
   onSelect,
   onDownload,
   downloading,
+  onCheck,
   onClose,
   highlighted,
   scope,
@@ -33,6 +39,7 @@ export function ProblemsPanel({
   onSelect: (finding: ValidationFinding) => void;
   onDownload: () => void;
   downloading: boolean;
+  onCheck: () => void;
   onClose: () => void;
   highlighted: ValidationFinding | null;
   scope: string;
@@ -48,6 +55,17 @@ export function ProblemsPanel({
     warning: false,
     info: false,
   });
+  const [rules, setRules] = useState<Record<string, ValidationRuleInfo>>({});
+
+  useEffect(() => {
+    const controller = new AbortController();
+    fetchValidationRules(controller.signal)
+      .then((items) => setRules(Object.fromEntries(items.map((item) => [item.rule_id, item]))))
+      .catch(() => {
+        // Каталог описаний не критичен: панель работает и без него.
+      });
+    return () => controller.abort();
+  }, []);
 
   const groups = useMemo(() => {
     const result: Record<Severity, ValidationFinding[]> = {
@@ -102,6 +120,15 @@ export function ProblemsPanel({
         <div className="problems-panel__actions">
           <button
             type="button"
+            className="ghost-button ghost-button--small ghost-button--primary"
+            disabled={busy}
+            title="Проверить сохранённую версию схемы"
+            onClick={onCheck}
+          >
+            {busy ? 'Проверяем…' : 'Проверить'}
+          </button>
+          <button
+            type="button"
             className="ghost-button ghost-button--small"
             disabled={!report || downloading}
             title="Скачать отчёт проверки в DOCX"
@@ -131,6 +158,10 @@ export function ProblemsPanel({
           </ul>
         </div>
       ) : null}
+
+      <p className="problems-panel__summary">
+        Ошибки: {counts.errors} · Предупреждения: {counts.warnings} · Рекомендации: {counts.infos}
+      </p>
 
       <div className="problems-panel__filters" aria-label="Фильтр по важности">
         {SEVERITIES.map((severity) => {
@@ -214,6 +245,7 @@ export function ProblemsPanel({
                       const element = finding.element_id
                         ? finding.element_name || finding.element_id
                         : null;
+                      const ruleInfo = rules[finding.rule_id];
                       const current = isHighlighted(finding);
                       return (
                         <li key={`${finding.rule_id}:${finding.element_id ?? 'diagram'}:${index}`}>
@@ -228,12 +260,19 @@ export function ProblemsPanel({
                             <span className="problem__message">{finding.message}</span>
                             <span className="problem__meta">
                               <code>{finding.rule_id}</code>
+                              {ruleInfo ? <span>{ruleInfo.title}</span> : null}
                               {element ? <span>{element}</span> : <span>схема</span>}
                             </span>
                             {finding.hint ? (
                               <span className="problem__hint">{finding.hint}</span>
                             ) : null}
                           </button>
+                          {ruleInfo ? (
+                            <details className="problem__rule">
+                              <summary>Описание правила</summary>
+                              <p>{ruleInfo.description}</p>
+                            </details>
+                          ) : null}
                         </li>
                       );
                     })}
