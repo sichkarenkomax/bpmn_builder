@@ -324,6 +324,25 @@ export async function fetchDiagramXml(id: string, signal?: AbortSignal): Promise
   return response.text();
 }
 
+export async function fetchVersionXml(
+  id: string,
+  versionId: string,
+  signal?: AbortSignal,
+): Promise<string> {
+  const init = withAuth({ signal });
+  const headers = new Headers(init.headers);
+  headers.set('Accept', 'application/xml');
+  const response = await fetch(`${API_BASE}/diagrams/${id}/versions/${versionId}/xml`, {
+    ...init,
+    headers,
+  });
+  if (!response.ok) {
+    handleUnauthorized(`/diagrams/${id}/versions/${versionId}/xml`, response.status);
+    throw new ApiError(response.status, `Не удалось загрузить версию: ${response.status}`);
+  }
+  return response.text();
+}
+
 export function fetchVersions(id: string, signal?: AbortSignal): Promise<VersionSummary[]> {
   return request<VersionSummary[]>(`/diagrams/${id}/versions?limit=50`, { signal });
 }

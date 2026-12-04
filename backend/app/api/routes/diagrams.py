@@ -803,6 +803,22 @@ async def diff_version(
     )
 
 
+@router.get(
+    "/{diagram_id}/versions/{version_id}/xml",
+    response_class=Response,
+    dependencies=[Depends(viewer_access)],
+)
+async def get_version_xml(
+    diagram_id: str,
+    version_id: str,
+    session: AsyncSession = Depends(get_session),
+) -> Response:
+    """Отдаёт XML версии для предпросмотра, не меняя рабочую копию."""
+    await _load(session, diagram_id)
+    version = await _load_version(session, diagram_id, version_id)
+    return Response(content=version.xml, media_type="application/xml")
+
+
 @router.post(
     "/{diagram_id}/versions",
     response_model=VersionRead,

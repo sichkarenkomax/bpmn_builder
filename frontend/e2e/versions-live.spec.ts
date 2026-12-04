@@ -70,10 +70,24 @@ test('история: diff и восстановление версии при �
     await expect(dialog.locator('.version-diff')).toContainText('Task_New');
     await expect(dialog.locator('.version-diff')).toContainText('Проверить заявку срочно');
 
+    // Предпросмотр показывает выбранный снимок, но не меняет рабочую копию.
+    await dialog.locator('.version').last().getByRole('button', { name: 'Предпросмотр' }).click();
+    const preview = page.getByRole('dialog', { name: 'Предпросмотр версии' });
+    await expect(preview).toBeVisible();
+    await expect(preview.locator('.version-preview__canvas .djs-container')).toBeVisible();
+    await expect(preview.locator('.version-preview__canvas')).toContainText('Проверить заявку');
+    expect(await (await request.get(`${API}/diagrams/${diagram.id}/bpmn`)).text()).toBe(changed);
+    await preview.getByRole('button', { name: 'Остаться в истории' }).click();
+    await expect(preview).not.toBeVisible();
+    await expect(dialog).toBeVisible();
+
+    // Восстановление из предпросмотра — отдельное действие.
+    await dialog.locator('.version').last().getByRole('button', { name: 'Предпросмотр' }).click();
+    await expect(preview).toBeVisible();
     // Комната открыта: сервер подменяет CRDT-документ, а страница перезагружается.
     await Promise.all([
       page.waitForEvent('load'),
-      dialog.locator('.version').last().getByRole('button', { name: 'Восстановить' }).click(),
+      preview.getByRole('button', { name: 'Восстановить эту версию' }).click(),
     ]);
     await expect(page.locator('[data-element-id="Task_Review"]').first()).toBeVisible();
     await expect
