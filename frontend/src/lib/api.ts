@@ -334,6 +334,14 @@ export function fetchVersionDiff(
   return request<VersionDiff>(`/diagrams/${id}/versions/diff?${query.toString()}`, { signal });
 }
 
+export function createVersion(id: string, message?: string): Promise<VersionSummary> {
+  return request<VersionSummary>(`/diagrams/${id}/versions`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ message: message || null }),
+  });
+}
+
 export function restoreVersion(
   id: string,
   versionId: string,

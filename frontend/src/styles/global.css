@@ -3270,6 +3270,18 @@ code {
   max-height: calc(100vh - 40px);
 }
 
+.version-create {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  margin: 10px 0;
+}
+
+.version-create input {
+  flex: 1;
+  min-width: 0;
+}
+
 .version-list {
   display: flex;
   flex-direction: column;

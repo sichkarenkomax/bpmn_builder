@@ -195,8 +195,10 @@ async def test_test_case_is_pinned_to_its_version(db_client: AsyncClient) -> Non
         headers={"Content-Type": "application/xml", "If-Match": etag},
     )
     assert updated.status_code == 200, updated.text
+    checkpoint = await db_client.post(f"{API}/diagrams/{diagram_id}/versions", json={})
+    assert checkpoint.status_code == 201, checkpoint.text
 
-    # Текущая версия удлинилась, а кейс по-прежнему гоняет сохранённую.
+    # Рабочая копия удлинилась, а кейс по-прежнему гоняет сохранённую версию.
     current = await db_client.post(
         f"{API}/diagrams/{diagram_id}/simulate", json={"variables": {"total": 1}}
     )

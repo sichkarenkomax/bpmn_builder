@@ -13,7 +13,7 @@ from app.core.acl import Principal
 from app.core.collab import (
     FRAGMENT_NAME,
     CollabRoom,
-    _store_version,
+    _store_working,
     fragment_to_xml,
 )
 from app.db.base import Base
@@ -132,7 +132,7 @@ def collab_engine(tmp_path: Any) -> Iterator[Any]:
 
 
 @pytest.mark.asyncio
-async def test_store_version_deduplicates_and_skips_invalid(
+async def test_store_working_deduplicates_and_skips_invalid(
     collab_engine: Any, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     factory = async_sessionmaker(collab_engine, expire_on_commit=False)
@@ -144,21 +144,23 @@ async def test_store_version_deduplicates_and_skips_invalid(
 
     monkeypatch.setattr("app.core.collab.get_session_factory", lambda: factory)
 
-    assert await _store_version("d1", BPMN_XML) is True
-    assert await _store_version("d1", BPMN_XML) is True
-    assert await _store_version("d1", "<broken") is False
+    assert await _store_working("d1", BPMN_XML) is True
+    assert await _store_working("d1", BPMN_XML) is True
+    assert await _store_working("d1", "<broken") is False
 
     async with factory() as session:
         versions = (await session.execute(DiagramVersion.__table__.select())).all()
         diagram = await session.get(Diagram, "d1")
-    assert len(versions) == 1
+    # Рабочая копия не создаёт версий истории.
+    assert versions == []
     assert diagram is not None
+    assert diagram.working_xml == BPMN_XML
     assert diagram.etag is not None
     await collab_engine.dispose()
 
 
 @pytest.mark.asyncio
-async def test_room_flushes_state_and_version(
+async def test_room_flushes_state_and_working_copy(
     collab_engine: Any, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     factory = async_sessionmaker(collab_engine, expire_on_commit=False)
@@ -183,8 +185,10 @@ async def test_room_flushes_state_and_version(
     async with factory() as session:
         state = await session.get(DiagramCollab, "d2")
         versions = (await session.execute(DiagramVersion.__table__.select())).all()
+        diagram = await session.get(Diagram, "d2")
     assert state is not None and len(state.state) > 0
-    assert len(versions) == 1
+    assert versions == []
+    assert diagram is not None and diagram.working_xml == xml
     await collab_engine.dispose()
 
 
@@ -242,8 +246,12 @@ async def test_two_websocket_clients_converge_and_version_is_saved(
     async with factory() as session:
         versions = (await session.execute(DiagramVersion.__table__.select())).all()
         state = await session.get(DiagramCollab, "d3")
+        diagram = await session.get(Diagram, "d3")
     assert state is not None and len(state.state) > 0
-    assert any("Task_1" in row.xml for row in versions)
+    assert versions == []
+    assert (
+        diagram is not None and diagram.working_xml is not None and "Task_1" in diagram.working_xml
+    )
     await collab_engine.dispose()
 
 

@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 
 import {
+  createVersion,
   fetchVersionDiff,
   fetchVersions,
   restoreVersion,
@@ -60,6 +61,8 @@ export function VersionHistoryDialog({
   const [diff, setDiff] = useState<{ key: string; value: VersionDiff } | null>(null);
   const [diffBusy, setDiffBusy] = useState<string | null>(null);
   const [restoring, setRestoring] = useState<string | null>(null);
+  const [message, setMessage] = useState('');
+  const [creating, setCreating] = useState(false);
 
   useEffect(() => {
     if (!open) {
@@ -120,6 +123,20 @@ export function VersionHistoryDialog({
     }
   };
 
+  const create = async () => {
+    setCreating(true);
+    try {
+      await createVersion(diagramId, message.trim() || undefined);
+      setMessage('');
+      setVersions(await fetchVersions(diagramId));
+      setError(null);
+    } catch {
+      setError('не удалось создать версию');
+    } finally {
+      setCreating(false);
+    }
+  };
+
   const restore = async (version: VersionSummary) => {
     setRestoring(version.id);
     try {
@@ -149,9 +166,33 @@ export function VersionHistoryDialog({
         </header>
 
         <p className="dialog__hint">
-          Каждое сохранение и пауза совместной правки создают снимок. Свежие версии хранятся
+          Версия — это контрольная точка. Автосохранение обновляет рабочую копию и не создаёт
+          версию; снимок можно сделать вручную или при выходе участника. Свежие версии хранятся
           полностью, старые — по одной в час и в день; глубже 90 дней история сворачивается.
         </p>
+
+        <div className="version-create">
+          <input
+            value={message}
+            placeholder="Название версии (необязательно)"
+            aria-label="Название версии"
+            maxLength={255}
+            onChange={(event) => setMessage(event.target.value)}
+            onKeyDown={(event) => {
+              if (event.key === 'Enter') {
+                void create();
+              }
+            }}
+          />
+          <button
+            type="button"
+            className="ghost-button ghost-button--small"
+            disabled={creating}
+            onClick={() => void create()}
+          >
+            {creating ? 'Создаю…' : 'Создать версию'}
+          </button>
+        </div>
 
         {error ? <p className="dialog__error">{error}</p> : null}
         {loading ? <p className="dialog__hint">Загружаю историю…</p> : null}
