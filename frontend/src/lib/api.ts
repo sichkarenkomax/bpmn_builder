@@ -67,6 +67,17 @@ export interface VersionElementChange {
   fields: VersionFieldChange[];
 }
 
+export interface AttachmentSummary {
+  id: string;
+  diagram_id: string;
+  element_id: string | null;
+  filename: string;
+  content_type: string | null;
+  size: number;
+  previewable: boolean;
+  created_at: string;
+}
+
 export interface VersionDiff {
   base_id: string;
   target_id: string;
@@ -331,6 +342,42 @@ export function restoreVersion(
     `/diagrams/${id}/versions/${versionId}/restore`,
     { method: 'POST' },
   );
+}
+
+export function fetchAttachments(
+  id: string,
+  elementId?: string | null,
+  signal?: AbortSignal,
+): Promise<AttachmentSummary[]> {
+  const query = elementId ? `?${new URLSearchParams({ element_id: elementId }).toString()}` : '';
+  return request<AttachmentSummary[]>(`/diagrams/${id}/attachments${query}`, { signal });
+}
+
+export function uploadAttachment(
+  id: string,
+  file: File,
+  elementId?: string | null,
+): Promise<AttachmentSummary> {
+  const body = new FormData();
+  body.append('file', file);
+  if (elementId) {
+    body.append('element_id', elementId);
+  }
+  return request<AttachmentSummary>(`/diagrams/${id}/attachments`, { method: 'POST', body });
+}
+
+export function deleteAttachment(id: string, attachmentId: string): Promise<void> {
+  return requestNoContent(`/diagrams/${id}/attachments/${attachmentId}`, { method: 'DELETE' });
+}
+
+export async function fetchAttachmentBlob(id: string, attachmentId: string): Promise<Blob> {
+  const path = `/diagrams/${id}/attachments/${attachmentId}/content`;
+  const response = await fetch(`${API_BASE}${path}`, withAuth());
+  if (!response.ok) {
+    handleUnauthorized(path, response.status);
+    throw new ApiError(response.status, `Не удалось открыть вложение: ${response.status}`);
+  }
+  return response.blob();
 }
 
 export function fetchValidation(

@@ -8,6 +8,7 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from app.api.routes import (
     acl,
+    attachments,
     auth,
     collab,
     comments,
@@ -88,6 +89,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(health.router, prefix=settings.api_prefix)
     app.include_router(auth.router, prefix=settings.api_prefix)
     app.include_router(diagrams.router, prefix=settings.api_prefix)
+    app.include_router(attachments.router, prefix=settings.api_prefix)
     app.include_router(folders.router, prefix=settings.api_prefix)
     app.include_router(acl.router, prefix=settings.api_prefix)
     app.include_router(comments.router, prefix=settings.api_prefix)

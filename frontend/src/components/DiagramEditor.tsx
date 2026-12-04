@@ -56,6 +56,7 @@ import {
 import { getStoredUser } from '../lib/auth';
 import { blobToBase64, downloadBlob, downloadText, modelerSvg, svgToPng } from '../lib/export';
 import { ExportDialog, type ExportKind } from './ExportDialog';
+import { AttachmentsDialog } from './AttachmentsDialog';
 import { VersionHistoryDialog } from './VersionHistoryDialog';
 import { Select } from './Select';
 import { useToast } from './ToastProvider';
@@ -73,6 +74,7 @@ import { clearAllPanelLayouts } from '../lib/panel-layout';
 import { loadAutosaveSeconds } from '../lib/autosave';
 import { loadMarkdownToolbarEnabled } from '../lib/markdown-settings';
 import { markdownToPlainText, readAnnotationMarkdown } from '../lib/annotation-markdown';
+import { isSafeUrl } from '../lib/url';
 import { renderAnnotationMarkdown } from '../lib/annotation-render';
 import {
   diagramPointFromClient,
@@ -1345,6 +1347,7 @@ type SaveState =
 
 const AUTOSAVE_DEBOUNCE_MS = 1500;
 const LOCAL_DRAFT_DEBOUNCE_MS = 400;
+const LINK_OVERLAY_TYPE = 'bs-link';
 
 function toInspector(element: DiagramElement, definitions?: DefinitionsLike): InspectorElement {
   const bo = element.businessObject;
@@ -1371,6 +1374,7 @@ function toInspector(element: DiagramElement, definitions?: DefinitionsLike): In
     choreographyInitiatingMessage: initiating?.name ?? '',
     choreographyResponseMessage: response?.name ?? '',
     customType: readCustomTypeId(bo),
+    link: bo.$attrs?.['bs:link'] ?? '',
     markdown: readAnnotationMarkdown(bo),
     documentation: bo.documentation?.[0]?.text ?? '',
     assignee: bo.assignee ?? '',
@@ -1951,6 +1955,7 @@ export function DiagramEditor({
   };
   const [exportOpen, setExportOpen] = useState(false);
   const [historyOpen, setHistoryOpen] = useState(false);
+  const [attachmentsOpen, setAttachmentsOpen] = useState(false);
   const [exportBusy, setExportBusy] = useState(false);
   const [exportProgress, setExportProgress] = useState(0);
   const [exportJob, setExportJob] = useState<ExportJobSummary | null>(null);
@@ -1986,7 +1991,13 @@ export function DiagramEditor({
 
   shortcutsRef.current = shortcuts;
   overlayOpenRef.current =
-    settingsOpen || exportOpen || historyOpen || themeOpen || customTypesOpen || menu !== null;
+    settingsOpen ||
+    exportOpen ||
+    historyOpen ||
+    attachmentsOpen ||
+    themeOpen ||
+    customTypesOpen ||
+    menu !== null;
 
   // Переопределение пишется только когда значение отличается от глобального:
   // так схема продолжает следовать за настройками платформы.
@@ -4163,6 +4174,43 @@ export function DiagramEditor({
     // маркеры, добавленные до этого импорта, остаются в старом реестре.
   }, [markerComments, ready, revision]);
 
+  // 4.8: значок ссылки на элементе. Открываем только безопасные URL:
+  // `javascript:` и `data:` из чужого XML не должны исполняться.
+  useEffect(() => {
+    const modeler = modelerRef.current;
+    if (!ready || !modeler) {
+      return;
+    }
+    const overlays = modeler.get<OverlaysLike>('overlays');
+    const registry = modeler.get<ElementRegistryLike>('elementRegistry');
+    overlays.remove({ type: LINK_OVERLAY_TYPE });
+    for (const element of registry.getAll()) {
+      const link = element.businessObject.$attrs?.['bs:link'];
+      if (!link || !isSafeUrl(link)) {
+        continue;
+      }
+      const pin = document.createElement('a');
+      pin.className = 'editor-link-pin';
+      pin.href = link;
+      pin.target = '_blank';
+      pin.rel = 'noreferrer noopener';
+      pin.textContent = '↗';
+      pin.title = `Открыть ссылку: ${link}`;
+      pin.setAttribute('aria-label', `Открыть ссылку: ${link}`);
+      pin.addEventListener('pointerdown', (event) => event.stopPropagation());
+      pin.addEventListener('click', (event) => event.stopPropagation());
+      overlays.add(element.id, LINK_OVERLAY_TYPE, {
+        position: { top: -8, left: -8 },
+        html: pin,
+      });
+    }
+    return () => {
+      if (modelerRef.current === modeler) {
+        overlays.remove({ type: LINK_OVERLAY_TYPE });
+      }
+    };
+  }, [ready, revision]);
+
   const getCanvas = useCallback((): CanvasLike | null => {
     return modelerRef.current?.get<CanvasLike>('canvas') ?? null;
   }, []);
@@ -4452,6 +4500,10 @@ export function DiagramEditor({
       props['documentation'] = patch.documentation
         ? [moddle.create('bpmn:Documentation', { text: patch.documentation })]
         : [];
+    }
+    if (patch.link !== undefined) {
+      const link = patch.link.trim();
+      writeChoreographyAttrs(modeler, element, { 'bs:link': link || undefined });
     }
     if (patch.markdown !== undefined && bo.$type === 'bpmn:TextAnnotation') {
       const markdown = patch.markdown.trim() ? patch.markdown : '';
@@ -5308,6 +5360,16 @@ export function DiagramEditor({
               <span aria-hidden="true">🕘</span>
               <span className="ghost-button__label">История</span>
             </button>
+            <button
+              type="button"
+              className="ghost-button ghost-button--small"
+              title="Вложения схемы или выбранного элемента"
+              aria-label="Вложения"
+              onClick={() => setAttachmentsOpen(true)}
+            >
+              <span aria-hidden="true">📎</span>
+              <span className="ghost-button__label">Вложения</span>
+            </button>
           </div>
 
           <div className="editor-toolbar__section" role="group" aria-label="Вставка">
@@ -6078,6 +6140,13 @@ export function DiagramEditor({
         diagramId={diagramId}
         onClose={() => setHistoryOpen(false)}
         onRestored={() => window.location.reload()}
+      />
+      <AttachmentsDialog
+        open={attachmentsOpen}
+        diagramId={diagramId}
+        elementId={selected?.id ?? null}
+        elementName={selected?.businessObject.name || selected?.id || null}
+        onClose={() => setAttachmentsOpen(false)}
       />
       <ExportDialog
         open={exportOpen}

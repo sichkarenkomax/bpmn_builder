@@ -56,6 +56,10 @@ class Settings(BaseSettings):
     s3_bucket: str = "bpmn-studio"
     s3_access_key: str = "minioadmin"
     s3_secret_key: str = "minioadmin"
+    s3_region: str = "us-east-1"
+    #: 4.8: вложения ограничены и по размеру, и по числу на схему.
+    attachment_max_bytes: int = 10 * 1024 * 1024
+    attachment_max_per_diagram: int = 100
 
     cors_origins: list[str] = Field(
         default_factory=lambda: ["http://localhost", "http://localhost:5173"]
