@@ -77,7 +77,7 @@ test('история: diff и восстановление версии при �
     await expect(preview.locator('.version-preview__canvas .djs-container')).toBeVisible();
     await expect(preview.locator('.version-preview__canvas')).toContainText('Проверить заявку');
     expect(await (await request.get(`${API}/diagrams/${diagram.id}/bpmn`)).text()).toBe(changed);
-    await preview.getByRole('button', { name: 'Остаться в истории' }).click();
+    await preview.getByRole('button', { name: 'Назад' }).click();
     await expect(preview).not.toBeVisible();
     await expect(dialog).toBeVisible();
 

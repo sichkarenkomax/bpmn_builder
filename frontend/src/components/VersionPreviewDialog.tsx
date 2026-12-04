@@ -102,7 +102,7 @@ export function VersionPreviewDialog({
           </p>
           <div className="version-preview__actions">
             <button type="button" className="ghost-button" onClick={onClose}>
-              Остаться в истории
+              Назад
             </button>
             <button
               type="button"
