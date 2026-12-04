@@ -262,6 +262,31 @@ async def test_version_metadata_pin_and_delete(db_client: AsyncClient, sample_xm
     assert deleted.status_code == 204
 
 
+async def test_version_preview_returns_xml_without_restore(
+    db_client: AsyncClient, sample_xml: str
+) -> None:
+    diagram = await _create(db_client, "Предпросмотр", sample_xml)
+    initial_id = diagram["current_version_id"]
+    changed = sample_xml.replace('name="Проверить заявку"', 'name="Проверить срочно"')
+    saved = await db_client.put(
+        f"{API}/diagrams/{diagram['id']}/bpmn",
+        content=changed.encode(),
+        headers={"If-Match": f'"{diagram["etag"]}"'},
+    )
+    assert saved.status_code == 200
+    checkpoint = await db_client.post(f"{API}/diagrams/{diagram['id']}/versions", json={})
+    assert checkpoint.status_code == 201
+
+    preview = await db_client.get(f"{API}/diagrams/{diagram['id']}/versions/{initial_id}/xml")
+    assert preview.status_code == 200
+    assert preview.headers["content-type"].startswith("application/xml")
+    assert preview.text == sample_xml
+
+    current = (await db_client.get(f"{API}/diagrams/{diagram['id']}")).json()
+    assert current["current_version_id"] == checkpoint.json()["id"]
+    assert (await db_client.get(f"{API}/diagrams/{diagram['id']}/bpmn")).text == changed
+
+
 async def test_diagram_retention_overrides(db_client: AsyncClient, sample_xml: str) -> None:
     diagram = await _create(db_client, "Политика", sample_xml)
     updated = await db_client.patch(

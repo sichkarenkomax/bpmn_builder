@@ -1,9 +1,12 @@
 import { useEffect, useState } from 'react';
 
+import { VersionPreviewDialog } from './VersionPreviewDialog';
+
 import {
   createVersion,
   deleteVersion,
   fetchVersionDiff,
+  fetchVersionXml,
   fetchVersions,
   restoreVersion,
   updateVersionPin,
@@ -79,6 +82,11 @@ export function VersionHistoryDialog({
   const [creating, setCreating] = useState(false);
   const [pinning, setPinning] = useState<string | null>(null);
   const [deleting, setDeleting] = useState<string | null>(null);
+  const [preview, setPreview] = useState<{ version: VersionSummary; xml: string | null } | null>(
+    null,
+  );
+  const [previewLoading, setPreviewLoading] = useState(false);
+  const [previewError, setPreviewError] = useState<string | null>(null);
 
   useEffect(() => {
     if (!open) {
@@ -88,6 +96,8 @@ export function VersionHistoryDialog({
     setLoading(true);
     setError(null);
     setDiff(null);
+    setPreview(null);
+    setPreviewError(null);
     fetchVersions(diagramId, controller.signal)
       .then(setVersions)
       .catch(() => {
@@ -110,12 +120,16 @@ export function VersionHistoryDialog({
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key === 'Escape') {
         event.preventDefault();
-        onClose();
+        if (preview) {
+          setPreview(null);
+        } else {
+          onClose();
+        }
       }
     };
     window.addEventListener('keydown', onKeyDown, true);
     return () => window.removeEventListener('keydown', onKeyDown, true);
-  }, [onClose, open]);
+  }, [onClose, open, preview]);
 
   if (!open) {
     return null;
@@ -188,9 +202,28 @@ export function VersionHistoryDialog({
       await restoreVersion(diagramId, version.id);
       onRestored();
     } catch {
-      setError('не удалось восстановить версию: возможно, схема открыта для совместной правки');
+      const message =
+        'не удалось восстановить версию: возможно, схема открыта для совместной правки';
+      setError(message);
+      if (preview?.version.id === version.id) {
+        setPreviewError(message);
+      }
     } finally {
       setRestoring(null);
+    }
+  };
+
+  const previewVersion = async (version: VersionSummary) => {
+    setPreview({ version, xml: null });
+    setPreviewLoading(true);
+    setPreviewError(null);
+    try {
+      const xml = await fetchVersionXml(diagramId, version.id);
+      setPreview((current) => (current?.version.id === version.id ? { version, xml } : current));
+    } catch {
+      setPreviewError('не удалось загрузить версию');
+    } finally {
+      setPreviewLoading(false);
     }
   };
 
@@ -217,18 +250,21 @@ export function VersionHistoryDialog({
         </p>
 
         <div className="version-create">
-          <input
-            value={message}
-            placeholder="Название версии (необязательно)"
-            aria-label="Название версии"
-            maxLength={255}
-            onChange={(event) => setMessage(event.target.value)}
-            onKeyDown={(event) => {
-              if (event.key === 'Enter') {
-                void create();
-              }
-            }}
-          />
+          <label className="version-create__field">
+            <span>Название версии</span>
+            <input
+              value={message}
+              placeholder="Например, «Перед согласованием»"
+              aria-label="Название версии"
+              maxLength={255}
+              onChange={(event) => setMessage(event.target.value)}
+              onKeyDown={(event) => {
+                if (event.key === 'Enter') {
+                  void create();
+                }
+              }}
+            />
+          </label>
           <button
             type="button"
             className="ghost-button ghost-button--small"
@@ -309,6 +345,13 @@ export function VersionHistoryDialog({
                     <button
                       type="button"
                       className="ghost-button ghost-button--small"
+                      onClick={() => void previewVersion(version)}
+                    >
+                      Предпросмотр
+                    </button>
+                    <button
+                      type="button"
+                      className="ghost-button ghost-button--small"
                       disabled={restoring !== null}
                       onClick={() => void restore(version)}
                     >
@@ -382,6 +425,25 @@ export function VersionHistoryDialog({
             );
           })}
         </div>
+
+        <VersionPreviewDialog
+          open={preview !== null}
+          label={
+            preview
+              ? `${formatDate(preview.version.created_at)} · ${authorLabel(preview.version)} · ${reasonLabel(preview.version.reason)}`
+              : ''
+          }
+          xml={preview?.xml ?? null}
+          loading={previewLoading}
+          error={previewError}
+          restoring={restoring === preview?.version.id}
+          onRestore={() => {
+            if (preview) {
+              void restore(preview.version);
+            }
+          }}
+          onClose={() => setPreview(null)}
+        />
       </section>
     </div>
   );
