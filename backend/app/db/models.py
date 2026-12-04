@@ -113,9 +113,7 @@ class Diagram(Base):
 
 class DiagramVersion(Base):
     __tablename__ = "diagram_version"
-    __table_args__ = (
-        Index("ix_diagram_version_diagram_created", "diagram_id", "created_at"),
-    )
+    __table_args__ = (Index("ix_diagram_version_diagram_created", "diagram_id", "created_at"),)
 
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_uuid)
     diagram_id: Mapped[str] = mapped_column(

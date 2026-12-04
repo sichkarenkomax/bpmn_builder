@@ -27,9 +27,7 @@ class LiveHub:
         self._diagrams.setdefault(diagram_id, set()).add(queue)
         return queue
 
-    def unsubscribe_diagram(
-        self, diagram_id: str, queue: asyncio.Queue[dict[str, Any]]
-    ) -> None:
+    def unsubscribe_diagram(self, diagram_id: str, queue: asyncio.Queue[dict[str, Any]]) -> None:
         queues = self._diagrams.get(diagram_id)
         if queues is None:
             return

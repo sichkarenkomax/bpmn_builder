@@ -231,9 +231,7 @@ async def test_put_is_rejected_while_collab_room_is_open(
     assert response.json()["detail"]["code"] == "CollabActive"
 
 
-async def test_versions_audit_diff_and_restore(
-    db_client: AsyncClient, sample_xml: str
-) -> None:
+async def test_versions_audit_diff_and_restore(db_client: AsyncClient, sample_xml: str) -> None:
     diagram = await _create(db_client, "История", sample_xml)
     old_id = diagram["current_version_id"]
     changed = sample_xml.replace('name="Проверить заявку"', 'name="Проверить заявку срочно"')
@@ -267,9 +265,7 @@ async def test_versions_audit_diff_and_restore(
     assert name["before"] == "Проверить заявку"
     assert name["after"] == "Проверить заявку срочно"
 
-    restored = await db_client.post(
-        f"{API}/diagrams/{diagram['id']}/versions/{old_id}/restore"
-    )
+    restored = await db_client.post(f"{API}/diagrams/{diagram['id']}/versions/{old_id}/restore")
     assert restored.status_code == 200, restored.text
     assert restored.json()["version_id"] != old_id
     assert (await db_client.get(f"{API}/diagrams/{diagram['id']}/bpmn")).text == sample_xml
