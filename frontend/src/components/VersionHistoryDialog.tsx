@@ -1,0 +1,273 @@
+import { useEffect, useState } from 'react';
+
+import {
+  fetchVersionDiff,
+  fetchVersions,
+  restoreVersion,
+  type VersionDiff,
+  type VersionSummary,
+} from '../lib/api';
+
+function formatDate(value: string): string {
+  return new Date(value).toLocaleString('ru-RU', {
+    day: '2-digit',
+    month: '2-digit',
+    year: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+  });
+}
+
+function formatSize(bytes: number): string {
+  if (bytes >= 1024 * 1024) {
+    return `${(bytes / (1024 * 1024)).toFixed(1)} МБ`;
+  }
+  return `${Math.max(1, Math.round(bytes / 1024))} КБ`;
+}
+
+function authorLabel(version: VersionSummary): string {
+  if (version.author_name) {
+    return version.author_name;
+  }
+  return version.message === 'Совместное редактирование' ? 'Совместное редактирование' : 'Система';
+}
+
+function fieldLabel(field: string): string {
+  return field.replace(/@/g, '').replace(/#text/g, 'текст') || 'значение';
+}
+
+function short(value: string | null): string {
+  if (value === null || value === '') {
+    return '—';
+  }
+  return value.length > 42 ? `${value.slice(0, 41)}…` : value;
+}
+
+export function VersionHistoryDialog({
+  open,
+  diagramId,
+  onClose,
+  onRestored,
+}: {
+  open: boolean;
+  diagramId: string;
+  onClose: () => void;
+  onRestored: () => void;
+}) {
+  const [versions, setVersions] = useState<VersionSummary[]>([]);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [diff, setDiff] = useState<{ key: string; value: VersionDiff } | null>(null);
+  const [diffBusy, setDiffBusy] = useState<string | null>(null);
+  const [restoring, setRestoring] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!open) {
+      return;
+    }
+    const controller = new AbortController();
+    setLoading(true);
+    setError(null);
+    setDiff(null);
+    fetchVersions(diagramId, controller.signal)
+      .then(setVersions)
+      .catch(() => {
+        if (!controller.signal.aborted) {
+          setError('не удалось загрузить историю');
+        }
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) {
+          setLoading(false);
+        }
+      });
+    return () => controller.abort();
+  }, [diagramId, open]);
+
+  useEffect(() => {
+    if (!open) {
+      return;
+    }
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        onClose();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown, true);
+    return () => window.removeEventListener('keydown', onKeyDown, true);
+  }, [onClose, open]);
+
+  if (!open) {
+    return null;
+  }
+
+  const compare = async (version: VersionSummary, previous: VersionSummary) => {
+    const key = `${previous.id}:${version.id}`;
+    if (diff?.key === key) {
+      setDiff(null);
+      return;
+    }
+    setDiffBusy(key);
+    try {
+      const value = await fetchVersionDiff(diagramId, previous.id, version.id);
+      setDiff({ key, value });
+      setError(null);
+    } catch {
+      setError('не удалось сравнить версии');
+    } finally {
+      setDiffBusy(null);
+    }
+  };
+
+  const restore = async (version: VersionSummary) => {
+    setRestoring(version.id);
+    try {
+      await restoreVersion(diagramId, version.id);
+      onRestored();
+    } catch {
+      setError('не удалось восстановить версию: возможно, схема открыта для совместной правки');
+    } finally {
+      setRestoring(null);
+    }
+  };
+
+  return (
+    <div className="dialog-backdrop" role="presentation" onMouseDown={onClose}>
+      <section
+        className="dialog dialog--history"
+        role="dialog"
+        aria-modal="true"
+        aria-label="История версий"
+        onMouseDown={(event) => event.stopPropagation()}
+      >
+        <header className="dialog__header">
+          <h2 className="dialog__title">История версий</h2>
+          <button type="button" className="ghost-button" onClick={onClose}>
+            Закрыть
+          </button>
+        </header>
+
+        <p className="dialog__hint">
+          Каждое сохранение и пауза совместной правки создают снимок. Свежие версии хранятся
+          полностью, старые — по одной в час и в день; глубже 90 дней история сворачивается.
+        </p>
+
+        {error ? <p className="dialog__error">{error}</p> : null}
+        {loading ? <p className="dialog__hint">Загружаю историю…</p> : null}
+        {!loading && versions.length === 0 ? (
+          <p className="dialog__hint">Снимков пока нет.</p>
+        ) : null}
+
+        <div className="version-list">
+          {versions.map((version, index) => {
+            const previous = versions[index + 1];
+            const key = previous ? `${previous.id}:${version.id}` : '';
+            const active = diff?.key === key;
+            return (
+              <article
+                key={version.id}
+                className={version.is_current ? 'version version--current' : 'version'}
+              >
+                <div className="version__row">
+                  <div className="version__main">
+                    <strong className="version__time">{formatDate(version.created_at)}</strong>
+                    {version.is_current ? <span className="version__badge">текущая</span> : null}
+                    <span className="version__author">{authorLabel(version)}</span>
+                  </div>
+                  <span className="version__size">{formatSize(version.size)}</span>
+                </div>
+                <div className="version__row">
+                  <span className="version__message">{version.message ?? 'Ручное сохранение'}</span>
+                  <div className="version__actions">
+                    {previous ? (
+                      <button
+                        type="button"
+                        className="ghost-button ghost-button--small"
+                        disabled={diffBusy === key}
+                        aria-expanded={active}
+                        onClick={() => void compare(version, previous)}
+                      >
+                        {diffBusy === key ? 'Сравниваю…' : active ? 'Скрыть diff' : 'Сравнить'}
+                      </button>
+                    ) : null}
+                    <button
+                      type="button"
+                      className="ghost-button ghost-button--small"
+                      disabled={restoring !== null}
+                      onClick={() => void restore(version)}
+                    >
+                      {restoring === version.id ? 'Восстанавливаю…' : 'Восстановить'}
+                    </button>
+                  </div>
+                </div>
+
+                {active && diff ? (
+                  <div className="version-diff" aria-live="polite">
+                    <div className="version-diff__summary">
+                      <span className="version-diff__added">+{diff.value.added.length}</span>
+                      <span className="version-diff__removed">−{diff.value.removed.length}</span>
+                      <span className="version-diff__changed">~{diff.value.changed.length}</span>
+                      {diff.value.truncated ? <span>показаны не все изменения</span> : null}
+                    </div>
+                    {diff.value.added.length +
+                      diff.value.removed.length +
+                      diff.value.changed.length ===
+                    0 ? (
+                      <p className="version-diff__empty">Схема не изменилась.</p>
+                    ) : (
+                      <ul className="version-diff__list">
+                        {diff.value.removed.map((item) => (
+                          <li key={`removed-${item.id}`} className="version-diff__item">
+                            <span className="version-diff__mark version-diff__mark--removed">
+                              −
+                            </span>
+                            <span>
+                              Удалён <code>{item.id}</code>
+                              {item.name ? ` · ${item.name}` : ''}
+                            </span>
+                          </li>
+                        ))}
+                        {diff.value.added.map((item) => (
+                          <li key={`added-${item.id}`} className="version-diff__item">
+                            <span className="version-diff__mark version-diff__mark--added">+</span>
+                            <span>
+                              Добавлен <code>{item.id}</code>
+                              {item.name ? ` · ${item.name}` : ''}
+                            </span>
+                          </li>
+                        ))}
+                        {diff.value.changed.map((item) => (
+                          <li key={`changed-${item.id}`} className="version-diff__item">
+                            <span className="version-diff__mark version-diff__mark--changed">
+                              ~
+                            </span>
+                            <span>
+                              Изменён <code>{item.id}</code>
+                              {item.name ? ` · ${item.name}` : ''}
+                              <span className="version-diff__fields">
+                                {item.fields.slice(0, 6).map((field) => (
+                                  <span key={field.field} className="version-diff__field">
+                                    {fieldLabel(field.field)}: {short(field.before)} →{' '}
+                                    {short(field.after)}
+                                  </span>
+                                ))}
+                                {item.fields.length > 6 ? (
+                                  <span>ещё {item.fields.length - 6}</span>
+                                ) : null}
+                              </span>
+                            </span>
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+                  </div>
+                ) : null}
+              </article>
+            );
+          })}
+        </div>
+      </section>
+    </div>
+  );
+}

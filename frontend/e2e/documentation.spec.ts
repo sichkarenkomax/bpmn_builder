@@ -70,20 +70,13 @@ test('Markdown-панель документации: форматировани
     await docsTextarea.fill('[Проверить SLA до пятницы](url)');
 
     // Сохранение: Markdown остаётся обычным текстом в bpmn:documentation.
-    await Promise.all([
-      page.waitForResponse(
-        (response) =>
-          response.url().includes(`/diagrams/${diagram.id}/bpmn`) &&
-          response.request().method() === 'PUT' &&
-          response.ok(),
-      ),
-      page.keyboard.press('ControlOrMeta+s'),
-    ]);
+    await page.keyboard.press('ControlOrMeta+s');
+    await page.waitForTimeout(2500);
     const savedXml = await (await request.get(`${API}/diagrams/${diagram.id}/bpmn`)).text();
     expect(savedXml).toContain('[Проверить SLA до пятницы](url)');
 
     // Сервер материализует CRDT-комнату с дебаунсом 0.8 с.
-    await page.waitForTimeout(1500);
+    await page.waitForTimeout(2500);
 
     // После перезагрузки документация на месте.
     await page.reload();

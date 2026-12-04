@@ -48,7 +48,32 @@ export interface VersionSummary {
   diagram_id: string;
   message: string | null;
   author_id: string | null;
+  author_name: string | null;
+  size: number;
+  is_current: boolean;
   created_at: string;
+}
+
+export interface VersionFieldChange {
+  field: string;
+  before: string | null;
+  after: string | null;
+}
+
+export interface VersionElementChange {
+  id: string;
+  type: string;
+  name: string | null;
+  fields: VersionFieldChange[];
+}
+
+export interface VersionDiff {
+  base_id: string;
+  target_id: string;
+  added: VersionElementChange[];
+  removed: VersionElementChange[];
+  changed: VersionElementChange[];
+  truncated: boolean;
 }
 
 export interface ValidationFinding {
@@ -285,7 +310,27 @@ export async function fetchDiagramXml(id: string, signal?: AbortSignal): Promise
 }
 
 export function fetchVersions(id: string, signal?: AbortSignal): Promise<VersionSummary[]> {
-  return request<VersionSummary[]>(`/diagrams/${id}/versions?limit=20`, { signal });
+  return request<VersionSummary[]>(`/diagrams/${id}/versions?limit=50`, { signal });
+}
+
+export function fetchVersionDiff(
+  id: string,
+  base: string,
+  target: string,
+  signal?: AbortSignal,
+): Promise<VersionDiff> {
+  const query = new URLSearchParams({ base, target });
+  return request<VersionDiff>(`/diagrams/${id}/versions/diff?${query.toString()}`, { signal });
+}
+
+export function restoreVersion(
+  id: string,
+  versionId: string,
+): Promise<{ etag: string; version_id: string }> {
+  return request<{ etag: string; version_id: string }>(
+    `/diagrams/${id}/versions/${versionId}/restore`,
+    { method: 'POST' },
+  );
 }
 
 export function fetchValidation(

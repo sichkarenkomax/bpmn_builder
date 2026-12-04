@@ -75,6 +75,7 @@ backend/app/export/ JSON, CSV, XLSX, DOCX и PDF
 backend/migrations/ миграции Alembic
 frontend/           React + TypeScript + bpmn-js: редактор, экспорт, темы
 docs/ROADMAP.md     дорожная карта и единственный источник статусов задач
+docs/module-ideas/  отложенные идеи модулей: пользователи, wiki, задачи, чаты, импорт/экспорт, API, SSO, аудит, плагины, CLI
 docs/adr/           принятые архитектурные решения
 infra/              инициализация Postgres, далее — nginx/Helm
 scripts/tasks.py    сводка прогресса по дорожной карте
@@ -94,7 +95,11 @@ scripts/benchmark_validation.py бенчмарк 200/500/1000 элементов
 | `POST` | `/api/v1/diagrams/{id}/validate` | проверить сохранённый XML; `?include=xsd,structure,gateway,event,lane`, ошибки схемы — `valid=false` при 200 |
 | `GET` | `/api/v1/diagrams/{id}/validation` | то же самое для UI, помечен `deprecated` — для CI используйте `POST /validate` |
 | `GET` | `/api/v1/diagrams/{id}/validation/report.docx` | DOCX-отчёт: сводка и таблица находок |
-| `GET` | `/api/v1/diagrams/{id}/versions` | история версий |
+| `GET` | `/api/v1/diagrams/{id}/versions` | история версий с автором и размером |
+| `GET` | `/api/v1/diagrams/{id}/versions/diff?base=&target=` | изменения между версиями |
+| `POST` | `/api/v1/diagrams/{id}/versions/{version_id}/restore` | откат к снимку |
+| `WS` | `/api/v1/diagrams/{id}/live` | live-события комментариев |
+| `WS` | `/api/v1/notifications/live` | live-уведомления пользователя |
 | `POST` | `/api/v1/diagrams/{id}/exports/{fmt}` | `json`, `csv`, `xlsx`, `docx`, `pdf` из текущего XML |
 | `POST` | `/api/v1/diagrams/{id}/exports/{fmt}/jobs` | поставить выгрузку в очередь (202) |
 | `GET` | `/api/v1/diagrams/{id}/exports/jobs` | история выгрузок с прогрессом |

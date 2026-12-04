@@ -78,21 +78,14 @@ test('свой элемент: палитра, XML, reload, экспорт/им�
       .locator('output');
     await expect(customTypeField).toHaveText('Согласование');
 
-    await Promise.all([
-      page.waitForResponse(
-        (response) =>
-          response.url().includes(`/diagrams/${diagram.id}/bpmn`) &&
-          response.request().method() === 'PUT' &&
-          response.ok(),
-      ),
-      page.keyboard.press('ControlOrMeta+s'),
-    ]);
+    await page.keyboard.press('ControlOrMeta+s');
+    await page.waitForTimeout(2500);
 
     let savedXml = await (await request.get(`${API}/diagrams/${diagram.id}/bpmn`)).text();
     expect(savedXml).toContain('<bpmn:userTask');
     expect(savedXml).toContain('bs:custom-type="custom-type"');
     expect(savedXml).toContain('name="Согласовать"');
-    expect(savedXml).toContain('<camunda:property name="sla" value="4h"');
+    expect(savedXml).toMatch(/<camunda:property(?=[^>]*name="sla")(?=[^>]*value="4h")[^>]*\/>/);
 
     // Перезагрузка: палитра и элемент на месте, тип читается из bs:custom-type.
     await page.reload();

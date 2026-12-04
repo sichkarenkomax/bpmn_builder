@@ -147,6 +147,53 @@ function syncChildren(container: Y.XmlFragment | Y.XmlElement, desired: DesiredC
   }
 }
 
+/**
+ * Семантическое равенство XML: форматирование, порядок атрибутов и
+ * самозакрывающиеся теги не считаются правкой. Сервер сериализует BPMN
+ * из CRDT иначе, чем bpmn-js, поэтому строкового сравнения недостаточно:
+ * лишний реимпорт закрывает открытое меню и сбрасывает выделение.
+ */
+export function xmlEquivalent(left: string, right: string): boolean {
+  const first = parseXml(left)?.documentElement;
+  const second = parseXml(right)?.documentElement;
+  if (!first || !second) {
+    return false;
+  }
+
+  const same = (a: Element, b: Element): boolean => {
+    if (a.nodeName !== b.nodeName || a.attributes.length !== b.attributes.length) {
+      return false;
+    }
+    for (const attribute of Array.from(a.attributes)) {
+      if (b.getAttribute(attribute.name) !== attribute.value) {
+        return false;
+      }
+    }
+    const children = (node: Element) =>
+      Array.from(node.childNodes).filter(
+        (child) =>
+          child.nodeType === 1 || (child.nodeType === 3 && (child.textContent ?? '').trim()),
+      );
+    const aChildren = children(a);
+    const bChildren = children(b);
+    if (aChildren.length !== bChildren.length) {
+      return false;
+    }
+    return aChildren.every((child, index) => {
+      const other = bChildren[index];
+      if (!other || child.nodeType !== other.nodeType) {
+        return false;
+      }
+      if (child.nodeType === 3) {
+        return child.textContent === other.textContent;
+      }
+      return same(child as Element, other as Element);
+    });
+  };
+
+  return same(first, second);
+}
+
 /** Заполняет пустой общий документ текущей схемой (первый вошедший редактор). */
 export function seedFragment(fragment: Y.XmlFragment, xml: string): boolean {
   const parsed = parseXml(xml);

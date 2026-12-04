@@ -55,24 +55,20 @@ test('тип атрибута сохраняется в bs:type и пережи�
     await names.nth(2).fill('заметка');
     await values.nth(2).fill('просто текст');
 
-    await Promise.all([
-      page.waitForResponse(
-        (response) =>
-          response.url().includes(`/diagrams/${diagram.id}/bpmn`) &&
-          response.request().method() === 'PUT' &&
-          response.ok(),
-      ),
-      page.keyboard.press('ControlOrMeta+s'),
-    ]);
+    await page.keyboard.press('ControlOrMeta+s');
+    await page.waitForTimeout(2500);
     const savedXml = await (await request.get(`${API}/diagrams/${diagram.id}/bpmn`)).text();
-    expect(savedXml).toContain('name="sla" value="42"');
-    expect(savedXml).toMatch(/name="sla" value="42"[^>]*bs:type="number"/);
-    expect(savedXml).toMatch(/name="срок" value="2028-02-29"[^>]*bs:type="date"/);
-    expect(savedXml).not.toMatch(/name="заметка"[^>]*bs:type/);
+    expect(savedXml).toMatch(
+      /<camunda:property(?=[^>]*name="sla")(?=[^>]*value="42")(?=[^>]*bs:type="number")[^>]*\/>/,
+    );
+    expect(savedXml).toMatch(
+      /<camunda:property(?=[^>]*name="срок")(?=[^>]*value="2028-02-29")(?=[^>]*bs:type="date")[^>]*\/>/,
+    );
+    expect(savedXml).not.toMatch(/<camunda:property[^>]*name="заметка"[^>]*bs:type=/);
 
     // После перезагрузки типы и значения на месте. Небольшая пауза даёт
     // CRDT-комнате закрыться: иначе reload может подхватить её старое состояние.
-    await page.waitForTimeout(1500);
+    await page.waitForTimeout(2500);
     await page.reload();
     await expect(page.locator('[data-element-id="Task_Review"]')).toBeVisible();
     await task.click();

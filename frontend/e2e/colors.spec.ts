@@ -24,8 +24,7 @@ test('ручной цвет задачи не сбрасывается темо�
     const task = page.locator('[data-element-id="Task_1"]').first();
     await expect(task).toBeVisible();
 
-    const taskBox = (await task.boundingBox())!;
-    await page.mouse.click(taskBox.x + taskBox.width / 2, taskBox.y + taskBox.height / 2);
+    await task.click();
     await page.getByLabel('Заливка', { exact: true }).first().fill('#22c55e');
     await expect
       .poll(() => task.evaluate((el) => getComputedStyle(el.querySelector('rect')!).fill))

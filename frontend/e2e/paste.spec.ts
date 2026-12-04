@@ -62,7 +62,7 @@ test('вставка в пул: элемент в процессе, над пу�
       .toMatch(new RegExp(`<bpmn:userTask[^>]*id="${pastedId}"`));
 
     // Сервер материализует CRDT-комнату с дебаунсом 0.8 с.
-    await page.waitForTimeout(1500);
+    await page.waitForTimeout(2500);
 
     await page.reload();
     const restored = page.locator(`[data-element-id="${pastedId}"]`).first();

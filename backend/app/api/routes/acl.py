@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from app.api.deps import get_session, owner_access
 from app.core.acl import Principal
+from app.core.live import live_hub
 from app.db.models import Diagram, DiagramAcl, Notification, User
 from app.schemas.acl import AclEntryRead, AclGrant
 from fastapi import APIRouter, Depends, HTTPException, Response, status
@@ -108,6 +109,7 @@ async def revoke_access(
         ):
             await session.delete(notification)
         await session.commit()
+        live_hub.publish_user(user_id, {"type": "notification"})
     return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
