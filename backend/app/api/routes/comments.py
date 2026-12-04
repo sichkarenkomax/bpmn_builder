@@ -20,6 +20,7 @@ from app.api.deps import (
 from app.core.acl import Principal
 from app.core.events import COMMENT_CREATED
 from app.core.events import publish as publish_event
+from app.core.live import live_hub
 from app.db.models import (
     Comment,
     CommentSubscription,
@@ -124,7 +125,7 @@ async def _add_notification(
     comment_id: str,
     kind: str,
     author_id: str | None,
-) -> None:
+) -> bool:
     exists = await session.scalar(
         select(Notification.id).where(
             Notification.user_id == user_id,
@@ -132,16 +133,18 @@ async def _add_notification(
             Notification.kind == kind,
         )
     )
-    if exists is None:
-        session.add(
-            Notification(
-                user_id=user_id,
-                diagram_id=diagram_id,
-                comment_id=comment_id,
-                kind=kind,
-                author_id=author_id,
-            )
+    if exists is not None:
+        return False
+    session.add(
+        Notification(
+            user_id=user_id,
+            diagram_id=diagram_id,
+            comment_id=comment_id,
+            kind=kind,
+            author_id=author_id,
         )
+    )
+    return True
 
 
 async def _notify_mentions(
@@ -150,10 +153,10 @@ async def _notify_mentions(
     diagram: Diagram,
     comment: Comment,
     author_id: str | None,
-) -> None:
+) -> set[str]:
     emails = _mentioned_emails(comment.body)
     if not emails:
-        return
+        return set()
     users = list(
         await session.scalars(
             select(User).where(
@@ -162,17 +165,20 @@ async def _notify_mentions(
             )
         )
     )
+    notified: set[str] = set()
     for user in await _users_with_access(session, diagram, users):
         if user.id == author_id:
             continue
-        await _add_notification(
+        if await _add_notification(
             session,
             user_id=user.id,
             diagram_id=diagram.id,
             comment_id=comment.id,
             kind="mention",
             author_id=author_id,
-        )
+        ):
+            notified.add(user.id)
+    return notified
 
 
 async def _notify_subscribers(
@@ -182,7 +188,7 @@ async def _notify_subscribers(
     comment: Comment,
     author_id: str | None,
     mentioned_ids: set[str],
-) -> None:
+) -> set[str]:
     subscriber_ids = set(
         await session.scalars(
             select(CommentSubscription.user_id).where(
@@ -193,7 +199,7 @@ async def _notify_subscribers(
     )
     subscriber_ids -= {author_id, *mentioned_ids, None}
     if not subscriber_ids:
-        return
+        return set()
     users = list(
         await session.scalars(
             select(User).where(
@@ -202,15 +208,18 @@ async def _notify_subscribers(
             )
         )
     )
+    notified: set[str] = set()
     for user in await _users_with_access(session, diagram, users):
-        await _add_notification(
+        if await _add_notification(
             session,
             user_id=user.id,
             diagram_id=diagram.id,
             comment_id=comment.id,
             kind="comment",
             author_id=author_id,
-        )
+        ):
+            notified.add(user.id)
+    return notified
 
 
 async def _subscribe(session: AsyncSession, diagram_id: str, element_id: str, user_id: str) -> None:
@@ -311,8 +320,10 @@ async def create_comment(
     mentioned_ids = {
         user.id for user in await _users_with_access(session, diagram, mentioned_users)
     }
-    await _notify_mentions(session, diagram=diagram, comment=comment, author_id=principal.id)
-    await _notify_subscribers(
+    notified = await _notify_mentions(
+        session, diagram=diagram, comment=comment, author_id=principal.id
+    )
+    notified |= await _notify_subscribers(
         session,
         diagram=diagram,
         comment=comment,
@@ -321,6 +332,18 @@ async def create_comment(
     )
     await session.commit()
     await session.refresh(comment)
+    live_hub.publish_diagram(
+        diagram_id,
+        {
+            "type": "comment",
+            "action": "created",
+            "comment_id": comment.id,
+            "element_id": comment.element_id,
+            "author_id": comment.author_id,
+        },
+    )
+    for user_id in notified:
+        live_hub.publish_user(user_id, {"type": "notification"})
     await publish_event(
         COMMENT_CREATED,
         {
@@ -356,11 +379,26 @@ async def update_comment(
                 status_code=status.HTTP_400_BAD_REQUEST, detail="пустой комментарий"
             )
         comment.body = body
-        await _notify_mentions(session, diagram=diagram, comment=comment, author_id=principal.id)
+        notified = await _notify_mentions(
+            session, diagram=diagram, comment=comment, author_id=principal.id
+        )
+    else:
+        notified = set()
     if payload.resolved is not None:
         comment.resolved_at = datetime.now(UTC) if payload.resolved else None
     await session.commit()
     await session.refresh(comment)
+    live_hub.publish_diagram(
+        diagram_id,
+        {
+            "type": "comment",
+            "action": "updated",
+            "comment_id": comment.id,
+            "element_id": comment.element_id,
+        },
+    )
+    for user_id in notified:
+        live_hub.publish_user(user_id, {"type": "notification"})
     return comment
 
 
@@ -378,8 +416,25 @@ async def delete_comment(
     comment = await _load_comment(session, diagram_id, comment_id)
     diagram = await _load_diagram(session, diagram_id)
     _ensure_can_modify(comment, diagram, principal)
+    recipients = set(
+        await session.scalars(
+            select(Notification.user_id).where(Notification.comment_id == comment.id)
+        )
+    )
+    element_id = comment.element_id
     await session.delete(comment)
     await session.commit()
+    live_hub.publish_diagram(
+        diagram_id,
+        {
+            "type": "comment",
+            "action": "deleted",
+            "comment_id": comment_id,
+            "element_id": element_id,
+        },
+    )
+    for user_id in recipients:
+        live_hub.publish_user(user_id, {"type": "notification"})
     return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 

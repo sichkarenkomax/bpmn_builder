@@ -55,7 +55,32 @@ class VersionRead(BaseModel):
     diagram_id: str
     message: str | None
     author_id: str | None
+    author_name: str | None = None
+    size: int = 0
+    is_current: bool = False
     created_at: datetime
+
+
+class VersionFieldChange(BaseModel):
+    field: str
+    before: str | None
+    after: str | None
+
+
+class VersionElementChange(BaseModel):
+    id: str
+    type: str
+    name: str | None = None
+    fields: list[VersionFieldChange] = Field(default_factory=list)
+
+
+class VersionDiffRead(BaseModel):
+    base_id: str
+    target_id: str
+    added: list[VersionElementChange]
+    removed: list[VersionElementChange]
+    changed: list[VersionElementChange]
+    truncated: bool = False
 
 
 class BpmnSaved(BaseModel):

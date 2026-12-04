@@ -87,22 +87,15 @@ test('большое окно Markdown: предпросмотр, примене
     await expect(dialog).toHaveCount(0);
     await expect(page.locator('.docs-editor textarea')).toHaveValue(/Регламент/);
 
-    await Promise.all([
-      page.waitForResponse(
-        (response) =>
-          response.url().includes(`/diagrams/${diagram.id}/bpmn`) &&
-          response.request().method() === 'PUT' &&
-          response.ok(),
-      ),
-      page.keyboard.press('ControlOrMeta+s'),
-    ]);
+    await page.keyboard.press('ControlOrMeta+s');
+    await page.waitForTimeout(2500);
     const xml = await (await request.get(`${API}/diagrams/${diagram.id}/bpmn`)).text();
     expect(xml).toContain('Регламент');
     expect(xml).toContain('/pic.png');
     expect(xml).toContain('const days = 2');
 
     // Сервер материализует CRDT-комнату с дебаунсом 0.8 с.
-    await page.waitForTimeout(1500);
+    await page.waitForTimeout(2500);
 
     await page.reload();
     await expect(page.locator('[data-element-id="Task_Review"]')).toBeVisible();

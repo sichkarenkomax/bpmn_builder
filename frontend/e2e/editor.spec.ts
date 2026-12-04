@@ -23,25 +23,27 @@ function edgeWaypoints(xml: string, edgeId: string) {
   if (!body) {
     throw new Error(`в фикстуре нет связи ${edgeId}`);
   }
-  return [...body.matchAll(/<di:waypoint x="([\d.]+)" y="([\d.]+)"/g)].map((match) => ({
-    x: Number(match[1]),
-    y: Number(match[2]),
-  }));
+  return [...body.matchAll(/<di:waypoint\b[^>]*\/?>/g)].map((match) => {
+    const x = /x="([\d.]+)"/.exec(match[0])?.[1];
+    const y = /y="([\d.]+)"/.exec(match[0])?.[1];
+    return { x: Number(x), y: Number(y) };
+  });
 }
 
 function shapeBounds(xml: string, elementId: string) {
-  const pattern = new RegExp(
-    `<bpmndi:BPMNShape[^>]*bpmnElement="${elementId}"[^>]*>\\s*<dc:Bounds x="([\\d.]+)" y="([\\d.]+)" width="([\\d.]+)" height="([\\d.]+)"`,
-  );
-  const match = pattern.exec(xml);
-  if (!match) {
+  const shape = new RegExp(
+    `<bpmndi:BPMNShape[^>]*bpmnElement="${elementId}"[^>]*>([\\s\\S]*?)</bpmndi:BPMNShape>`,
+  ).exec(xml)?.[1];
+  const bounds = shape ? /<dc:Bounds\b[^>]*\/?>/.exec(shape)?.[0] : undefined;
+  if (!bounds) {
     throw new Error(`в фикстуре нет фигуры ${elementId}`);
   }
+  const attr = (name: string) => Number(new RegExp(`${name}="([\\d.]+)"`).exec(bounds)?.[1]);
   return {
-    x: Number(match[1]),
-    y: Number(match[2]),
-    width: Number(match[3]),
-    height: Number(match[4]),
+    x: attr('x'),
+    y: attr('y'),
+    width: attr('width'),
+    height: attr('height'),
   };
 }
 
@@ -55,16 +57,11 @@ test('закрепление нескольких выделенных элем�
   expect(created.ok()).toBeTruthy();
   const diagram = (await created.json()) as { id: string };
 
+  // В открытой CRDT-комнате PUT запрещён: Ctrl+S переносит XML в Yjs,
+  // а сервер материализует версию с дебаунсом 0.8 с.
   const save = async () => {
-    await Promise.all([
-      page.waitForResponse(
-        (response) =>
-          response.url().includes(`/diagrams/${diagram.id}/bpmn`) &&
-          response.request().method() === 'PUT' &&
-          response.ok(),
-      ),
-      page.keyboard.press('ControlOrMeta+s'),
-    ]);
+    await page.keyboard.press('ControlOrMeta+s');
+    await page.waitForTimeout(2500);
     return (await request.get(`${API}/diagrams/${diagram.id}/bpmn`)).text();
   };
 
@@ -131,16 +128,7 @@ test('рамка ЛКМ выделяет элементы, а точки при�
     await sourceGroup.getByLabel('Сверху').check();
     await targetGroup.getByLabel('Снизу').check();
     await dialog.getByRole('button', { name: 'Применить' }).click();
-
-    await Promise.all([
-      page.waitForResponse(
-        (response) =>
-          response.url().includes(`/diagrams/${diagram.id}/bpmn`) &&
-          response.request().method() === 'PUT' &&
-          response.ok(),
-      ),
-      page.keyboard.press('ControlOrMeta+s'),
-    ]);
+    await page.waitForTimeout(2500);
     const xml = await (await request.get(`${API}/diagrams/${diagram.id}/bpmn`)).text();
     const waypoints = edgeWaypoints(xml, 'Flow_2');
     const anchorSourceBox = shapeBounds(sampleXml, 'Task_Review');
@@ -240,16 +228,9 @@ test('тема, комментарии и сохранение пережива�
     );
     await dialog.getByRole('button', { name: 'Готово' }).click();
 
-    // Сохранение: ждём именно PUT, бейдж «сохранено» остаётся от прошлой записи.
-    await Promise.all([
-      page.waitForResponse(
-        (response) =>
-          response.url().includes(`/diagrams/${diagram.id}/bpmn`) &&
-          response.request().method() === 'PUT' &&
-          response.ok(),
-      ),
-      page.keyboard.press('ControlOrMeta+s'),
-    ]);
+    // Сохранение идёт через CRDT: сервер создаёт версию после паузы.
+    await page.keyboard.press('ControlOrMeta+s');
+    await page.waitForTimeout(2500);
 
     // 1.3.8: комментарий к выбранному элементу и маркер на холсте.
     await task.click();
@@ -283,7 +264,7 @@ test('тема, комментарии и сохранение пережива�
     expect(pinBox!.x).toBeLessThan(taskBox!.x + taskBox!.width);
 
     // Сервер материализует CRDT-комнату с дебаунсом 0.8 с.
-    await page.waitForTimeout(1500);
+    await page.waitForTimeout(2500);
 
     await page.reload();
     await expect(page.locator('[data-element-id="Task_Review"]')).toBeVisible();

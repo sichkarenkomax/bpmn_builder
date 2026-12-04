@@ -180,6 +180,11 @@ test('ошибка валидации: панель, переход к элем�
     await expect(task).toHaveCount(0);
 
     // Автосохранение и проверка не должны блокироваться удалением.
+    await expect
+      .poll(async () => (await request.get(`${API}/diagrams/${diagram.id}/bpmn`)).text(), {
+        timeout: 20_000,
+      })
+      .not.toContain('Task_Unused');
     await expect(status).toContainText('Актуально', { timeout: 20_000 });
     await page.getByRole('button', { name: /^Проблемы/ }).click();
     const reopened = page.getByRole('region', { name: 'Проблемы' });

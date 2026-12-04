@@ -160,7 +160,7 @@ test('хореография: дорожки участников, палитр�
     expect(savedXml).toContain('<bpmn:startEvent');
 
     // Даём CRDT-комнате материализовать последнюю версию перед reload.
-    await page.waitForTimeout(1500);
+    await page.waitForTimeout(2500);
 
     await page.reload();
     await expect(page.locator('[data-element-id="ChoreographyTask_1"]').first()).toBeVisible();

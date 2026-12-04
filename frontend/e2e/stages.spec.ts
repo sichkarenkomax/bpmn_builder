@@ -116,15 +116,8 @@ test('этапы: параметр пула, добавление через «+
     await expect(task).toBeHidden();
     await expect(pool).toBeVisible();
 
-    await Promise.all([
-      page.waitForResponse(
-        (response) =>
-          response.url().includes(`/diagrams/${diagram.id}/bpmn`) &&
-          response.request().method() === 'PUT' &&
-          response.ok(),
-      ),
-      page.keyboard.press('ControlOrMeta+s'),
-    ]);
+    await page.keyboard.press('ControlOrMeta+s');
+    await page.waitForTimeout(2500);
     const xml = await (await request.get(`${API}/diagrams/${diagram.id}/bpmn`)).text();
     expect(xml).toContain('bs:stages');
     expect(xml).toContain('Pool_1');
@@ -179,15 +172,8 @@ test('документация этапа: Markdown из кнопки и ПКМ,
     await expect(dialog).toBeHidden();
     await expect(band.locator('.stage-band__docs')).toHaveAttribute('title', /Минимум/);
 
-    await Promise.all([
-      page.waitForResponse(
-        (response) =>
-          response.url().includes(`/diagrams/${diagram.id}/bpmn`) &&
-          response.request().method() === 'PUT' &&
-          response.ok(),
-      ),
-      page.keyboard.press('ControlOrMeta+s'),
-    ]);
+    await page.keyboard.press('ControlOrMeta+s');
+    await page.waitForTimeout(2500);
     const xml = await (await request.get(`${API}/diagrams/${diagram.id}/bpmn`)).text();
     expect(xml).toContain('Минимум');
 

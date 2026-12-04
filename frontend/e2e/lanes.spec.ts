@@ -116,11 +116,10 @@ test('дорожка из Bizagi начинается после заголов�
         async () => {
           const response = await request.get(`${API}/diagrams/${diagram.id}/bpmn`);
           const xml = response.ok() ? await response.text() : '';
-          return (
-            xml.match(
-              /<bpmndi:BPMNShape[^>]*bpmnElement="Lane_A"[\s\S]*?<dc:Bounds x="([\d.]+)"/,
-            )?.[1] ?? ''
-          );
+          const shape =
+            /<bpmndi:BPMNShape[^>]*bpmnElement="Lane_A"[\s\S]*?<\/bpmndi:BPMNShape>/.exec(xml)?.[0];
+          const bounds = shape ? /<dc:Bounds\b[^>]*\/?>/.exec(shape)?.[0] : undefined;
+          return bounds ? (/\bx="([\d.]+)"/.exec(bounds)?.[1] ?? '') : '';
         },
         { timeout: 8000 },
       )

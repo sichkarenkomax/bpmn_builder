@@ -9,6 +9,7 @@ import {
 } from '../lib/api';
 import { getStoredUser } from '../lib/auth';
 import { formatCommentTime } from '../lib/comments';
+import { useNotificationsLive } from '../hooks/useLiveUpdates';
 
 /** Колокольчик уведомлений об упоминаниях и ответах в комментариях (4.5). */
 export function NotificationsBell() {
@@ -43,14 +44,13 @@ export function NotificationsBell() {
       return;
     }
     void load();
-    const timer = window.setInterval(() => void load(), 30_000);
     const onFocus = () => void load();
     window.addEventListener('focus', onFocus);
-    return () => {
-      window.clearInterval(timer);
-      window.removeEventListener('focus', onFocus);
-    };
+    return () => window.removeEventListener('focus', onFocus);
   }, [load, userId]);
+
+  // 4.7: сервер присылает событие сразу после появления уведомления.
+  useNotificationsLive(() => void load(), Boolean(userId));
 
   useEffect(() => {
     setOpen(false);

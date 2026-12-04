@@ -120,4 +120,4 @@ async def diagram_collab(websocket: WebSocket, diagram_id: str, room_name: str) 
         if not _is_disconnect(exc):
             logger.exception("collab: ошибка комнаты")
     finally:
-        collab_hub.leave(room)
+        await collab_hub.leave(room)

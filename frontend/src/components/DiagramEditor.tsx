@@ -56,6 +56,7 @@ import {
 import { getStoredUser } from '../lib/auth';
 import { blobToBase64, downloadBlob, downloadText, modelerSvg, svgToPng } from '../lib/export';
 import { ExportDialog, type ExportKind } from './ExportDialog';
+import { VersionHistoryDialog } from './VersionHistoryDialog';
 import { Select } from './Select';
 import { useToast } from './ToastProvider';
 import { COMMENT_OVERLAY_TYPE, groupOpenComments, openCommentCount } from '../lib/comments';
@@ -80,7 +81,8 @@ import {
 } from '../lib/presence';
 import { usePresence } from '../hooks/usePresence';
 import { useCollab } from '../hooks/useCollab';
-import { fragmentToXml, seedFragment, syncFragment } from '../lib/collab';
+import { useDiagramLive } from '../hooks/useLiveUpdates';
+import { fragmentToXml, seedFragment, syncFragment, xmlEquivalent } from '../lib/collab';
 import {
   loadDisabledStyleRules,
   loadGatewayBranchConditionOverride,
@@ -1702,6 +1704,10 @@ export function DiagramEditor({
   // 4.4: общий CRDT-документ подключается тоже после загрузки схемы.
   const collab = useCollab(diagramId, ready);
   const collabActiveRef = useRef(false);
+  const collabStoreRef = useRef<(() => Promise<void>) | null>(null);
+  // Загрузка могла починить старую геометрию (дорожки, диагональные связи).
+  // Эти миграции нужно перенести в CRDT, иначе серверная версия их затрёт.
+  const localNormalizedRef = useRef(false);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [save, setSave] = useState<SaveState>({ kind: 'saved' });
   const [selected, setSelected] = useState<DiagramElement | null>(null);
@@ -1944,6 +1950,7 @@ export function DiagramEditor({
     }, 0);
   };
   const [exportOpen, setExportOpen] = useState(false);
+  const [historyOpen, setHistoryOpen] = useState(false);
   const [exportBusy, setExportBusy] = useState(false);
   const [exportProgress, setExportProgress] = useState(0);
   const [exportJob, setExportJob] = useState<ExportJobSummary | null>(null);
@@ -1979,7 +1986,7 @@ export function DiagramEditor({
 
   shortcutsRef.current = shortcuts;
   overlayOpenRef.current =
-    settingsOpen || exportOpen || themeOpen || customTypesOpen || menu !== null;
+    settingsOpen || exportOpen || historyOpen || themeOpen || customTypesOpen || menu !== null;
 
   // Переопределение пишется только когда значение отличается от глобального:
   // так схема продолжает следовать за настройками платформы.
@@ -2090,6 +2097,30 @@ export function DiagramEditor({
       try {
         saved = await saveDiagramXml(diagramId, result.xml, etagRef.current, controller.signal);
       } catch (error) {
+        const detail = error instanceof ApiError ? error.detail : undefined;
+        const collabActive =
+          error instanceof ApiError &&
+          error.status === 409 &&
+          (detail as { detail?: { code?: string } } | undefined)?.detail?.code === 'CollabActive';
+        if (collabActive) {
+          // 4.4/4.7: пока комната открыта, PUT запрещён. Сохраняем XML в CRDT,
+          // сервер материализует версию сам через 0.8 с. Ранний Ctrl+S мог
+          // прийти до первичной синхронизации — ждём появления store.
+          let store = collabStoreRef.current;
+          for (let attempt = 0; attempt < 30 && !store; attempt += 1) {
+            await new Promise((resolve) => window.setTimeout(resolve, 100));
+            store = collabStoreRef.current;
+          }
+          if (!store) {
+            throw error;
+          }
+          await store();
+          await clearLocalDraft(diagramId);
+          setDraft(null);
+          setDraftWarning(null);
+          setSave({ kind: 'saved' });
+          return;
+        }
         if (!collabActiveRef.current || !(error instanceof ApiError) || error.status !== 409) {
           throw error;
         }
@@ -3086,6 +3117,33 @@ export function DiagramEditor({
     }
   };
 
+  // 4.7: вместо опроса раз в 30 секунд сервер присылает событие после
+  // создания, правки или удаления комментария. Данные всё равно берём через
+  // обычный API: он проверяет права и отдаёт актуальную страницу.
+  const liveRefreshTimerRef = useRef<number | null>(null);
+  const refreshCommentsLive = useCallback(() => {
+    if (liveRefreshTimerRef.current !== null) {
+      window.clearTimeout(liveRefreshTimerRef.current);
+    }
+    liveRefreshTimerRef.current = window.setTimeout(() => {
+      liveRefreshTimerRef.current = null;
+      void loadMarkerComments();
+      if (commentsOpen) {
+        void loadThread(0, false);
+      }
+    }, 120);
+  }, [commentsOpen, loadMarkerComments, loadThread]);
+  useDiagramLive(diagramId, refreshCommentsLive, ready);
+
+  useEffect(
+    () => () => {
+      if (liveRefreshTimerRef.current !== null) {
+        window.clearTimeout(liveRefreshTimerRef.current);
+      }
+    },
+    [],
+  );
+
   // Мышь на пустом холсте: ЛКМ — рамка выделения, средняя кнопка — панорама.
   // В режиме «панорама» ЛКМ остаётся за bpmn-js (MoveCanvas).
   useEffect(() => {
@@ -3565,6 +3623,7 @@ export function DiagramEditor({
         }
         setReady(true);
         // Миграция диагональных связей — реальное изменение, его нужно сохранить.
+        localNormalizedRef.current = normalized || normalizedAssociations;
         setSave({ kind: normalized || normalizedAssociations ? 'dirty' : 'saved' });
       })
       .catch((reason: unknown) => {
@@ -3722,6 +3781,13 @@ export function DiagramEditor({
     };
 
     const store = async () => {
+      if (disposed) {
+        return;
+      }
+      // Импорт чужого состояния короткий; Ctrl+S не должен молча потеряться.
+      for (let attempt = 0; attempt < 50 && applying; attempt += 1) {
+        await new Promise((resolve) => window.setTimeout(resolve, 20));
+      }
       if (disposed || applying) {
         return;
       }
@@ -3773,6 +3839,7 @@ export function DiagramEditor({
     eventBus.on('commandStack.changed', onLocalChange);
     fragment.observeDeep(onRemoteChange);
     collabActiveRef.current = true;
+    collabStoreRef.current = store;
 
     void (async () => {
       const current = await saveXmlForStorage(modeler, false);
@@ -3780,6 +3847,24 @@ export function DiagramEditor({
         return;
       }
       const remote = fragmentToXml(fragment);
+      if (localNormalizedRef.current) {
+        // Локальная миграция важнее исходной серверной геометрии, но не
+        // трогает чужие узлы: syncFragment меняет только расхождения.
+        applying = true;
+        try {
+          if (remote) {
+            syncFragment(fragment, current.xml);
+          } else {
+            seedFragment(fragment, current.xml);
+          }
+        } finally {
+          applying = false;
+        }
+        lastXml = fragmentToXml(fragment);
+        localNormalizedRef.current = false;
+        setSave({ kind: 'saved' });
+        return;
+      }
       if (!remote) {
         applying = true;
         try {
@@ -3792,7 +3877,7 @@ export function DiagramEditor({
         return;
       }
       lastXml = remote;
-      if (remote !== current.xml) {
+      if (remote !== current.xml && !xmlEquivalent(remote, current.xml)) {
         await applyRemote(remote);
       } else {
         setSave({ kind: 'saved' });
@@ -3802,6 +3887,9 @@ export function DiagramEditor({
     return () => {
       disposed = true;
       collabActiveRef.current = false;
+      if (collabStoreRef.current === store) {
+        collabStoreRef.current = null;
+      }
       if (localTimer !== null) {
         window.clearTimeout(localTimer);
       }
@@ -5210,6 +5298,16 @@ export function DiagramEditor({
             >
               <span aria-hidden="true">↷</span>
             </button>
+            <button
+              type="button"
+              className="ghost-button ghost-button--small"
+              title="История версий: сравнить и восстановить"
+              aria-label="История версий"
+              onClick={() => setHistoryOpen(true)}
+            >
+              <span aria-hidden="true">🕘</span>
+              <span className="ghost-button__label">История</span>
+            </button>
           </div>
 
           <div className="editor-toolbar__section" role="group" aria-label="Вставка">
@@ -5975,6 +6073,12 @@ export function DiagramEditor({
           }}
         />
       ) : null}
+      <VersionHistoryDialog
+        open={historyOpen}
+        diagramId={diagramId}
+        onClose={() => setHistoryOpen(false)}
+        onRestored={() => window.location.reload()}
+      />
       <ExportDialog
         open={exportOpen}
         diagramId={diagramId}

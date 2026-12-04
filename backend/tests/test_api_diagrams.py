@@ -7,6 +7,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+from app.core.collab import collab_hub
 from httpx import AsyncClient
 
 API = "/api/v1"
@@ -212,6 +213,66 @@ async def test_put_same_xml_does_not_create_version(
     assert response.json()["etag"] == diagram["etag"]
     versions = (await db_client.get(f"{API}/diagrams/{diagram['id']}/versions")).json()
     assert len(versions) == 1
+
+
+async def test_put_is_rejected_while_collab_room_is_open(
+    db_client: AsyncClient, sample_xml: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    diagram = await _create(db_client, "Совместная правка")
+    monkeypatch.setattr(collab_hub, "is_open", lambda _diagram_id: True)
+
+    response = await db_client.put(
+        f"{API}/diagrams/{diagram['id']}/bpmn",
+        content=sample_xml.encode(),
+        headers={"If-Match": f'"{diagram["etag"]}"'},
+    )
+
+    assert response.status_code == 409
+    assert response.json()["detail"]["code"] == "CollabActive"
+
+
+async def test_versions_audit_diff_and_restore(db_client: AsyncClient, sample_xml: str) -> None:
+    diagram = await _create(db_client, "История", sample_xml)
+    old_id = diagram["current_version_id"]
+    changed = sample_xml.replace('name="Проверить заявку"', 'name="Проверить заявку срочно"')
+    changed = changed.replace(
+        '<bpmn:endEvent id="EndEvent_1"',
+        '<bpmn:task id="Task_New" name="Новая"/>\n    <bpmn:endEvent id="EndEvent_1"',
+    )
+    saved = await db_client.put(
+        f"{API}/diagrams/{diagram['id']}/bpmn",
+        content=changed.encode(),
+        headers={"If-Match": f'"{diagram["etag"]}"'},
+    )
+    assert saved.status_code == 200, saved.text
+    new_id = saved.json()["version_id"]
+
+    versions = (await db_client.get(f"{API}/diagrams/{diagram['id']}/versions")).json()
+    assert versions[0]["id"] == new_id
+    assert versions[0]["is_current"] is True
+    assert versions[0]["author_id"] == "local"
+    assert versions[0]["size"] > 0
+
+    diff = await db_client.get(
+        f"{API}/diagrams/{diagram['id']}/versions/diff",
+        params={"base": old_id, "target": new_id},
+    )
+    assert diff.status_code == 200, diff.text
+    payload = diff.json()
+    assert [item["id"] for item in payload["added"]] == ["Task_New"]
+    task = next(item for item in payload["changed"] if item["id"] == "Task_Review")
+    name = next(field for field in task["fields"] if field["field"] == "@name")
+    assert name["before"] == "Проверить заявку"
+    assert name["after"] == "Проверить заявку срочно"
+
+    restored = await db_client.post(f"{API}/diagrams/{diagram['id']}/versions/{old_id}/restore")
+    assert restored.status_code == 200, restored.text
+    assert restored.json()["version_id"] != old_id
+    assert (await db_client.get(f"{API}/diagrams/{diagram['id']}/bpmn")).text == sample_xml
+
+    after = (await db_client.get(f"{API}/diagrams/{diagram['id']}/versions")).json()
+    assert after[0]["is_current"] is True
+    assert after[0]["message"].startswith("Восстановлена версия")
 
 
 async def test_put_with_stale_etag_conflicts(db_client: AsyncClient, sample_xml: str) -> None:

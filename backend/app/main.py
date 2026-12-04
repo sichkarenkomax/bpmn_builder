@@ -15,6 +15,7 @@ from app.api.routes import (
     exports,
     folders,
     health,
+    live,
     modules,
     notifications,
     presence,
@@ -96,6 +97,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(simulation.router, prefix=settings.api_prefix)
     app.include_router(presence.router, prefix=settings.api_prefix)
     app.include_router(collab.router, prefix=settings.api_prefix)
+    app.include_router(live.router, prefix=settings.api_prefix)
     # Модули подключаются после ядра и не меняют его роуты (ADR-006).
     # Список берётся из MODULES_ENABLED; выключенный модуль не импортируется.
     enabled = load_modules(settings.modules_enabled)

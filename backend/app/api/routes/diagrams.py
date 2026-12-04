@@ -22,10 +22,13 @@ from app.bpmn import (
     serialize_bpmn,
 )
 from app.core.acl import Principal, ensure_diagram_access
+from app.core.collab import collab_hub
 from app.core.config import get_settings
 from app.core.events import DIAGRAM_SAVED
 from app.core.events import publish as publish_event
-from app.db.models import Diagram, DiagramAcl, DiagramVersion, Folder
+from app.core.version_diff import diff_versions
+from app.core.version_retention import prune_versions
+from app.db.models import Diagram, DiagramAcl, DiagramVersion, Folder, User
 from app.schemas.diagram import (
     BpmnSaved,
     DiagramBulkRequest,
@@ -34,6 +37,8 @@ from app.schemas.diagram import (
     DiagramList,
     DiagramRead,
     DiagramUpdate,
+    VersionDiffRead,
+    VersionElementChange,
     VersionRead,
 )
 from app.schemas.validation import Finding, RuleInfo, ValidationReport
@@ -205,7 +210,12 @@ async def create_diagram(
     if not principal.is_admin:
         session.add(DiagramAcl(diagram_id=diagram.id, user_id=principal.id, role="owner"))
 
-    version = DiagramVersion(diagram_id=diagram.id, xml=xml, message="Создание")
+    version = DiagramVersion(
+        diagram_id=diagram.id,
+        xml=xml,
+        message="Создание",
+        author_id=principal.id,
+    )
     session.add(version)
     await session.flush()
 
@@ -364,8 +374,20 @@ async def put_bpmn(
     response: Response,
     if_match: str | None = Header(default=None, alias="If-Match"),
     session: AsyncSession = Depends(get_session),
+    principal: Principal = Depends(get_current_user),
 ) -> BpmnSaved:
     diagram = await _load(session, diagram_id)
+    if collab_hub.is_open(diagram_id):
+        # Пока комната жива, авторитетен CRDT-документ: PUT с ETag из БД
+        # затёр бы правки, которые сервер ещё не успел материализовать.
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail={
+                "code": "CollabActive",
+                "message": "диаграмма открыта для совместного редактирования; "
+                "изменения сохранит сервер",
+            },
+        )
     _check_if_match(diagram, if_match)
     body = await _read_limited_body(request, MAX_XML_BYTES)
 
@@ -391,13 +413,19 @@ async def put_bpmn(
     if diagram.etag and etag == diagram.etag:
         return BpmnSaved(etag=diagram.etag, version_id=diagram.current_version_id or "")
 
-    version = DiagramVersion(diagram_id=diagram.id, xml=xml, message=None)
+    version = DiagramVersion(
+        diagram_id=diagram.id,
+        xml=xml,
+        message=None,
+        author_id=principal.id,
+    )
     session.add(version)
     await session.flush()
 
     diagram.current_version_id = version.id
     diagram.etag = etag
     diagram.diagram_type = _diagram_type(document)
+    await prune_versions(session, diagram.id, version.id)
     await session.commit()
     await publish_event(
         DIAGRAM_SAVED,
@@ -650,6 +678,30 @@ async def validation_report_docx(
     )
 
 
+def _version_read(
+    version: DiagramVersion,
+    author_name: str | None,
+    current_version_id: str | None,
+) -> VersionRead:
+    return VersionRead(
+        id=version.id,
+        diagram_id=version.diagram_id,
+        message=version.message,
+        author_id=version.author_id,
+        author_name=author_name,
+        size=len(version.xml.encode("utf-8")),
+        is_current=version.id == current_version_id,
+        created_at=version.created_at,
+    )
+
+
+async def _load_version(session: AsyncSession, diagram_id: str, version_id: str) -> DiagramVersion:
+    version = await session.get(DiagramVersion, version_id)
+    if version is None or version.diagram_id != diagram_id:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="версия не найдена")
+    return version
+
+
 @router.get(
     "/{diagram_id}/versions",
     response_model=list[VersionRead],
@@ -660,16 +712,103 @@ async def list_versions(
     session: AsyncSession = Depends(get_session),
     limit: int = Query(default=50, ge=1, le=200),
     offset: int = Query(default=0, ge=0),
-) -> list[DiagramVersion]:
-    await _load(session, diagram_id)
-    rows = await session.scalars(
-        select(DiagramVersion)
-        .where(DiagramVersion.diagram_id == diagram_id)
-        .order_by(DiagramVersion.created_at.desc())
-        .limit(limit)
-        .offset(offset)
+) -> list[VersionRead]:
+    diagram = await _load(session, diagram_id)
+    rows = (
+        await session.execute(
+            select(DiagramVersion, User.display_name)
+            .outerjoin(User, User.id == DiagramVersion.author_id)
+            .where(DiagramVersion.diagram_id == diagram_id)
+            .order_by(DiagramVersion.created_at.desc(), DiagramVersion.id.desc())
+            .limit(limit)
+            .offset(offset)
+        )
+    ).all()
+    return [
+        _version_read(version, author_name, diagram.current_version_id)
+        for version, author_name in rows
+    ]
+
+
+@router.get(
+    "/{diagram_id}/versions/diff",
+    response_model=VersionDiffRead,
+    dependencies=[Depends(viewer_access)],
+)
+async def diff_version(
+    diagram_id: str,
+    session: AsyncSession = Depends(get_session),
+    base: str = Query(min_length=1, max_length=36),
+    target: str = Query(min_length=1, max_length=36),
+) -> VersionDiffRead:
+    """Сравнивает две версии схемы: добавленные, удалённые и изменённые поля."""
+    base_version = await _load_version(session, diagram_id, base)
+    target_version = await _load_version(session, diagram_id, target)
+    diff = diff_versions(
+        base_version.xml,
+        target_version.xml,
+        base_id=base_version.id,
+        target_id=target_version.id,
     )
-    return list(rows)
+    return VersionDiffRead(
+        base_id=diff.base_id,
+        target_id=diff.target_id,
+        added=[VersionElementChange(**item.__dict__) for item in diff.added],
+        removed=[VersionElementChange(**item.__dict__) for item in diff.removed],
+        changed=[
+            VersionElementChange(
+                id=item.id,
+                type=item.type,
+                name=item.name,
+                fields=[change.__dict__ for change in item.fields],
+            )
+            for item in diff.changed
+        ],
+        truncated=diff.truncated,
+    )
+
+
+@router.post(
+    "/{diagram_id}/versions/{version_id}/restore",
+    response_model=BpmnSaved,
+    dependencies=[Depends(editor_access)],
+)
+async def restore_version(
+    diagram_id: str,
+    version_id: str,
+    session: AsyncSession = Depends(get_session),
+    principal: Principal = Depends(get_current_user),
+) -> BpmnSaved:
+    """Возвращает выбранный снимок, создавая новую версию для аудита."""
+    diagram = await _load(session, diagram_id)
+    source = await _load_version(session, diagram_id, version_id)
+    document = _validated(source.xml)
+    room = collab_hub.get(diagram_id)
+    if room is not None:
+        # Открытые вкладки получат откат как обычное Yjs-обновление.
+        if not room.replace_with_xml(source.xml):
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST, detail="версия содержит невалидный XML"
+            )
+        await room.flush()
+    version = DiagramVersion(
+        diagram_id=diagram.id,
+        xml=source.xml,
+        message=f"Восстановлена версия от {source.created_at:%d.%m.%Y %H:%M}",
+        author_id=principal.id,
+    )
+    session.add(version)
+    await session.flush()
+    diagram.current_version_id = version.id
+    diagram.etag = _etag(source.xml)
+    diagram.diagram_type = _diagram_type(document)
+    await prune_versions(session, diagram.id, version.id)
+    await session.commit()
+    await publish_event(
+        DIAGRAM_SAVED,
+        {"diagram_id": diagram.id, "version_id": version.id, "etag": diagram.etag},
+    )
+    return BpmnSaved(etag=diagram.etag, version_id=version.id)
 
 
 __all__ = ["router", "MAX_XML_BYTES"]

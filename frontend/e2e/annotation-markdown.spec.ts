@@ -78,15 +78,8 @@ test('Markdown-заметка: создание, правка, fallback, reload 
     expect(markdownBounds!.text.left).toBeGreaterThanOrEqual(markdownBounds!.frame.left - 2);
     expect(markdownBounds!.text.left).toBeLessThan(markdownBounds!.frame.right);
 
-    await Promise.all([
-      page.waitForResponse(
-        (response) =>
-          response.url().includes(`/diagrams/${diagram.id}/bpmn`) &&
-          response.request().method() === 'PUT' &&
-          response.ok(),
-      ),
-      page.keyboard.press('ControlOrMeta+s'),
-    ]);
+    await page.keyboard.press('ControlOrMeta+s');
+    await page.waitForTimeout(2500);
 
     const savedXml = await (await request.get(`${API}/diagrams/${diagram.id}/bpmn`)).text();
     expect(savedXml).toContain('bs:markdown=');
@@ -97,7 +90,7 @@ test('Markdown-заметка: создание, правка, fallback, reload 
 
     // Сервер материализует CRDT-комнату с дебаунсом 0.8 с; без паузы reload
     // успевает подхватить состояние до последней правки.
-    await page.waitForTimeout(1500);
+    await page.waitForTimeout(2500);
 
     // После перезагрузки форматирование и исходный Markdown на месте.
     await page.reload();
@@ -144,17 +137,12 @@ test('Markdown-заметка: создание, правка, fallback, reload 
       .filter({ hasText: 'Текст заметки (Markdown)' })
       .locator('textarea')
       .fill('');
-    await Promise.all([
-      page.waitForResponse(
-        (response) =>
-          response.url().includes(`/diagrams/${diagram.id}/bpmn`) &&
-          response.request().method() === 'PUT' &&
-          response.ok(),
-      ),
-      page.keyboard.press('ControlOrMeta+s'),
-    ]);
-    const cleared = await (await request.get(`${API}/diagrams/${diagram.id}/bpmn`)).text();
-    expect(cleared).not.toContain('bs:markdown=');
+    await page.keyboard.press('ControlOrMeta+s');
+    await expect
+      .poll(async () => (await request.get(`${API}/diagrams/${diagram.id}/bpmn`)).text(), {
+        timeout: 10_000,
+      })
+      .not.toContain('bs:markdown=');
   } finally {
     await request.delete(`${API}/diagrams/${diagram.id}`);
   }
