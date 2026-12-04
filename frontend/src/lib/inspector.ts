@@ -19,6 +19,7 @@ export interface InspectorElement {
   /** Название сообщения-ответа; пусто — ответа нет. */
   choreographyResponseMessage: string;
   customType: string;
+  link: string;
   markdown: string;
   documentation: string;
   assignee: string;

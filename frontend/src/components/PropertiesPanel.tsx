@@ -36,6 +36,7 @@ import {
 } from '../lib/properties-layout';
 import { FILL_SWATCHES, STROKE_SWATCHES } from '../lib/style-palette';
 import { customTypeById, loadCustomTypes } from '../lib/custom-types';
+import { isSafeUrl } from '../lib/url';
 import { DocumentationEditor } from './DocumentationEditor';
 import { Select } from './Select';
 import { attributeValuePlaceholder, validateAttributeValue } from '../lib/attributes';
@@ -227,6 +228,8 @@ export function PropertiesPanel({
 }) {
   const [idDraft, setIdDraft] = useState(element?.id ?? '');
   const [idError, setIdError] = useState<string | null>(null);
+  const [linkDraft, setLinkDraft] = useState(element?.link ?? '');
+  const [linkError, setLinkError] = useState<string | null>(null);
   // Пустые строки атрибутов живут только в панели: в модель попадают лишь заполненные.
   const [attrDraft, setAttrDraft] = useState(element?.customProperties ?? []);
   const [layout, setLayout] = useState<PropertiesLayout>(() => loadPropertiesLayout());
@@ -238,6 +241,11 @@ export function PropertiesPanel({
     setIdDraft(element?.id ?? '');
     setIdError(null);
   }, [element?.id]);
+
+  useEffect(() => {
+    setLinkDraft(element?.link ?? '');
+    setLinkError(null);
+  }, [element?.link]);
 
   useEffect(() => {
     const query = window.matchMedia('(min-width: 1200px)');
@@ -394,6 +402,16 @@ export function PropertiesPanel({
     );
   }
 
+  const commitLink = () => {
+    const value = linkDraft.trim();
+    if (value && !isSafeUrl(value)) {
+      setLinkError('http(s)://, mailto: или относительный путь');
+      return;
+    }
+    setLinkError(null);
+    onChange({ link: value });
+  };
+
   const commitId = () => {
     const trimmed = idDraft.trim();
     if (trimmed === element.id) {
@@ -505,6 +523,23 @@ export function PropertiesPanel({
           {fieldNodes[fieldId]}
         </InspectorFieldBlock>
       ))}
+      <Field
+        label="Ссылка"
+        hint={linkError ?? 'Иконка ↗ на элементе откроет адрес в новой вкладке.'}
+      >
+        <input
+          aria-label="Ссылка"
+          value={linkDraft}
+          placeholder="https://…"
+          onChange={(event) => setLinkDraft(event.target.value)}
+          onBlur={commitLink}
+          onKeyDown={(event) => {
+            if (event.key === 'Enter') {
+              commitLink();
+            }
+          }}
+        />
+      </Field>
       {element.choreography === 'choreographyTask' ? (
         <>
           <Field

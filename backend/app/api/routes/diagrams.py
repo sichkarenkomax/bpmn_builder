@@ -26,9 +26,10 @@ from app.core.collab import collab_hub
 from app.core.config import get_settings
 from app.core.events import DIAGRAM_SAVED
 from app.core.events import publish as publish_event
+from app.core.storage import attachment_storage
 from app.core.version_diff import diff_versions
 from app.core.version_retention import prune_versions
-from app.db.models import Diagram, DiagramAcl, DiagramVersion, Folder, User
+from app.db.models import Attachment, Diagram, DiagramAcl, DiagramVersion, Folder, User
 from app.schemas.diagram import (
     BpmnSaved,
     DiagramBulkRequest,
@@ -165,8 +166,25 @@ async def _load(
 async def _purge_expired_trash(session: AsyncSession) -> None:
     """Корзина хранит схему 30 дней; просроченные удаляем окончательно."""
     cutoff = datetime.now(UTC) - timedelta(days=TRASH_RETENTION_DAYS)
+    expired = (
+        (await session.execute(select(Diagram.id).where(Diagram.deleted_at < cutoff)))
+        .scalars()
+        .all()
+    )
+    keys: list[str] = []
+    if expired:
+        keys = list(
+            (
+                await session.execute(
+                    select(Attachment.s3_key).where(Attachment.diagram_id.in_(expired))
+                )
+            ).scalars()
+        )
     await session.execute(delete(Diagram).where(Diagram.deleted_at < cutoff))
     await session.commit()
+    if keys:
+        # Объекты S3 не удаляются каскадом БД: чистим после успешного commit.
+        await attachment_storage.delete_many(list(keys))
 
 
 async def _current_xml(session: AsyncSession, diagram: Diagram) -> str:

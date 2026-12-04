@@ -100,6 +100,10 @@ scripts/benchmark_validation.py бенчмарк 200/500/1000 элементов
 | `POST` | `/api/v1/diagrams/{id}/versions/{version_id}/restore` | откат к снимку |
 | `WS` | `/api/v1/diagrams/{id}/live` | live-события комментариев |
 | `WS` | `/api/v1/notifications/live` | live-уведомления пользователя |
+| `GET` | `/api/v1/diagrams/{id}/attachments?element_id=` | вложения схемы или элемента |
+| `POST` | `/api/v1/diagrams/{id}/attachments` | загрузить файл (multipart: `file`, `element_id`) |
+| `GET` | `/api/v1/diagrams/{id}/attachments/{attachment_id}/content` | скачать/показать файл (`?download=true`) |
+| `DELETE` | `/api/v1/diagrams/{id}/attachments/{attachment_id}` | удалить вложение |
 | `POST` | `/api/v1/diagrams/{id}/exports/{fmt}` | `json`, `csv`, `xlsx`, `docx`, `pdf` из текущего XML |
 | `POST` | `/api/v1/diagrams/{id}/exports/{fmt}/jobs` | поставить выгрузку в очередь (202) |
 | `GET` | `/api/v1/diagrams/{id}/exports/jobs` | история выгрузок с прогрессом |
