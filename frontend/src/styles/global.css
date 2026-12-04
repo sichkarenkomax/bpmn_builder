@@ -3298,6 +3298,11 @@ code {
   background: var(--surface-muted);
 }
 
+.version__reason {
+  color: var(--muted);
+  font-size: 12px;
+}
+
 .version--current {
   border-color: var(--accent);
   background: var(--surface);

@@ -2,9 +2,11 @@ import { useEffect, useState } from 'react';
 
 import {
   createVersion,
+  deleteVersion,
   fetchVersionDiff,
   fetchVersions,
   restoreVersion,
+  updateVersionPin,
   type VersionDiff,
   type VersionSummary,
 } from '../lib/api';
@@ -24,6 +26,18 @@ function formatSize(bytes: number): string {
     return `${(bytes / (1024 * 1024)).toFixed(1)} МБ`;
   }
   return `${Math.max(1, Math.round(bytes / 1024))} КБ`;
+}
+
+function reasonLabel(reason: string): string {
+  return (
+    {
+      initial: 'создание',
+      manual: 'вручную',
+      participant_left: 'выход участника',
+      restore: 'восстановление',
+      autosave: 'старое автосохранение',
+    }[reason] ?? reason
+  );
 }
 
 function authorLabel(version: VersionSummary): string {
@@ -63,6 +77,8 @@ export function VersionHistoryDialog({
   const [restoring, setRestoring] = useState<string | null>(null);
   const [message, setMessage] = useState('');
   const [creating, setCreating] = useState(false);
+  const [pinning, setPinning] = useState<string | null>(null);
+  const [deleting, setDeleting] = useState<string | null>(null);
 
   useEffect(() => {
     if (!open) {
@@ -137,6 +153,35 @@ export function VersionHistoryDialog({
     }
   };
 
+  const togglePin = async (version: VersionSummary) => {
+    setPinning(version.id);
+    try {
+      const updated = await updateVersionPin(diagramId, version.id, !version.pinned);
+      setVersions((current) => current.map((item) => (item.id === updated.id ? updated : item)));
+      setError(null);
+    } catch {
+      setError('не удалось изменить закрепление');
+    } finally {
+      setPinning(null);
+    }
+  };
+
+  const remove = async (version: VersionSummary) => {
+    if (!window.confirm('Удалить эту версию? Действие необратимо.')) {
+      return;
+    }
+    setDeleting(version.id);
+    try {
+      await deleteVersion(diagramId, version.id);
+      setVersions((current) => current.filter((item) => item.id !== version.id));
+      setError(null);
+    } catch {
+      setError('не удалось удалить версию: она текущая, закреплена или используется');
+    } finally {
+      setDeleting(null);
+    }
+  };
+
   const restore = async (version: VersionSummary) => {
     setRestoring(version.id);
     try {
@@ -167,8 +212,8 @@ export function VersionHistoryDialog({
 
         <p className="dialog__hint">
           Версия — это контрольная точка. Автосохранение обновляет рабочую копию и не создаёт
-          версию; снимок можно сделать вручную или при выходе участника. Свежие версии хранятся
-          полностью, старые — по одной в час и в день; глубже 90 дней история сворачивается.
+          версию; снимок можно сделать вручную или при выходе участника. Чистка идёт дважды в сутки
+          по глобальной политике или переопределению схемы. Закреплённые версии не удаляются.
         </p>
 
         <div className="version-create">
@@ -215,6 +260,8 @@ export function VersionHistoryDialog({
                     <strong className="version__time">{formatDate(version.created_at)}</strong>
                     {version.is_current ? <span className="version__badge">текущая</span> : null}
                     <span className="version__author">{authorLabel(version)}</span>
+                    <span className="version__reason">{reasonLabel(version.reason)}</span>
+                    {version.pinned ? <span className="version__badge">закреплена</span> : null}
                   </div>
                   <span className="version__size">{formatSize(version.size)}</span>
                 </div>
@@ -232,6 +279,33 @@ export function VersionHistoryDialog({
                         {diffBusy === key ? 'Сравниваю…' : active ? 'Скрыть diff' : 'Сравнить'}
                       </button>
                     ) : null}
+                    <button
+                      type="button"
+                      className="ghost-button ghost-button--small"
+                      disabled={pinning !== null}
+                      onClick={() => void togglePin(version)}
+                    >
+                      {pinning === version.id
+                        ? 'Сохраняю…'
+                        : version.pinned
+                          ? 'Открепить'
+                          : 'Закрепить'}
+                    </button>
+                    <button
+                      type="button"
+                      className="ghost-button ghost-button--small"
+                      disabled={restoring !== null || version.is_current || version.pinned}
+                      title={
+                        version.is_current
+                          ? 'Текущую версию удалить нельзя'
+                          : version.pinned
+                            ? 'Сначала открепите версию'
+                            : 'Удалить версию'
+                      }
+                      onClick={() => void remove(version)}
+                    >
+                      {deleting === version.id ? 'Удаляю…' : 'Удалить'}
+                    </button>
                     <button
                       type="button"
                       className="ghost-button ghost-button--small"

@@ -23,6 +23,9 @@ class DiagramUpdate(BaseModel):
     #: Пустая строка очищает описание; отсутствие поля — не трогает его.
     description: str | None = Field(default=None, max_length=5000)
     status: DiagramStatus | None = None
+    #: NULL очищает переопределение и возвращает глобальную политику.
+    version_retention_days: int | None = Field(default=None, ge=1, le=3650)
+    version_limit: int | None = Field(default=None, ge=1, le=10_000)
 
 
 class DiagramRead(BaseModel):
@@ -39,6 +42,8 @@ class DiagramRead(BaseModel):
     owner_id: str | None
     etag: str | None
     current_version_id: str | None
+    version_retention_days: int | None = None
+    version_limit: int | None = None
     created_at: datetime
     updated_at: datetime
 
@@ -54,6 +59,8 @@ class VersionRead(BaseModel):
     id: str
     diagram_id: str
     message: str | None
+    reason: str = "manual"
+    pinned: bool = False
     author_id: str | None
     author_name: str | None = None
     size: int = 0
@@ -64,6 +71,10 @@ class VersionRead(BaseModel):
 class VersionCreate(BaseModel):
     #: Необязательная подпись контрольной точки; пусто — «Ручное сохранение».
     message: str | None = Field(default=None, max_length=255)
+
+
+class VersionUpdate(BaseModel):
+    pinned: bool
 
 
 class VersionFieldChange(BaseModel):

@@ -28,8 +28,16 @@ from app.core.events import DIAGRAM_SAVED
 from app.core.events import publish as publish_event
 from app.core.storage import attachment_storage
 from app.core.version_diff import diff_versions
-from app.core.version_retention import prune_versions
-from app.db.models import Attachment, Diagram, DiagramAcl, DiagramVersion, Folder, User
+from app.db.models import (
+    Attachment,
+    Diagram,
+    DiagramAcl,
+    DiagramVersion,
+    Folder,
+    SimulationRun,
+    TestCase,
+    User,
+)
 from app.schemas.diagram import (
     BpmnSaved,
     DiagramBulkRequest,
@@ -42,6 +50,7 @@ from app.schemas.diagram import (
     VersionDiffRead,
     VersionElementChange,
     VersionRead,
+    VersionUpdate,
 )
 from app.schemas.validation import Finding, RuleInfo, ValidationReport
 from app.validation import (
@@ -237,6 +246,7 @@ async def create_diagram(
         diagram_id=diagram.id,
         xml=xml,
         message="Создание",
+        reason="initial",
         author_id=principal.id,
     )
     session.add(version)
@@ -362,6 +372,10 @@ async def update_diagram(
         diagram.description = payload.description or None
     if payload.status is not None:
         diagram.status = payload.status
+    if "version_retention_days" in payload.model_fields_set:
+        diagram.version_retention_days = payload.version_retention_days
+    if "version_limit" in payload.model_fields_set:
+        diagram.version_limit = payload.version_limit
     await session.commit()
     await session.refresh(diagram)
     return diagram
@@ -706,6 +720,8 @@ def _version_read(
         id=version.id,
         diagram_id=version.diagram_id,
         message=version.message,
+        reason=version.reason,
+        pinned=version.pinned,
         author_id=version.author_id,
         author_name=author_name,
         size=len(version.xml.encode("utf-8")),
@@ -811,12 +827,12 @@ async def create_version(
         diagram_id=diagram.id,
         xml=xml,
         message=(payload.message or "").strip() or "Ручное сохранение",
+        reason="manual",
         author_id=principal.id,
     )
     session.add(version)
     await session.flush()
     diagram.current_version_id = version.id
-    await prune_versions(session, diagram.id, version.id)
     await session.commit()
     await session.refresh(version)
     await publish_event(
@@ -824,6 +840,71 @@ async def create_version(
         {"diagram_id": diagram.id, "version_id": version.id, "etag": diagram.etag},
     )
     return _version_read(version, principal.display_name, diagram.current_version_id)
+
+
+@router.patch(
+    "/{diagram_id}/versions/{version_id}",
+    response_model=VersionRead,
+    dependencies=[Depends(editor_access)],
+)
+async def update_version(
+    diagram_id: str,
+    version_id: str,
+    payload: VersionUpdate,
+    session: AsyncSession = Depends(get_session),
+) -> VersionRead:
+    """Закрепляет версию: retention и ручное удаление её не тронут."""
+    diagram = await _load(session, diagram_id)
+    version = await _load_version(session, diagram_id, version_id)
+    version.pinned = payload.pinned
+    await session.commit()
+    await session.refresh(version)
+    author = await session.get(User, version.author_id) if version.author_id is not None else None
+    return _version_read(
+        version, author.display_name if author else None, diagram.current_version_id
+    )
+
+
+@router.delete(
+    "/{diagram_id}/versions/{version_id}",
+    status_code=status.HTTP_204_NO_CONTENT,
+    dependencies=[Depends(editor_access)],
+)
+async def delete_version(
+    diagram_id: str,
+    version_id: str,
+    session: AsyncSession = Depends(get_session),
+) -> Response:
+    """Удаляет версию, не затронув текущую, закреплённые и привязанные к прогонам."""
+    diagram = await _load(session, diagram_id)
+    version = await _load_version(session, diagram_id, version_id)
+    if version.id == diagram.current_version_id:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail={"code": "CurrentVersion", "message": "нельзя удалить текущую версию"},
+        )
+    if version.pinned:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail={"code": "PinnedVersion", "message": "сначала открепите версию"},
+        )
+    used_by_run = await session.scalar(
+        select(SimulationRun.id).where(SimulationRun.version_id == version.id).limit(1)
+    )
+    used_by_case = await session.scalar(
+        select(TestCase.id).where(TestCase.version_id == version.id).limit(1)
+    )
+    if used_by_run is not None or used_by_case is not None:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail={
+                "code": "VersionInUse",
+                "message": "версия используется прогоном или тест-кейсом",
+            },
+        )
+    await session.delete(version)
+    await session.commit()
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
 @router.post(
@@ -853,6 +934,7 @@ async def restore_version(
         diagram_id=diagram.id,
         xml=source.xml,
         message=f"Восстановлена версия от {source.created_at:%d.%m.%Y %H:%M}",
+        reason="restore",
         author_id=principal.id,
     )
     session.add(version)
@@ -861,7 +943,6 @@ async def restore_version(
     diagram.working_xml = source.xml
     diagram.etag = _etag(source.xml)
     diagram.diagram_type = _diagram_type(document)
-    await prune_versions(session, diagram.id, version.id)
     await session.commit()
     await publish_event(
         DIAGRAM_SAVED,

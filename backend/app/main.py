@@ -1,5 +1,7 @@
 """Сборка приложения."""
 
+import asyncio
+import contextlib
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 
@@ -32,13 +34,20 @@ from app.core.middleware import (
     SecurityHeadersMiddleware,
 )
 from app.core.presence import presence_hub
+from app.core.version_retention import retention_loop
 from app.export.jobs import export_jobs
 from app.modules import load_modules
 
 
 @asynccontextmanager
 async def lifespan(_: FastAPI) -> AsyncIterator[None]:
-    yield
+    retention_task = asyncio.create_task(retention_loop())
+    try:
+        yield
+    finally:
+        retention_task.cancel()
+        with contextlib.suppress(asyncio.CancelledError):
+            await retention_task
     await collab_hub.close()
     await presence_hub.close()
     await export_jobs.stop()

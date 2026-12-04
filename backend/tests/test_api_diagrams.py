@@ -224,6 +224,63 @@ async def test_manual_version_creates_checkpoint(db_client: AsyncClient, sample_
     assert len(versions) == 2
 
 
+async def test_version_metadata_pin_and_delete(db_client: AsyncClient, sample_xml: str) -> None:
+    diagram = await _create(db_client, "Метаданные", sample_xml)
+    created = await db_client.post(
+        f"{API}/diagrams/{diagram['id']}/versions", json={"message": "Для аудита"}
+    )
+    assert created.status_code == 201, created.text
+    version = created.json()
+    assert version["reason"] == "manual"
+    assert version["pinned"] is False
+
+    initial = (await db_client.get(f"{API}/diagrams/{diagram['id']}/versions")).json()[-1]
+    assert initial["reason"] == "initial"
+
+    current = await db_client.delete(f"{API}/diagrams/{diagram['id']}/versions/{version['id']}")
+    assert current.status_code == 409
+    assert current.json()["detail"]["code"] == "CurrentVersion"
+
+    second = await db_client.post(
+        f"{API}/diagrams/{diagram['id']}/versions", json={"message": "Вторая"}
+    )
+    assert second.status_code == 201
+    pinned = await db_client.patch(
+        f"{API}/diagrams/{diagram['id']}/versions/{version['id']}", json={"pinned": True}
+    )
+    assert pinned.status_code == 200, pinned.text
+    assert pinned.json()["pinned"] is True
+
+    blocked = await db_client.delete(f"{API}/diagrams/{diagram['id']}/versions/{version['id']}")
+    assert blocked.status_code == 409
+    assert blocked.json()["detail"]["code"] == "PinnedVersion"
+
+    await db_client.patch(
+        f"{API}/diagrams/{diagram['id']}/versions/{version['id']}", json={"pinned": False}
+    )
+    deleted = await db_client.delete(f"{API}/diagrams/{diagram['id']}/versions/{version['id']}")
+    assert deleted.status_code == 204
+
+
+async def test_diagram_retention_overrides(db_client: AsyncClient, sample_xml: str) -> None:
+    diagram = await _create(db_client, "Политика", sample_xml)
+    updated = await db_client.patch(
+        f"{API}/diagrams/{diagram['id']}",
+        json={"version_retention_days": 30, "version_limit": 50},
+    )
+    assert updated.status_code == 200, updated.text
+    assert updated.json()["version_retention_days"] == 30
+    assert updated.json()["version_limit"] == 50
+
+    cleared = await db_client.patch(
+        f"{API}/diagrams/{diagram['id']}",
+        json={"version_retention_days": None, "version_limit": None},
+    )
+    assert cleared.status_code == 200
+    assert cleared.json()["version_retention_days"] is None
+    assert cleared.json()["version_limit"] is None
+
+
 async def test_put_same_xml_does_not_create_version(
     db_client: AsyncClient, sample_xml: str
 ) -> None:

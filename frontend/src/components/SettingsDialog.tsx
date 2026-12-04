@@ -18,6 +18,8 @@ export type DiagramMetaDraft = {
   title: string;
   description: string;
   status: DiagramMetaStatus;
+  versionRetentionDays: string;
+  versionLimit: string;
 };
 
 /**
@@ -202,6 +204,28 @@ export function SettingsDialog({
                 <option value="archived">В архиве</option>
               </Select>
             </label>
+            <label>
+              <span>Хранить версии, дней</span>
+              <input
+                inputMode="numeric"
+                value={meta.versionRetentionDays}
+                placeholder="как в глобальных настройках"
+                onChange={(event) => onMetaChange({ versionRetentionDays: event.target.value })}
+              />
+            </label>
+            <label>
+              <span>Максимум версий</span>
+              <input
+                inputMode="numeric"
+                value={meta.versionLimit}
+                placeholder="как в глобальных настройках"
+                onChange={(event) => onMetaChange({ versionLimit: event.target.value })}
+              />
+            </label>
+            <p className="dialog__hint">
+              Пустое поле наследует глобальную политику. Закреплённые и текущая версии не удаляются;
+              чистка выполняется дважды в сутки.
+            </p>
 
             {metaError ? <p className="dialog__error">{metaError}</p> : null}
 

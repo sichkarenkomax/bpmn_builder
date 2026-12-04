@@ -12,6 +12,8 @@ type MetaDraft = {
   title: string;
   description: string;
   status: DiagramStatus;
+  versionRetentionDays: string;
+  versionLimit: string;
 };
 
 const STATUS_LABELS: Record<string, string> = {
@@ -29,6 +31,14 @@ function draftFromMeta(meta: DiagramSummary): MetaDraft {
     title: meta.title,
     description: meta.description ?? '',
     status: normalizeStatus(meta.status),
+    versionRetentionDays:
+      meta.version_retention_days === null || meta.version_retention_days === undefined
+        ? ''
+        : String(meta.version_retention_days),
+    versionLimit:
+      meta.version_limit === null || meta.version_limit === undefined
+        ? ''
+        : String(meta.version_limit),
   };
 }
 
@@ -78,17 +88,38 @@ function DiagramWorkspace({ meta, xml }: { meta: DiagramSummary; xml: string }) 
   const [validateSignal, setValidateSignal] = useState(0);
 
   useEffect(() => {
-    setDraft({
-      title: meta.title,
-      description: meta.description ?? '',
-      status: normalizeStatus(meta.status),
-    });
-  }, [meta.id, meta.title, meta.description, meta.status]);
+    setDraft(draftFromMeta(meta));
+  }, [meta]);
 
   const save = async () => {
     const nextTitle = draft.title.trim();
     if (!nextTitle) {
       setError('название не может быть пустым');
+      return;
+    }
+    const parseLimit = (
+      raw: string,
+      min: number,
+      max: number,
+      label: string,
+    ): number | null | undefined => {
+      const value = raw.trim();
+      if (!value) {
+        return null;
+      }
+      const number = Number(value);
+      if (!Number.isInteger(number) || number < min || number > max) {
+        setError(`${label}: целое число от ${min} до ${max}`);
+        return undefined;
+      }
+      return number;
+    };
+    const retentionDays = parseLimit(draft.versionRetentionDays, 1, 3650, 'срок хранения');
+    if (retentionDays === undefined) {
+      return;
+    }
+    const versionLimit = parseLimit(draft.versionLimit, 1, 10_000, 'лимит версий');
+    if (versionLimit === undefined) {
       return;
     }
     setSaving(true);
@@ -98,6 +129,8 @@ function DiagramWorkspace({ meta, xml }: { meta: DiagramSummary; xml: string }) 
         title: nextTitle,
         description: draft.description.trim(),
         status: draft.status,
+        version_retention_days: retentionDays,
+        version_limit: versionLimit,
       });
       setDraft(draftFromMeta(updated));
       setSettingsOpen(false);
