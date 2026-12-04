@@ -30,6 +30,22 @@ class Settings(BaseSettings):
     auth_allow_anonymous: bool = True
     #: Срок жизни серверной сессии (4.1).
     session_ttl_days: int = 30
+    #: 4.7.1: контрольная точка после выхода участника.
+    collab_checkpoint_delay_seconds: float = 5.0
+    #: Не создавать авто-версии чаще, чем раз в N секунд (3 минуты).
+    collab_checkpoint_min_interval_seconds: int = 180
+    #: Если схему смотрят больше N уникальных участников, авто-версию не создаём.
+    #: 0 — без ограничения.
+    collab_checkpoint_max_participants: int = 2
+    #: 4.7.2: глобальная политика хранения версий. Схема может переопределить
+    #: срок и максимум через `PATCH /diagrams/{id}`.
+    version_retention_days: int = 90
+    version_retention_keep_all_hours: int = 24
+    version_retention_hourly_days: int = 7
+    version_retention_max_count: int = 500
+    #: Фоновая чистка запускается дважды в сутки.
+    version_cleanup_interval_hours: int = 12
+    version_cleanup_startup_delay_seconds: int = 60
     #: Регистрация новых учётных записей (4.1).
     registration_enabled: bool = True
 

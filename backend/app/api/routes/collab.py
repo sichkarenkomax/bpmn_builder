@@ -13,7 +13,7 @@ from __future__ import annotations
 import logging
 
 from app.api.deps import principal_from_token
-from app.core.acl import ensure_diagram_access
+from app.core.acl import Principal, ensure_diagram_access
 from app.core.collab import collab_hub
 from app.core.db import get_session_factory
 from app.db.models import Diagram
@@ -66,7 +66,7 @@ class _WebSocketChannel:
         return await self._websocket.receive_bytes()
 
 
-async def _authorize(websocket: WebSocket, diagram_id: str) -> None:
+async def _authorize(websocket: WebSocket, diagram_id: str) -> Principal:
     session = get_session_factory()()
     try:
         principal = await principal_from_token(
@@ -78,6 +78,7 @@ async def _authorize(websocket: WebSocket, diagram_id: str) -> None:
         if diagram is None:
             raise HTTPException(status_code=404, detail="диаграмма не найдена")
         await ensure_diagram_access(session, diagram, principal, "editor")
+        return principal
     finally:
         await session.close()
 
@@ -86,7 +87,7 @@ async def _authorize(websocket: WebSocket, diagram_id: str) -> None:
 async def diagram_collab(websocket: WebSocket, diagram_id: str, room_name: str) -> None:
     """Подключает редактор к CRDT-комнате диаграммы."""
     try:
-        await _authorize(websocket, diagram_id)
+        principal = await _authorize(websocket, diagram_id)
     except HTTPException as exc:
         code = {
             401: WS_UNAUTHORIZED,
@@ -107,7 +108,9 @@ async def diagram_collab(websocket: WebSocket, diagram_id: str, room_name: str) 
 
     await websocket.accept()
     try:
-        room = await collab_hub.open(diagram_id)
+        room, connection_id = await collab_hub.open(
+            diagram_id, principal.id, principal.display_name
+        )
     except Exception:
         logger.exception("collab: комната не открыта")
         await websocket.close(code=1011)
@@ -120,4 +123,4 @@ async def diagram_collab(websocket: WebSocket, diagram_id: str, room_name: str) 
         if not _is_disconnect(exc):
             logger.exception("collab: ошибка комнаты")
     finally:
-        await collab_hub.leave(room)
+        await collab_hub.leave(room, connection_id)

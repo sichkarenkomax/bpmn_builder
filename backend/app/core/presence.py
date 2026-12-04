@@ -155,6 +155,10 @@ class PresenceHub:
     def participants(self, diagram_id: str) -> list[Message]:
         return [client.as_dict() for client in self._rooms.get(diagram_id, {}).values()]
 
+    def user_ids(self, diagram_id: str) -> set[str]:
+        """Уникальные зрители и редакторы, открывшие схему (вкладки схлопываются)."""
+        return {client.user_id for client in self._rooms.get(diagram_id, {}).values()}
+
     async def close(self) -> None:
         tasks = list(self._listeners.values())
         for task in tasks:

@@ -6,15 +6,12 @@ WebSocket, поэтому правки, сделанные во время ра�
 переподключения без потери изменений.
 
 Сервер держит комнату на диаграмму, чтобы новый участник получил состояние
-сразу, и раз в `FLUSH_DELAY` секунд после последней правки:
+сразу, и раз в `FLUSH_DELAY` секунд после последней правки сохраняет двоичное
+состояние в `diagram_collab` и материализует XML в рабочую копию.
 
-* сохраняет двоичное состояние документа в `diagram_collab` — из него комната
-  поднимается после перезапуска;
-* материализует XML и создаёт новую версию диаграммы, если XML валиден.
-
-Материализация не блокирует совместную работу: пока документ временно
-невалиден, участники продолжают редактировать, а версия появится на следующем
-удачном снимке.
+Контрольная точка истории создаётся не на каждое изменение, а после выхода
+участника: с задержкой на переподключение, только если XML отличается от
+предыдущей версии и прошёл минимальный интервал между авто-снимками.
 """
 
 from __future__ import annotations
@@ -23,16 +20,21 @@ import asyncio
 import contextlib
 import hashlib
 import logging
+import uuid
+from datetime import UTC, datetime
 from typing import Any, cast
 
 from lxml import etree
 from pycrdt import Doc, TransactionEvent, XmlElement, XmlFragment, XmlText
 from pycrdt.websocket import YRoom
+from sqlalchemy import select
 
 from app.bpmn import BpmnError, parse_and_validate_bpmn
+from app.core.config import get_settings
 from app.core.db import get_session_factory
 from app.core.events import DIAGRAM_SAVED
 from app.core.events import publish as publish_event
+from app.core.presence import presence_hub
 from app.db.models import Diagram, DiagramCollab, DiagramVersion
 
 logger = logging.getLogger(__name__)
@@ -209,6 +211,53 @@ async def _store_working(diagram_id: str, xml: str) -> bool:
         return True
 
 
+async def _create_checkpoint(diagram_id: str, author_id: str, message: str) -> str | None:
+    """Создаёт контрольную точку, если рабочая копия отличается от последней.
+
+    Проверка и вставка идут под блокировкой комнаты, поэтому одновременный
+    выход нескольких участников не создаёт дубликаты.
+    """
+    settings = get_settings()
+    factory = get_session_factory()
+    async with factory() as session:
+        diagram = await session.get(Diagram, diagram_id)
+        if diagram is None or diagram.working_xml is None:
+            return None
+        latest = await session.scalar(
+            select(DiagramVersion)
+            .where(DiagramVersion.diagram_id == diagram_id)
+            .order_by(DiagramVersion.created_at.desc(), DiagramVersion.id.desc())
+            .limit(1)
+        )
+        if latest is not None:
+            if latest.xml == diagram.working_xml:
+                return None
+            created = latest.created_at
+            if created.tzinfo is None:
+                created = created.replace(tzinfo=UTC)
+            if (datetime.now(UTC) - created).total_seconds() < (
+                settings.collab_checkpoint_min_interval_seconds
+            ):
+                return None
+
+        version = DiagramVersion(
+            diagram_id=diagram_id,
+            xml=diagram.working_xml,
+            message=message[:255],
+            reason="participant_left",
+            author_id=author_id,
+        )
+        session.add(version)
+        await session.flush()
+        diagram.current_version_id = version.id
+        await session.commit()
+        await publish_event(
+            DIAGRAM_SAVED,
+            {"diagram_id": diagram_id, "version_id": version.id, "etag": diagram.etag},
+        )
+        return version.id
+
+
 class CollabRoom:
     """Комната одной диаграммы: Yjs-документ, клиенты и отложенное сохранение."""
 
@@ -219,13 +268,21 @@ class CollabRoom:
             self.room.ydoc.apply_update(state)
         self.ydoc: Doc[Any] = self.room.ydoc
         self.fragment: XmlFragment = self.ydoc.get(FRAGMENT_NAME, type=XmlFragment)
-        self.clients = 0
+        #: connection_id → user_id: одна вкладка — одно соединение.
+        self.connections: dict[str, str] = {}
+        self.user_names: dict[str, str] = {}
+        self._checkpoint_tasks: dict[str, asyncio.Task[None]] = {}
+        self._checkpoint_lock = asyncio.Lock()
         self._wake = asyncio.Event()
         self._flush_task: asyncio.Task[None] | None = None
         self._room_task: asyncio.Task[None] | None = None
         self._close_task: asyncio.Task[None] | None = None
         self._last_xml: str | None = fragment_to_xml(self.fragment)
         self.ydoc.observe(self._on_update)
+
+    @property
+    def clients(self) -> int:
+        return len(self.connections)
 
     def _on_update(self, event: TransactionEvent) -> None:
         # Внутри callback нельзя читать документ: транзакция ещё открыта.
@@ -238,6 +295,11 @@ class CollabRoom:
         self._flush_task = asyncio.create_task(self._flush_loop())
 
     async def stop(self) -> None:
+        for task in self._checkpoint_tasks.values():
+            task.cancel()
+        if self._checkpoint_tasks:
+            await asyncio.gather(*self._checkpoint_tasks.values(), return_exceptions=True)
+            self._checkpoint_tasks.clear()
         if self._flush_task is not None:
             self._flush_task.cancel()
             with contextlib.suppress(asyncio.CancelledError):
@@ -278,7 +340,7 @@ class CollabRoom:
         return True
 
     async def flush(self) -> None:
-        """Сохраняет состояние документа и — если XML изменился — версию."""
+        """Сохраняет состояние документа и рабочую копию XML."""
         xml = fragment_to_xml(self.fragment)
         if xml is None:
             return
@@ -295,6 +357,54 @@ class CollabRoom:
             return
         if saved:
             self._last_xml = xml
+
+    def schedule_checkpoint(self, user_id: str) -> None:
+        """Планирует снимок после выхода; повторный выход не дублирует задачу."""
+        existing = self._checkpoint_tasks.get(user_id)
+        if existing is not None and not existing.done():
+            return
+        task = asyncio.create_task(self._checkpoint_after_leave(user_id))
+        self._checkpoint_tasks[user_id] = task
+
+        def _done(_: asyncio.Task[None]) -> None:
+            if self._checkpoint_tasks.get(user_id) is task:
+                self._checkpoint_tasks.pop(user_id, None)
+
+        task.add_done_callback(_done)
+
+    def cancel_checkpoint(self, user_id: str) -> None:
+        """Участник вернулся в другой вкладке — выход отменяется."""
+        task = self._checkpoint_tasks.pop(user_id, None)
+        if task is not None and not task.done():
+            task.cancel()
+
+    async def _checkpoint_after_leave(self, user_id: str) -> None:
+        settings = get_settings()
+        try:
+            await asyncio.sleep(settings.collab_checkpoint_delay_seconds)
+        except asyncio.CancelledError:
+            return
+        async with self._checkpoint_lock:
+            if any(owner == user_id for owner in self.connections.values()):
+                return
+            remaining_users = {owner for owner in self.connections.values() if owner != user_id}
+            remaining_users.update(presence_hub.user_ids(self.diagram_id) - {user_id})
+            limit = settings.collab_checkpoint_max_participants
+            if limit > 0 and len(remaining_users) > limit:
+                logger.info(
+                    "collab: авто-версия %s пропущена — смотрят %d участников",
+                    self.diagram_id,
+                    len(remaining_users),
+                )
+                return
+            await self.flush()
+            name = self.user_names.get(user_id, user_id)
+            await _create_checkpoint(
+                self.diagram_id,
+                user_id,
+                f"Выход участника: {name}",
+            )
+            self.user_names.pop(user_id, None)
 
     async def _flush_loop(self) -> None:
         while True:
@@ -321,7 +431,12 @@ class CollabHub:
     def get(self, diagram_id: str) -> CollabRoom | None:
         return self._rooms.get(diagram_id)
 
-    async def open(self, diagram_id: str) -> CollabRoom:
+    async def open(
+        self,
+        diagram_id: str,
+        user_id: str = "local",
+        display_name: str = "",
+    ) -> tuple[CollabRoom, str]:
         async with self._lock:
             room = self._rooms.get(diagram_id)
             if room is None:
@@ -336,12 +451,21 @@ class CollabHub:
             if room._close_task is not None:
                 room._close_task.cancel()
                 room._close_task = None
-            room.clients += 1
-            return room
+            connection_id = uuid.uuid4().hex
+            room.connections[connection_id] = user_id
+            room.user_names[user_id] = display_name or user_id
+            # Пользователь вернулся в другой вкладке до истечения задержки.
+            room.cancel_checkpoint(user_id)
+            return room, connection_id
 
-    async def leave(self, room: CollabRoom) -> None:
+    async def leave(self, room: CollabRoom, connection_id: str) -> None:
         async with self._lock:
-            room.clients = max(0, room.clients - 1)
+            user_id = room.connections.pop(connection_id, None)
+            if user_id is None:
+                return
+            if any(owner == user_id for owner in room.connections.values()):
+                return
+            room.schedule_checkpoint(user_id)
             if room.clients > 0 or room._close_task is not None:
                 return
             room._close_task = asyncio.create_task(self._close_when_idle(room))

@@ -97,6 +97,8 @@ scripts/benchmark_validation.py бенчмарк 200/500/1000 элементов
 | `GET` | `/api/v1/diagrams/{id}/validation/report.docx` | DOCX-отчёт: сводка и таблица находок |
 | `GET` | `/api/v1/diagrams/{id}/versions` | история версий с автором и размером |
 | `POST` | `/api/v1/diagrams/{id}/versions` | создать контрольную точку из рабочей копии |
+| `PATCH` | `/api/v1/diagrams/{id}/versions/{version_id}` | закрепить/открепить версию |
+| `DELETE` | `/api/v1/diagrams/{id}/versions/{version_id}` | удалить версию (кроме текущей и используемых) |
 | `GET` | `/api/v1/diagrams/{id}/versions/diff?base=&target=` | изменения между версиями |
 | `POST` | `/api/v1/diagrams/{id}/versions/{version_id}/restore` | откат к снимку |
 | `WS` | `/api/v1/diagrams/{id}/live` | live-события комментариев |

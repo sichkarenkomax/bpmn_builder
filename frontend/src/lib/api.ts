@@ -25,6 +25,8 @@ export interface DiagramSummary {
   owner_id: string | null;
   etag: string | null;
   current_version_id: string | null;
+  version_retention_days?: number | null;
+  version_limit?: number | null;
   created_at: string;
   updated_at: string;
 }
@@ -47,6 +49,8 @@ export interface VersionSummary {
   id: string;
   diagram_id: string;
   message: string | null;
+  reason: 'initial' | 'manual' | 'participant_left' | 'restore' | 'autosave' | string;
+  pinned: boolean;
   author_id: string | null;
   author_name: string | null;
   size: number;
@@ -372,6 +376,22 @@ export function uploadAttachment(
     body.append('element_id', elementId);
   }
   return request<AttachmentSummary>(`/diagrams/${id}/attachments`, { method: 'POST', body });
+}
+
+export function updateVersionPin(
+  id: string,
+  versionId: string,
+  pinned: boolean,
+): Promise<VersionSummary> {
+  return request<VersionSummary>(`/diagrams/${id}/versions/${versionId}`, {
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ pinned }),
+  });
+}
+
+export function deleteVersion(id: string, versionId: string): Promise<void> {
+  return requestNoContent(`/diagrams/${id}/versions/${versionId}`, { method: 'DELETE' });
 }
 
 export function deleteAttachment(id: string, attachmentId: string): Promise<void> {
@@ -905,7 +925,13 @@ export async function deleteComment(
 
 export function updateDiagram(
   id: string,
-  patch: { title?: string; description?: string; status?: 'draft' | 'approved' | 'archived' },
+  patch: {
+    title?: string;
+    description?: string;
+    status?: 'draft' | 'approved' | 'archived';
+    version_retention_days?: number | null;
+    version_limit?: number | null;
+  },
 ): Promise<DiagramSummary> {
   return request<DiagramSummary>(`/diagrams/${id}`, {
     method: 'PATCH',
