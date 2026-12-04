@@ -7,7 +7,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from app.api.routes import diagrams as diagrams_routes
+from app.core.collab import collab_hub
 from httpx import AsyncClient
 
 API = "/api/v1"
@@ -219,7 +219,7 @@ async def test_put_is_rejected_while_collab_room_is_open(
     db_client: AsyncClient, sample_xml: str, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     diagram = await _create(db_client, "Совместная правка")
-    monkeypatch.setattr(diagrams_routes.collab_hub, "is_open", lambda _diagram_id: True)
+    monkeypatch.setattr(collab_hub, "is_open", lambda _diagram_id: True)
 
     response = await db_client.put(
         f"{API}/diagrams/{diagram['id']}/bpmn",
