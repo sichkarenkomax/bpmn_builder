@@ -53,13 +53,14 @@ def _read(attachment: Attachment) -> AttachmentRead:
 
 
 async def _element_exists(session: AsyncSession, diagram: Diagram, element_id: str) -> bool:
-    if diagram.current_version_id is None:
-        return False
-    version = await session.get(DiagramVersion, diagram.current_version_id)
-    if version is None:
+    xml = diagram.working_xml
+    if xml is None and diagram.current_version_id is not None:
+        version = await session.get(DiagramVersion, diagram.current_version_id)
+        xml = version.xml if version is not None else None
+    if xml is None:
         return False
     try:
-        root = etree.fromstring(version.xml.encode("utf-8"))
+        root = etree.fromstring(xml.encode("utf-8"))
     except etree.XMLSyntaxError:
         return False
     return bool(root.xpath(".//*[@id=$element_id]", element_id=element_id))

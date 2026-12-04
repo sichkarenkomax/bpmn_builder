@@ -38,6 +38,7 @@ from app.schemas.diagram import (
     DiagramList,
     DiagramRead,
     DiagramUpdate,
+    VersionCreate,
     VersionDiffRead,
     VersionElementChange,
     VersionRead,
@@ -188,6 +189,9 @@ async def _purge_expired_trash(session: AsyncSession) -> None:
 
 
 async def _current_xml(session: AsyncSession, diagram: Diagram) -> str:
+    """Рабочая копия важнее последней контрольной точки."""
+    if diagram.working_xml is not None:
+        return diagram.working_xml
     if diagram.current_version_id is None:
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT, detail="у диаграммы нет сохранённой версии"
@@ -222,6 +226,7 @@ async def create_diagram(
         diagram_type=_diagram_type(document),
         etag=etag,
         owner_id=principal.id,
+        working_xml=xml,
     )
     session.add(diagram)
     await session.flush()
@@ -431,25 +436,21 @@ async def put_bpmn(
     if diagram.etag and etag == diagram.etag:
         return BpmnSaved(etag=diagram.etag, version_id=diagram.current_version_id or "")
 
-    version = DiagramVersion(
-        diagram_id=diagram.id,
-        xml=xml,
-        message=None,
-        author_id=principal.id,
-    )
-    session.add(version)
-    await session.flush()
-
-    diagram.current_version_id = version.id
+    # 4.7.1: PUT — это автосохранение рабочей копии, а не новая версия истории.
+    # Контрольные точки создаёт отдельный эндпоинт (и позже — выход участника).
+    diagram.working_xml = xml
     diagram.etag = etag
     diagram.diagram_type = _diagram_type(document)
-    await prune_versions(session, diagram.id, version.id)
     await session.commit()
     await publish_event(
         DIAGRAM_SAVED,
-        {"diagram_id": diagram.id, "version_id": version.id, "etag": etag},
+        {
+            "diagram_id": diagram.id,
+            "version_id": diagram.current_version_id,
+            "etag": etag,
+        },
     )
-    return BpmnSaved(etag=diagram.etag, version_id=version.id)
+    return BpmnSaved(etag=diagram.etag, version_id=diagram.current_version_id or "")
 
 
 def _categories(include: str | None) -> frozenset[RuleCategory] | None:
@@ -787,6 +788,45 @@ async def diff_version(
 
 
 @router.post(
+    "/{diagram_id}/versions",
+    response_model=VersionRead,
+    status_code=status.HTTP_201_CREATED,
+    dependencies=[Depends(editor_access)],
+)
+async def create_version(
+    diagram_id: str,
+    payload: VersionCreate,
+    session: AsyncSession = Depends(get_session),
+    principal: Principal = Depends(get_current_user),
+) -> VersionRead:
+    """Создаёт контрольную точку из актуальной рабочей копии (4.7.1)."""
+    diagram = await _load(session, diagram_id)
+    room = collab_hub.get(diagram_id)
+    if room is not None:
+        # Сначала материализуем CRDT, иначе версия будет сделана из старого XML.
+        await room.flush()
+        await session.refresh(diagram)
+    xml = await _current_xml(session, diagram)
+    version = DiagramVersion(
+        diagram_id=diagram.id,
+        xml=xml,
+        message=(payload.message or "").strip() or "Ручное сохранение",
+        author_id=principal.id,
+    )
+    session.add(version)
+    await session.flush()
+    diagram.current_version_id = version.id
+    await prune_versions(session, diagram.id, version.id)
+    await session.commit()
+    await session.refresh(version)
+    await publish_event(
+        DIAGRAM_SAVED,
+        {"diagram_id": diagram.id, "version_id": version.id, "etag": diagram.etag},
+    )
+    return _version_read(version, principal.display_name, diagram.current_version_id)
+
+
+@router.post(
     "/{diagram_id}/versions/{version_id}/restore",
     response_model=BpmnSaved,
     dependencies=[Depends(editor_access)],
@@ -818,6 +858,7 @@ async def restore_version(
     session.add(version)
     await session.flush()
     diagram.current_version_id = version.id
+    diagram.working_xml = source.xml
     diagram.etag = _etag(source.xml)
     diagram.diagram_type = _diagram_type(document)
     await prune_versions(session, diagram.id, version.id)

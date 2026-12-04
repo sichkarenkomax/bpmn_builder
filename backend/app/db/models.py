@@ -100,6 +100,9 @@ class Diagram(Base):
     #: id версии хранится без FK: версия и диаграмма ссылаются друг на друга,
     #: а циклические FK усложняют миграции без пользы.
     current_version_id: Mapped[str | None] = mapped_column(String(36), default=None)
+    #: 4.7/4.8: рабочая копия, которую обновляют автосохранение и CRDT.
+    #: Версии истории неизменяемы и создаются только контрольными точками.
+    working_xml: Mapped[str | None] = mapped_column(Text, default=None)
     etag: Mapped[str | None] = mapped_column(String(64), default=None)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
     updated_at: Mapped[datetime] = mapped_column(

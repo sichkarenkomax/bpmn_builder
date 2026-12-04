@@ -61,6 +61,11 @@ class VersionRead(BaseModel):
     created_at: datetime
 
 
+class VersionCreate(BaseModel):
+    #: Необязательная подпись контрольной точки; пусто — «Ручное сохранение».
+    message: str | None = Field(default=None, max_length=255)
+
+
 class VersionFieldChange(BaseModel):
     field: str
     before: str | None

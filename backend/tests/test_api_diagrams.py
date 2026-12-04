@@ -176,7 +176,9 @@ async def test_put_rejects_non_utf8_body(db_client: AsyncClient) -> None:
     assert response.json()["detail"]["code"] == "BpmnSyntaxError"
 
 
-async def test_put_creates_new_version(db_client: AsyncClient, sample_xml: str) -> None:
+async def test_put_updates_working_copy_without_version(
+    db_client: AsyncClient, sample_xml: str
+) -> None:
     diagram = await _create(db_client, "Версии")
     first_etag = diagram["etag"]
 
@@ -194,8 +196,32 @@ async def test_put_creates_new_version(db_client: AsyncClient, sample_xml: str) 
     assert saved["etag"] != first_etag
 
     versions = (await db_client.get(f"{API}/diagrams/{diagram['id']}/versions")).json()
+    assert len(versions) == 1
+    assert (await db_client.get(f"{API}/diagrams/{diagram['id']}/bpmn")).text == sample_xml
+
+
+async def test_manual_version_creates_checkpoint(db_client: AsyncClient, sample_xml: str) -> None:
+    diagram = await _create(db_client, "Ручная версия", sample_xml)
+    changed = sample_xml.replace('name="Проверить заявку"', 'name="Проверить срочно"')
+    saved = await db_client.put(
+        f"{API}/diagrams/{diagram['id']}/bpmn",
+        content=changed.encode(),
+        headers={"If-Match": f'"{diagram["etag"]}"'},
+    )
+    assert saved.status_code == 200
+
+    created = await db_client.post(
+        f"{API}/diagrams/{diagram['id']}/versions", json={"message": "Перед согласованием"}
+    )
+    assert created.status_code == 201, created.text
+    version = created.json()
+    assert version["message"] == "Перед согласованием"
+    assert version["is_current"] is True
+    assert version["author_id"] == "local"
+
+    versions = (await db_client.get(f"{API}/diagrams/{diagram['id']}/versions")).json()
+    assert versions[0]["id"] == version["id"]
     assert len(versions) == 2
-    assert versions[0]["message"] is None
 
 
 async def test_put_same_xml_does_not_create_version(
@@ -245,7 +271,9 @@ async def test_versions_audit_diff_and_restore(db_client: AsyncClient, sample_xm
         headers={"If-Match": f'"{diagram["etag"]}"'},
     )
     assert saved.status_code == 200, saved.text
-    new_id = saved.json()["version_id"]
+    checkpoint = await db_client.post(f"{API}/diagrams/{diagram['id']}/versions", json={})
+    assert checkpoint.status_code == 201, checkpoint.text
+    new_id = checkpoint.json()["id"]
 
     versions = (await db_client.get(f"{API}/diagrams/{diagram['id']}/versions")).json()
     assert versions[0]["id"] == new_id

@@ -33,7 +33,6 @@ from app.bpmn import BpmnError, parse_and_validate_bpmn
 from app.core.db import get_session_factory
 from app.core.events import DIAGRAM_SAVED
 from app.core.events import publish as publish_event
-from app.core.version_retention import prune_versions
 from app.db.models import Diagram, DiagramCollab, DiagramVersion
 
 logger = logging.getLogger(__name__)
@@ -44,9 +43,6 @@ FRAGMENT_NAME = "bpmn"
 
 #: Пауза после последней правки перед сохранением состояния и версии.
 FLUSH_DELAY = 0.8
-
-#: Сообщение версии, созданной совместным редактированием.
-COLLAB_VERSION_MESSAGE = "Совместное редактирование"
 
 #: Сколько секунд пустая комната ждёт возвращения участника. Переподключение
 #: после обрыва сети не должно создавать новый документ и терять состояние.
@@ -157,11 +153,15 @@ async def _load_state(diagram_id: str) -> bytes | None:
 
 
 async def _load_current_xml(diagram_id: str) -> str | None:
-    """Текущий XML для первого заполнения комнаты, если состояния ещё нет."""
+    """Рабочая копия для первого заполнения комнаты, если состояния ещё нет."""
     factory = get_session_factory()
     async with factory() as session:
         diagram = await session.get(Diagram, diagram_id)
-        if diagram is None or diagram.current_version_id is None:
+        if diagram is None:
+            return None
+        if diagram.working_xml is not None:
+            return diagram.working_xml
+        if diagram.current_version_id is None:
             return None
         version = await session.get(DiagramVersion, diagram.current_version_id)
         return version.xml if version is not None else None
@@ -178,11 +178,11 @@ async def _store_state(diagram_id: str, state: bytes) -> None:
         await session.commit()
 
 
-async def _store_version(diagram_id: str, xml: str) -> bool:
-    """Сохраняет материализованный XML новой версией диаграммы.
+async def _store_working(diagram_id: str, xml: str) -> bool:
+    """Обновляет рабочую копию, не создавая версию истории (4.7.1).
 
-    Возвращает `True`, если документ разобран и версия создана или уже
-    совпадала с текущей. Невалидный промежуточный XML не сохраняется.
+    Возвращает `True`, если документ разобран и рабочая копия сохранена или
+    уже совпадала с текущей. Невалидный промежуточный XML не сохраняется.
     """
     factory = get_session_factory()
     async with factory() as session:
@@ -190,7 +190,7 @@ async def _store_version(diagram_id: str, xml: str) -> bool:
         if diagram is None:
             return True
         etag = _etag(xml)
-        if diagram.etag == etag:
+        if diagram.etag == etag and diagram.working_xml == xml:
             return True
         try:
             document, _ = parse_and_validate_bpmn(xml)
@@ -198,21 +198,13 @@ async def _store_version(diagram_id: str, xml: str) -> bool:
             logger.debug("collab: промежуточный XML не сохранён (%s)", exc.message)
             return False
 
-        version = DiagramVersion(
-            diagram_id=diagram.id,
-            xml=xml,
-            message=COLLAB_VERSION_MESSAGE,
-        )
-        session.add(version)
-        await session.flush()
-        diagram.current_version_id = version.id
+        diagram.working_xml = xml
         diagram.etag = etag
         diagram.diagram_type = "choreography" if document.choreographies else "process"
-        await prune_versions(session, diagram.id, version.id)
         await session.commit()
         await publish_event(
             DIAGRAM_SAVED,
-            {"diagram_id": diagram.id, "version_id": version.id, "etag": etag},
+            {"diagram_id": diagram.id, "version_id": diagram.current_version_id, "etag": etag},
         )
         return True
 
@@ -297,9 +289,9 @@ class CollabRoom:
         if xml == self._last_xml:
             return
         try:
-            saved = await _store_version(self.diagram_id, xml)
+            saved = await _store_working(self.diagram_id, xml)
         except Exception:  # noqa: BLE001 - сбой БД не должен ронять комнату
-            logger.exception("collab: версия не сохранена")
+            logger.exception("collab: рабочая копия не сохранена")
             return
         if saved:
             self._last_xml = xml

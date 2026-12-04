@@ -62,6 +62,8 @@ test('история: diff и восстановление версии при �
     await page.getByRole('button', { name: 'История версий' }).click();
     const dialog = page.getByRole('dialog', { name: 'История версий' });
     await expect(dialog).toBeVisible();
+    await dialog.getByLabel('Название версии').fill('После правки');
+    await dialog.getByRole('button', { name: 'Создать версию' }).click();
     await expect(dialog.locator('.version')).toHaveCount(2);
 
     await dialog.locator('.version').first().getByRole('button', { name: 'Сравнить' }).click();
