@@ -1,10 +1,14 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { Link, useParams } from 'react-router-dom';
 
 import { DiagramEditor } from '../components/DiagramEditor';
 import { DiagramTypePicker } from '../components/DiagramTypePicker';
+import { OwnerBadge } from '../components/OwnerBadge';
+import { ShareDialog } from '../components/ShareDialog';
 import { useDiagram } from '../hooks/useDiagram';
 import { diagramTypeLabel, updateDiagram, type DiagramSummary } from '../lib/api';
+import { getStoredUser } from '../lib/auth';
 
 type DiagramStatus = 'draft' | 'approved' | 'archived';
 
@@ -46,34 +50,68 @@ function DiagramHeader({
   meta,
   draft,
   onOpenSettings,
+  onShare,
+  canShare,
+  actionsRef,
 }: {
   meta: DiagramSummary;
   draft: MetaDraft;
   onOpenSettings: () => void;
+  onShare: () => void;
+  canShare: boolean;
+  actionsRef: (node: HTMLDivElement | null) => void;
 }) {
   return (
-    <div className="page-head page-head--diagram">
-      <div className="page-head__text">
-        <span className="page-head__eyebrow">Диаграмма</span>
-        <h1 className="page-head__title">{draft.title}</h1>
-        <p className="page-head__meta">
-          <span className={`diagram-card__status diagram-card__status--${draft.status}`}>
-            {STATUS_LABELS[draft.status] ?? draft.status}
-          </span>
-          <span aria-hidden="true">·</span>
+    <div className="app-topbar__diagram-inner">
+      <div className="app-topbar__diagram-head">
+        <h1 className="app-topbar__diagram-title" title={draft.title}>
+          {draft.title}
+        </h1>
+        <span className={`diagram-card__status diagram-card__status--${draft.status}`}>
+          {STATUS_LABELS[draft.status] ?? draft.status}
+        </span>
+        <span className="app-topbar__diagram-meta">
+          <OwnerBadge
+            name={meta.owner_name}
+            deleted={meta.owner_deleted}
+            className="owner-badge--header"
+          />
           <span>{diagramTypeLabel(meta.diagram_type)} · BPMN 2.0</span>
-          <span aria-hidden="true">·</span>
           <span>
             etag: <code>{meta.etag?.slice(0, 12)}</code>
           </span>
-        </p>
+        </span>
       </div>
-      <div className="page-head__actions">
-        <button type="button" className="btn btn--ghost" onClick={onOpenSettings}>
-          Настройки схемы
+      <div className="app-topbar__diagram-actions">
+        {/* Сюда редактор переносит сохранение и экспорт. */}
+        <div className="page-head__editor-actions" ref={actionsRef} />
+        {canShare ? (
+          <button
+            type="button"
+            className="btn btn--ghost app-topbar__icon-button"
+            title="Публичные ссылки"
+            aria-label="Публичные ссылки"
+            onClick={onShare}
+          >
+            <span aria-hidden="true">↗</span>
+          </button>
+        ) : null}
+        <button
+          type="button"
+          className="btn btn--ghost app-topbar__icon-button"
+          title="Настройки схемы"
+          aria-label="Настройки схемы"
+          onClick={onOpenSettings}
+        >
+          <span aria-hidden="true">⚙</span>
         </button>
-        <Link className="btn btn--ghost" to="/">
-          К списку
+        <Link
+          className="btn btn--ghost app-topbar__icon-button"
+          to="/"
+          title="К списку"
+          aria-label="К списку"
+        >
+          <span aria-hidden="true">←</span>
         </Link>
       </div>
     </div>
@@ -85,11 +123,29 @@ function DiagramWorkspace({ meta, xml }: { meta: DiagramSummary; xml: string }) 
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [shareOpen, setShareOpen] = useState(false);
   const [validateSignal, setValidateSignal] = useState(0);
+  const [headerActions, setHeaderActions] = useState<HTMLDivElement | null>(null);
+  const headerActionsRef = useCallback((node: HTMLDivElement | null) => {
+    setHeaderActions(node);
+  }, []);
+  const [topbarSlot, setTopbarSlot] = useState<HTMLElement | null>(null);
+
+  useEffect(() => {
+    setTopbarSlot(document.getElementById('app-topbar-diagram'));
+  }, []);
 
   useEffect(() => {
     setDraft(draftFromMeta(meta));
   }, [meta]);
+
+  // Название схемы видно во вкладке браузера, а не только в шапке.
+  useEffect(() => {
+    document.title = meta.title ? `${meta.title} — FLOC` : 'FLOC — Flow Composer';
+    return () => {
+      document.title = 'FLOC — Flow Composer';
+    };
+  }, [meta.title]);
 
   const save = async () => {
     const nextTitle = draft.title.trim();
@@ -143,7 +199,23 @@ function DiagramWorkspace({ meta, xml }: { meta: DiagramSummary; xml: string }) 
 
   return (
     <>
-      <DiagramHeader meta={meta} draft={draft} onOpenSettings={() => setSettingsOpen(true)} />
+      {topbarSlot
+        ? createPortal(
+            <DiagramHeader
+              meta={meta}
+              draft={draft}
+              onOpenSettings={() => setSettingsOpen(true)}
+              onShare={() => setShareOpen(true)}
+              canShare={
+                getStoredUser() === null ||
+                getStoredUser()?.is_admin === true ||
+                getStoredUser()?.id === meta.owner_id
+              }
+              actionsRef={headerActionsRef}
+            />,
+            topbarSlot,
+          )
+        : null}
       <DiagramEditor
         diagramId={meta.id}
         ownerId={meta.owner_id}
@@ -162,6 +234,21 @@ function DiagramWorkspace({ meta, xml }: { meta: DiagramSummary; xml: string }) 
           setError(null);
         }}
         onMetaSave={() => void save()}
+        headerActions={headerActions}
+      />
+      <ShareDialog
+        open={shareOpen}
+        diagramId={meta.id}
+        ownerName={meta.owner_name}
+        ownerDeleted={meta.owner_deleted}
+        canTransfer={
+          getStoredUser() === null ||
+          getStoredUser()?.is_admin === true ||
+          getStoredUser()?.id === meta.owner_id
+        }
+        currentUserId={getStoredUser()?.id}
+        onTransferred={() => window.location.reload()}
+        onClose={() => setShareOpen(false)}
       />
     </>
   );

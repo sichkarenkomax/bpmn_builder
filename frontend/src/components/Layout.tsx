@@ -7,6 +7,7 @@ import { FRONTEND_MODULES } from '../modules/registry';
 import { loadTheme } from '../lib/theme';
 import { NotificationsBell } from './NotificationsBell';
 import { ThemeToggle } from './ThemeToggle';
+import { UpdateNotice } from './UpdateNotice';
 
 function DiagramsIcon() {
   return (
@@ -102,6 +103,9 @@ function sectionName(pathname: string): string {
   if (pathname === '/settings') {
     return 'Настройки';
   }
+  if (pathname === '/admin') {
+    return 'Администрирование';
+  }
   if (pathname.startsWith('/modules/')) {
     const name = pathname.split('/')[2] ?? '';
     return FRONTEND_MODULES.find((module) => module.name === name)?.title ?? 'Модуль';
@@ -114,6 +118,11 @@ export function Layout() {
   const diagramsActive = pathname === '/' || (pathname.startsWith('/d/') && pathname !== '/d/new');
   const newDiagramActive = pathname === '/d/new';
   const settingsActive = pathname === '/settings';
+  const adminActive = pathname === '/admin';
+  // В локальном режиме без входа бэкенд считает пользователя администратором
+  // (анонимный principal), поэтому раздел не скрываем при отсутствии профиля.
+  const storedUser = getStoredUser();
+  const isAdmin = storedUser === null || storedUser.is_admin;
   // В редакторе рельс скрыт: холсту нужна вся доступная ширина.
   const editorFocus = pathname.startsWith('/d/') && pathname !== '/d/new';
 
@@ -168,6 +177,18 @@ export function Layout() {
               </Link>
             );
           })}
+          {isAdmin ? (
+            <Link
+              className={`app-rail__link${adminActive ? ' is-active' : ''}`}
+              to="/admin"
+              aria-current={adminActive ? 'page' : undefined}
+            >
+              <span className="app-rail__icon" aria-hidden="true">
+                ⛨
+              </span>
+              <span className="app-rail__label">Админка</span>
+            </Link>
+          ) : null}
           <Link
             className={`app-rail__link${settingsActive ? ' is-active' : ''}`}
             to="/settings"
@@ -182,13 +203,14 @@ export function Layout() {
 
         <div className="app-rail__footer">
           <AccountBadge />
-          <span className="app-rail__version" title="Версия приложения">
+          <Link className="app-rail__version" to="/about" title="О программе">
             v0.3
-          </span>
+          </Link>
         </div>
       </aside>
 
       <div className="app-frame">
+        <UpdateNotice />
         <header className="app-topbar">
           <nav className="app-topbar__crumbs" aria-label="Хлебные крошки">
             <Link className="app-topbar__root" to="/" title="FLOC — Flow Composer">
@@ -201,6 +223,8 @@ export function Layout() {
               {sectionName(pathname)}
             </span>
           </nav>
+          {/* Сюда страница диаграммы переносит название, метаданные и действия. */}
+          <div className="app-topbar__diagram" id="app-topbar-diagram" />
           <div className="app-topbar__actions">
             <NotificationsBell />
             <BackendBadge />

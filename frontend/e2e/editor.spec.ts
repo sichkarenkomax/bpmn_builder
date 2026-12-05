@@ -198,6 +198,14 @@ test('тема, комментарии и сохранение пережива�
       .evaluate((node) => getComputedStyle(node).strokeWidth);
     expect(endStroke).toBe('4px');
 
+    // Тема интерфейса и фон холста включаются вместе, в обе стороны.
+    const canvasHost = page.locator('[data-testid="diagram-editor"]');
+    await page.getByRole('button', { name: 'Включить тёмную тему' }).click();
+    await expect(canvasHost).toHaveAttribute('data-canvas', 'dark');
+    await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
+    await page.getByRole('button', { name: 'Включить светлую тему' }).click();
+    await expect(canvasHost).toHaveAttribute('data-canvas', 'light');
+
     // 1.5.13: только две темы, у цветной все границы чёрные.
     await page.getByRole('button', { name: 'Тема' }).click();
     const dialog = page.getByRole('dialog', { name: 'Тема оформления' });
@@ -226,6 +234,7 @@ test('тема, комментарии и сохранение пережива�
       'data-canvas',
       'dark',
     );
+    await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
     await dialog.getByRole('button', { name: 'Готово' }).click();
 
     // Сохранение идёт через CRDT: сервер создаёт версию после паузы.

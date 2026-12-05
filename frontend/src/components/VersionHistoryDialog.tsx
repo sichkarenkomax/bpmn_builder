@@ -4,7 +4,6 @@ import { VersionPreviewDialog } from './VersionPreviewDialog';
 
 import {
   createVersion,
-  deleteVersion,
   fetchVersionDiff,
   fetchVersionXml,
   fetchVersions,
@@ -81,7 +80,6 @@ export function VersionHistoryDialog({
   const [message, setMessage] = useState('');
   const [creating, setCreating] = useState(false);
   const [pinning, setPinning] = useState<string | null>(null);
-  const [deleting, setDeleting] = useState<string | null>(null);
   const [preview, setPreview] = useState<{ version: VersionSummary; xml: string | null } | null>(
     null,
   );
@@ -180,22 +178,6 @@ export function VersionHistoryDialog({
     }
   };
 
-  const remove = async (version: VersionSummary) => {
-    if (!window.confirm('Удалить эту версию? Действие необратимо.')) {
-      return;
-    }
-    setDeleting(version.id);
-    try {
-      await deleteVersion(diagramId, version.id);
-      setVersions((current) => current.filter((item) => item.id !== version.id));
-      setError(null);
-    } catch {
-      setError('не удалось удалить версию: она текущая, закреплена или используется');
-    } finally {
-      setDeleting(null);
-    }
-  };
-
   const restore = async (version: VersionSummary) => {
     setRestoring(version.id);
     try {
@@ -246,7 +228,8 @@ export function VersionHistoryDialog({
         <p className="dialog__hint">
           Версия — это контрольная точка. Автосохранение обновляет рабочую копию и не создаёт
           версию; снимок можно сделать вручную или при выходе участника. Чистка идёт дважды в сутки
-          по глобальной политике или переопределению схемы. Закреплённые версии не удаляются.
+          по глобальной политике или переопределению схемы. Текущая и закреплённые версии не
+          удаляются; вручную версии не удаляются.
         </p>
 
         <div className="version-create">
@@ -326,21 +309,6 @@ export function VersionHistoryDialog({
                         : version.pinned
                           ? 'Открепить'
                           : 'Закрепить'}
-                    </button>
-                    <button
-                      type="button"
-                      className="ghost-button ghost-button--small"
-                      disabled={restoring !== null || version.is_current || version.pinned}
-                      title={
-                        version.is_current
-                          ? 'Текущую версию удалить нельзя'
-                          : version.pinned
-                            ? 'Сначала открепите версию'
-                            : 'Удалить версию'
-                      }
-                      onClick={() => void remove(version)}
-                    >
-                      {deleting === version.id ? 'Удаляю…' : 'Удалить'}
                     </button>
                     <button
                       type="button"

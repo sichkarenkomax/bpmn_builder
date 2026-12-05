@@ -1,4 +1,4 @@
-"""Уведомления об упоминаниях и ответах в комментариях (4.5)."""
+"""Единый центр уведомлений: комментарии (4.5) и события модулей (5.5.4)."""
 
 from __future__ import annotations
 
@@ -22,20 +22,26 @@ router = APIRouter(prefix="/notifications", tags=["notifications"])
 
 def _as_read(
     notification: Notification,
-    comment: Comment,
-    diagram: Diagram,
+    comment: Comment | None,
+    diagram: Diagram | None,
     author: User | None,
 ) -> NotificationRead:
+    module_body = notification.body or ""
     return NotificationRead(
         id=notification.id,
         kind=notification.kind,
         diagram_id=notification.diagram_id,
-        diagram_title=diagram.title,
+        diagram_title=diagram.title if diagram is not None else None,
         comment_id=notification.comment_id,
-        element_id=comment.element_id,
-        author_id=comment.author_id,
+        element_id=comment.element_id if comment is not None else None,
+        author_id=comment.author_id if comment is not None else None,
         author_name=author.display_name if author is not None else None,
-        body=comment.body,
+        module=notification.module,
+        object_type=notification.object_type,
+        object_id=notification.object_id,
+        title=notification.title,
+        url=notification.url,
+        body=comment.body if comment is not None else module_body,
         created_at=notification.created_at,
         read_at=notification.read_at,
     )
@@ -62,8 +68,8 @@ async def list_notifications(
     rows = (
         await session.execute(
             select(Notification, Comment, Diagram, User)
-            .join(Comment, Comment.id == Notification.comment_id)
-            .join(Diagram, Diagram.id == Notification.diagram_id)
+            .outerjoin(Comment, Comment.id == Notification.comment_id)
+            .outerjoin(Diagram, Diagram.id == Notification.diagram_id)
             .outerjoin(User, User.id == Comment.author_id)
             .where(*conditions)
             .order_by(Notification.created_at.desc(), Notification.id.desc())

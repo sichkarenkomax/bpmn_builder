@@ -1,6 +1,7 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 
-import { applyTheme, nextTheme, saveTheme, type Theme } from '../lib/theme';
+import { syncPreferencesToAccount } from '../lib/preferences';
+import { isTheme, nextTheme, setTheme, THEME_EVENT, type Theme } from '../lib/theme';
 
 function SunIcon() {
   return (
@@ -20,13 +21,25 @@ function MoonIcon() {
 }
 
 export function ThemeToggle({ initial }: { initial: Theme }) {
-  const [theme, setTheme] = useState<Theme>(initial);
+  const [theme, setThemeState] = useState<Theme>(initial);
+
+  // Тему может переключить и чекбокс тёмного холста в редакторе.
+  useEffect(() => {
+    const onChange = (event: Event) => {
+      const next = (event as CustomEvent<Theme>).detail;
+      if (isTheme(next)) {
+        setThemeState(next);
+      }
+    };
+    window.addEventListener(THEME_EVENT, onChange);
+    return () => window.removeEventListener(THEME_EVENT, onChange);
+  }, []);
 
   const toggle = () => {
     const updated = nextTheme(theme);
+    setThemeState(updated);
     setTheme(updated);
-    applyTheme(updated, document.documentElement);
-    saveTheme(updated);
+    syncPreferencesToAccount();
   };
 
   return (

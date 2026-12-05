@@ -22,6 +22,7 @@ import {
   useState,
   type MouseEvent as ReactMouseEvent,
 } from 'react';
+import { createPortal } from 'react-dom';
 
 import 'bpmn-js/dist/assets/diagram-js.css';
 import 'bpmn-js/dist/assets/bpmn-js.css';
@@ -48,6 +49,7 @@ import {
   type DiagramComment,
   type ExportJobSummary,
   type ServerExportFormat,
+  type SimulationChoices,
   type SimulationReport,
   type SimulationVariable,
   type ValidationFinding,
@@ -99,6 +101,7 @@ import {
   saveDiagramPreference,
   type BehaviorPreferences,
 } from '../lib/diagram-preferences';
+import { boxOf, intersects } from '../lib/render-culling';
 import { loadResizeDefaults } from '../lib/resize-defaults';
 import {
   clearDefaultStyle,
@@ -124,7 +127,6 @@ import {
 import {
   applyAnnotationStyle,
   applyThemeToGfx,
-  buildLegendItems,
   hasManualColor,
   manualFill,
   manualStroke,
@@ -133,7 +135,6 @@ import {
 } from '../lib/diagram-theme';
 import {
   DEFAULT_COMPACT_BOUNDARY_EVENTS,
-  DEFAULT_LEGEND_POSITION,
   DEFAULT_RESIZE_OTHERS,
   DEFAULT_RESIZE_TASKS,
   diagramSettingsProperties,
@@ -146,6 +147,7 @@ import bsModdle from '../lib/bs-moddle.json';
 import { attributeTypeForXml, parseAttributeType } from '../lib/attributes';
 import { loadPortalDefaults, savePortalDefaults } from '../lib/portal-defaults';
 import { loadTypePaletteEnabled } from '../lib/type-palette';
+import { currentTheme, isTheme, setTheme, THEME_EVENT, type Theme } from '../lib/theme';
 import {
   loadCustomTypes,
   readCustomTypeId,
@@ -188,7 +190,7 @@ import { hasDiagonalSegment, orthogonalAssociationWaypoints } from '../lib/assoc
 import { proportionalAnchor, type Bounds, type Point } from '../lib/resize-anchors';
 import { ConnectionAnchors } from './ConnectionAnchors';
 import { loadCanvasMouseMode, type CanvasMouseMode } from '../lib/mouse-settings';
-import { DiagramLegend } from './DiagramLegend';
+
 import { ThemeSettings } from './ThemeSettings';
 import {
   isSequenceFlowType,
@@ -269,6 +271,7 @@ interface BusinessObject {
   scriptFormat?: string;
   conditionExpression?: { body?: string };
   default?: { id?: string };
+  outgoing?: { targetRef?: { $type?: string } }[];
   isForCompensation?: boolean;
   loopCharacteristics?: ModdleLoopCharacteristics;
 }
@@ -400,6 +403,70 @@ interface EventBusLike {
   on(event: string, handler: (event: EditorEvent) => void): void;
   on(event: string, priority: number, handler: (event: EditorEvent) => void): void;
   off?: (event: string, handler: (event: EditorEvent) => void) => void;
+}
+
+/** 6.2: скрывает графику элементов за пределами увеличенного viewport. */
+function installViewportCulling(modeler: Modeler): () => void {
+  const registry = modeler.get<ElementRegistryLike>('elementRegistry');
+  const canvas = modeler.get<CanvasLike>('canvas');
+  const selection = modeler.get<SelectionLike>('selection');
+  const eventBus = modeler.get<EventBusLike>('eventBus');
+  let frame: number | null = null;
+
+  const apply = () => {
+    frame = null;
+    const elements = registry.getAll();
+    if (elements.length <= 600) {
+      for (const element of elements) {
+        const gfx = registry.getGraphics(element);
+        if (gfx) {
+          gfx.style.display = '';
+        }
+      }
+      return;
+    }
+    const view = canvas.viewbox();
+    const padding = Math.max(view.width, view.height) * 0.25;
+    const selected = new Set(selection.get().map((element) => element.id));
+    for (const element of elements) {
+      if (selected.has(element.id)) {
+        continue;
+      }
+      const gfx = registry.getGraphics(element);
+      const box = boxOf(element);
+      if (gfx && box) {
+        gfx.style.display = intersects(box, view, padding) ? '' : 'none';
+      }
+    }
+  };
+
+  const schedule = () => {
+    if (frame === null) {
+      frame = window.requestAnimationFrame(apply);
+    }
+  };
+
+  const events = ['canvas.viewbox.changed', 'elements.changed', 'selection.changed'];
+  for (const event of events) {
+    eventBus.on(event, schedule);
+  }
+  schedule();
+
+  return () => {
+    for (const event of events) {
+      eventBus.off?.(event, schedule);
+    }
+    if (frame !== null) {
+      window.cancelAnimationFrame(frame);
+      frame = null;
+    }
+    for (const element of registry.getAll()) {
+      const gfx = registry.getGraphics(element);
+      if (gfx) {
+        gfx.style.display = '';
+      }
+    }
+  };
 }
 
 interface LockEventBus {
@@ -1445,9 +1512,33 @@ async function saveXmlForStorage(modeler: Modeler, format: boolean): Promise<{ x
 const PROCESS_ONLY_REPLACE =
   /(?:^|-)(?:task|subprocess|participant|transaction)(?:-|$)|call-activity|ad-hoc/;
 
-function replaceEntryList(entries: Record<string, ReplaceEntry>): ReplaceEntry[] {
+/** Цели, допустимые для исходящих потоков событийного шлюза. */
+const EVENT_BASED_TARGETS = new Set([
+  'bpmn:ReceiveTask',
+  'bpmn:IntermediateCatchEvent',
+  'bpmn:BoundaryEvent',
+]);
+
+/**
+ * Событийный шлюз по правилам BPMN может вести только к событиям и receive
+ * task. bpmn-js при такой замене молча удаляет остальные потоки, поэтому
+ * вариант скрываем, пока пользователь не исправит цели: иначе связи
+ * приходится выстраивать заново.
+ */
+function eventBasedReplaceAllowed(element?: DiagramElement): boolean {
+  const outgoing = element?.businessObject.outgoing ?? [];
+  return outgoing.every((flow) => EVENT_BASED_TARGETS.has(flow.targetRef?.$type ?? ''));
+}
+
+function replaceEntryList(
+  entries: Record<string, ReplaceEntry>,
+  element?: DiagramElement,
+): ReplaceEntry[] {
   return Object.entries(entries)
     .filter(([key]) => !isChoreographyMode() || !PROCESS_ONLY_REPLACE.test(key))
+    .filter(
+      ([key]) => key !== 'replace-with-event-based-gateway' || eventBasedReplaceAllowed(element),
+    )
     .map(([, entry]) => entry);
 }
 
@@ -1667,6 +1758,7 @@ export function DiagramEditor({
   metaError,
   onMetaChange,
   onMetaSave,
+  headerActions,
 }: {
   diagramId: string;
   ownerId: string | null;
@@ -1682,6 +1774,8 @@ export function DiagramEditor({
   metaError: string | null;
   onMetaChange: (patch: Partial<DiagramMetaDraft>) => void;
   onMetaSave: () => void;
+  /** Контейнер в шапке страницы для кнопок сохранения и экспорта. */
+  headerActions?: HTMLElement | null;
 }) {
   const storedUser = getStoredUser();
   // В локальном режиме без входа владелец — анонимный администратор `local`.
@@ -1749,10 +1843,11 @@ export function DiagramEditor({
   });
   const defaultThemeRef = useRef(defaultTheme);
   defaultThemeRef.current = defaultTheme;
-  const [canvasTheme, setCanvasTheme] = useState<CanvasTheme>('light');
+  // Фон холста следует теме интерфейса: тёмная тема — тёмный холст.
+  const [canvasTheme, setCanvasTheme] = useState<CanvasTheme>(() => currentTheme());
   const resizeDefaultsRef = useRef(loadResizeDefaults());
   const [resizeSettings, setResizeSettings] = useState(() => ({ ...resizeDefaultsRef.current }));
-  const [legendPosition, setLegendPosition] = useState<LegendPosition>(DEFAULT_LEGEND_POSITION);
+
   // `markerComments` — открытые ветки для маркеров на холсте, `comments` —
   // текущая страница выбранной ветки с учётом фильтров (4.6).
   const [comments, setComments] = useState<DiagramComment[]>([]);
@@ -1828,7 +1923,7 @@ export function DiagramEditor({
   const [docsStage, setDocsStage] = useState<DiagramStage | null>(null);
   const [simulationOpen, setSimulationOpen] = useState(false);
   const [simulation, setSimulation] = useState<SimulationReport | null>(null);
-  const [simulationChoices, setSimulationChoices] = useState<Record<string, string>>({});
+  const [simulationChoices, setSimulationChoices] = useState<SimulationChoices>({});
   const [simulationRunId, setSimulationRunId] = useState(0);
   const [simulationIndex, setSimulationIndex] = useState(0);
   const [simulationBranchIndex, setSimulationBranchIndex] = useState(0);
@@ -1967,13 +2062,28 @@ export function DiagramEditor({
   // Редактор работает в одном из двух режимов: процесс или хореография.
   const [choreographyDiagram, setChoreographyDiagram] = useState(false);
   const [customTypes, setCustomTypes] = useState<CustomType[]>(() => loadCustomTypes());
-  const [legendOpen, setLegendOpen] = useState(false);
+
   const [minimapOpen, setMinimapOpen] = useState(false);
-  const [inspectorOpen, setInspectorOpen] = useState(false);
+  // На широком экране свойства открыты сразу; на узком — свёрнуты в корешок.
+  const [inspectorOpen, setInspectorOpen] = useState(
+    () => typeof window !== 'undefined' && window.matchMedia('(min-width: 1200px)').matches,
+  );
   const [draft, setDraft] = useState<LocalDraft | null>(null);
   const [draftWarning, setDraftWarning] = useState<string | null>(null);
   const saveInFlightRef = useRef(false);
   const pendingSaveRef = useRef(false);
+
+  // При сужении окна панель свойств сворачивается сама, а не исчезает.
+  useEffect(() => {
+    const query = window.matchMedia('(min-width: 1200px)');
+    const onChange = (event: MediaQueryListEvent) => {
+      if (!event.matches) {
+        setInspectorOpen(false);
+      }
+    };
+    query.addEventListener('change', onChange);
+    return () => query.removeEventListener('change', onChange);
+  }, []);
   const persistRef = useRef<() => Promise<void>>(async () => {});
   const saveAbortRef = useRef<AbortController | null>(null);
 
@@ -2381,9 +2491,27 @@ export function DiagramEditor({
   };
 
   const updateCanvasTheme = (next: CanvasTheme) => {
-    setCanvasTheme(next);
-    writeDiagramSettings({ canvas: next });
+    if (currentTheme() === next) {
+      setCanvasTheme(next);
+      writeDiagramSettings({ canvas: next });
+      return;
+    }
+    // Смена холста переключает тему целиком; подписчик ниже обновит состояние.
+    setTheme(next);
   };
+
+  useEffect(() => {
+    const onThemeChange = (event: Event) => {
+      const theme = (event as CustomEvent<Theme>).detail;
+      if (!isTheme(theme)) {
+        return;
+      }
+      setCanvasTheme(theme);
+      writeDiagramSettings({ canvas: theme });
+    };
+    window.addEventListener(THEME_EVENT, onThemeChange);
+    return () => window.removeEventListener(THEME_EVENT, onThemeChange);
+  });
 
   const updateResizeSettings = (patch: {
     tasks?: boolean;
@@ -2408,7 +2536,7 @@ export function DiagramEditor({
 
   const runSimulation = useCallback(
     async (
-      choices: Record<string, string> = {},
+      choices: SimulationChoices = {},
       variables: Record<string, SimulationVariable> = {},
       options: { keepPosition?: boolean } = {},
     ) => {
@@ -2469,13 +2597,14 @@ export function DiagramEditor({
 
   // Ветка, которую не определить по условию, выбирается вручную в панели.
   const chooseSimulationBranch = useCallback(
-    (flowId: string) => {
+    (flowIds: string[]) => {
       const decision = simulation?.decision;
-      if (!decision) {
+      if (!decision || flowIds.length === 0) {
         return;
       }
+      const value = flowIds.length === 1 ? (flowIds[0] ?? decision.node_id) : flowIds;
       void runSimulation(
-        { ...simulationChoices, [decision.node_id]: flowId },
+        { ...simulationChoices, [decision.node_id]: value },
         simulationVariables.variables,
         { keepPosition: true },
       );
@@ -2554,7 +2683,7 @@ export function DiagramEditor({
         handled = true;
         const branch = decision.branches[simulationBranchIndex] ?? decision.branches[0];
         if (branch) {
-          chooseSimulationBranch(branch.flow_id);
+          chooseSimulationBranch([branch.flow_id]);
         }
       } else if (event.key === 'Enter' && focusControl?.matches('[data-simulation-toggle]')) {
         // Enter на кнопке-переключателе не должен закрывать панель: выбор
@@ -3560,10 +3689,7 @@ export function DiagramEditor({
         themeRef.current = storedTheme;
         setThemeId(storedTheme);
       }
-      if (stored.legend) {
-        setLegendPosition(stored.legend);
-      }
-      setCanvasTheme(stored.canvas);
+      setCanvasTheme(currentTheme());
       setStages(stored.stages ?? []);
       const resizeChanged =
         stored.resizeTasks !== resizePermissions.tasks ||
@@ -3603,39 +3729,52 @@ export function DiagramEditor({
         if (disposed) {
           return;
         }
-        rebuildPalette(modeler);
-        modeler.get<CanvasLike>('canvas').zoom('fit-viewport');
-        setMinimapOpen(modeler.get<MinimapLike>('minimap').isOpen());
-        const stored = readDiagramSettings(findDefinitions(modeler), resizeDefaultsRef.current);
-        const storedTheme = stored.theme ?? defaultThemeRef.current;
-        themeRef.current = storedTheme;
-        setThemeId(storedTheme);
-        setLegendPosition(stored.legend ?? DEFAULT_LEGEND_POSITION);
-        setCanvasTheme(stored.canvas);
-        setStages(stored.stages ?? []);
-        resizePermissions.tasks = stored.resizeTasks;
-        resizePermissions.others = stored.resizeOthers;
-        boundaryEventSettings.compact = stored.compactBoundaryEvents;
-        setResizeSettings({
-          tasks: stored.resizeTasks,
-          others: stored.resizeOthers,
-          compactBoundaryEvents: stored.compactBoundaryEvents,
-        });
-        setViewbox(modeler.get<CanvasLike>('canvas').viewbox());
-        const normalized = normalizeImportedLaneBounds(modeler);
-        const normalizedAssociations = normalizeImportedAssociations(modeler);
-        applyAllStyles(modeler);
-        const unknownTypes = unknownCustomTypeIds(modeler);
-        if (unknownTypes.length > 0) {
-          notify(
-            'info',
-            `Неизвестные свои типы: ${unknownTypes.join(', ')}. Узлы сохранены как стандартные BPMN-элементы.`,
-          );
+        const finishImport = () => {
+          rebuildPalette(modeler);
+          modeler.get<CanvasLike>('canvas').zoom('fit-viewport');
+          setMinimapOpen(modeler.get<MinimapLike>('minimap').isOpen());
+          const stored = readDiagramSettings(findDefinitions(modeler), resizeDefaultsRef.current);
+          const storedTheme = stored.theme ?? defaultThemeRef.current;
+          themeRef.current = storedTheme;
+          setThemeId(storedTheme);
+          setCanvasTheme(currentTheme());
+          setStages(stored.stages ?? []);
+          resizePermissions.tasks = stored.resizeTasks;
+          resizePermissions.others = stored.resizeOthers;
+          boundaryEventSettings.compact = stored.compactBoundaryEvents;
+          setResizeSettings({
+            tasks: stored.resizeTasks,
+            others: stored.resizeOthers,
+            compactBoundaryEvents: stored.compactBoundaryEvents,
+          });
+          setViewbox(modeler.get<CanvasLike>('canvas').viewbox());
+          const normalized = normalizeImportedLaneBounds(modeler);
+          const normalizedAssociations = normalizeImportedAssociations(modeler);
+          applyAllStyles(modeler);
+          const unknownTypes = unknownCustomTypeIds(modeler);
+          if (unknownTypes.length > 0) {
+            notify(
+              'info',
+              `Неизвестные свои типы: ${unknownTypes.join(', ')}. Узлы сохранены как стандартные BPMN-элементы.`,
+            );
+          }
+          setReady(true);
+          // Миграция диагональных связей — реальное изменение, его нужно сохранить.
+          localNormalizedRef.current = normalized || normalizedAssociations;
+          setSave({ kind: normalized || normalizedAssociations ? 'dirty' : 'saved' });
+        };
+        // 6.2: на больших схемах сначала отдаём браузеру первый кадр, затем
+        // выполняем дорогую раскраску и нормализацию геометрии.
+        const elements = modeler.get<ElementRegistryLike>('elementRegistry').getAll().length;
+        if (elements > 700) {
+          window.requestAnimationFrame(() => {
+            if (!disposed) {
+              finishImport();
+            }
+          });
+        } else {
+          finishImport();
         }
-        setReady(true);
-        // Миграция диагональных связей — реальное изменение, его нужно сохранить.
-        localNormalizedRef.current = normalized || normalizedAssociations;
-        setSave({ kind: normalized || normalizedAssociations ? 'dirty' : 'saved' });
       })
       .catch((reason: unknown) => {
         if (!disposed) {
@@ -3643,6 +3782,7 @@ export function DiagramEditor({
         }
       });
 
+    const stopCulling = installViewportCulling(modeler);
     const onPointerMove = (event: PointerEvent) => {
       pointerRef.current = { x: event.clientX, y: event.clientY };
     };
@@ -3650,6 +3790,7 @@ export function DiagramEditor({
 
     return () => {
       disposed = true;
+      stopCulling();
       container.removeEventListener('pointermove', onPointerMove);
       if (serverTimerRef.current !== null) {
         window.clearTimeout(serverTimerRef.current);
@@ -4371,7 +4512,7 @@ export function DiagramEditor({
             return;
           }
           try {
-            const entries = replaceEntryList(provider.getPopupMenuEntries(element));
+            const entries = replaceEntryList(provider.getPopupMenuEntries(element), element);
             if (entries.length > 0) {
               const point = pointerRef.current ?? { x: 240, y: 160 };
               setMenu(null);
@@ -4773,7 +4914,10 @@ export function DiagramEditor({
       const replaceProvider = modeler.get<ReplaceMenuProviderLike>('replaceMenuProvider', false);
       let replaceEntries: ReplaceEntry[] = [];
       try {
-        replaceEntries = replaceEntryList(replaceProvider?.getPopupMenuEntries(target) ?? {});
+        replaceEntries = replaceEntryList(
+          replaceProvider?.getPopupMenuEntries(target) ?? {},
+          target,
+        );
       } catch {
         replaceEntries = [];
       }
@@ -5305,23 +5449,42 @@ export function DiagramEditor({
     (participant) => participant.connection_id !== presence.selfId,
   );
 
-  const legendItems = (() => {
-    const modeler = modelerRef.current;
-    if (!ready || !legendOpen || !modeler) {
-      return [];
-    }
-    const registry = modeler.get<ElementRegistryLike>('elementRegistry');
-    return buildLegendItems(
-      registry.getAll().map((element) => ({
-        type: element.businessObject.$type,
-        di: element.di,
-      })),
-      themeById(themeId),
-    );
-  })();
-
   return (
     <div className="workspace">
+      {headerActions
+        ? createPortal(
+            <div className="page-head__save" role="group" aria-label="Сохранение">
+              {save.kind === 'saved' ? (
+                <span className="app-topbar__saved" title="сохранено" aria-label="сохранено" />
+              ) : (
+                <SaveBadge state={save} />
+              )}
+              <button
+                type="button"
+                className="btn btn--ghost app-topbar__icon-button"
+                title={`Сохранить (${formatCombo(shortcuts.save)})`}
+                aria-label="Сохранить"
+                disabled={save.kind === 'saved' || save.kind === 'saving'}
+                onClick={() => executeAction('save')}
+              >
+                <span aria-hidden="true">💾</span>
+              </button>
+              <button
+                type="button"
+                className="btn btn--ghost app-topbar__icon-button"
+                title="Экспорт диаграммы"
+                aria-label="Экспорт"
+                onClick={() => {
+                  setExportError(null);
+                  setExportOpen(true);
+                }}
+              >
+                <span aria-hidden="true">⤓</span>
+              </button>
+            </div>,
+            headerActions,
+          )
+        : null}
       <div className="workspace__main">
         <div
           className="editor-toolbar editor-toolbar--actions"
@@ -5442,20 +5605,6 @@ export function DiagramEditor({
               onClick={() => setThemeOpen(true)}
             >
               <span aria-hidden="true">🎨</span>
-            </button>
-            <button
-              type="button"
-              className={
-                legendOpen
-                  ? 'ghost-button ghost-button--small ghost-button--active'
-                  : 'ghost-button ghost-button--small'
-              }
-              title="Легенда"
-              aria-label="Легенда"
-              aria-pressed={legendOpen}
-              onClick={() => setLegendOpen((value) => !value)}
-            >
-              <span aria-hidden="true">▤</span>
             </button>
           </div>
 
@@ -5616,37 +5765,6 @@ export function DiagramEditor({
             >
               <span aria-hidden="true">☰</span>
             </button>
-          </div>
-
-          <div
-            className="editor-toolbar__section editor-toolbar__section--end"
-            role="group"
-            aria-label="Сохранение"
-          >
-            <button
-              type="button"
-              className="ghost-button ghost-button--small"
-              title="Экспорт диаграммы"
-              aria-label="Экспорт"
-              onClick={() => {
-                setExportError(null);
-                setExportOpen(true);
-              }}
-            >
-              <span aria-hidden="true">⤓</span>
-              <span className="ghost-button__label">Экспорт</span>
-            </button>
-            <button
-              type="button"
-              className="ghost-button ghost-button--small"
-              title={`Сохранить (${formatCombo(shortcuts.save)})`}
-              aria-label="Сохранить"
-              disabled={save.kind === 'saved' || save.kind === 'saving'}
-              onClick={() => executeAction('save')}
-            >
-              <span aria-hidden="true">💾</span>
-            </button>
-            <SaveBadge state={save} />
           </div>
         </div>
 
@@ -5879,11 +5997,23 @@ export function DiagramEditor({
             ref={hostRef}
             className="canvas__host"
             data-testid="diagram-editor"
+            data-ready={ready}
             data-canvas={canvasTheme}
             data-revision={revision}
             data-viewbox={`${viewbox.x} ${viewbox.y} ${viewbox.width} ${viewbox.height} ${viewbox.scale}`}
             onContextMenu={openContextMenu}
           />
+          {!inspectorOpen ? (
+            <button
+              type="button"
+              className="inspector-tab"
+              title="Открыть свойства"
+              aria-label="Открыть свойства"
+              onClick={() => setInspectorOpen(true)}
+            >
+              Свойства
+            </button>
+          ) : null}
           {presence.cursors.map((cursor) => {
             const point = overlayPointFromDiagram(cursor, viewbox);
             return (
@@ -5936,9 +6066,6 @@ export function DiagramEditor({
           ) : null}
           {loadError ? <p className="canvas__overlay canvas__overlay--error">{loadError}</p> : null}
           {!ready && !loadError ? <p className="canvas__overlay">открываю диаграмму…</p> : null}
-          <p className="canvas-hint" aria-hidden="true">
-            ПКМ — меню элемента · {formatCombo(shortcuts.editLabel)} — переименовать
-          </p>
           <div className="canvas-panels">
             {problemsOpen ? (
               <ProblemsPanel
@@ -6024,18 +6151,6 @@ export function DiagramEditor({
               />
             ) : null}
           </div>
-          {legendOpen ? (
-            <DiagramLegend
-              items={legendItems}
-              position={legendPosition}
-              onMove={setLegendPosition}
-              onDragEnd={(next) => {
-                setLegendPosition(next);
-                writeDiagramSettings({ legend: next });
-              }}
-              onClose={() => setLegendOpen(false)}
-            />
-          ) : null}
         </div>
       </div>
 

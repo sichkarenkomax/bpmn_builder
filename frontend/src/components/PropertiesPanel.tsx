@@ -1,5 +1,6 @@
 import {
   useEffect,
+  useRef,
   useState,
   type DragEvent,
   type PointerEvent as ReactPointerEvent,
@@ -21,7 +22,6 @@ import { elementTypeLabel } from '../lib/element-types';
 import {
   DEFAULT_PROPERTIES_LAYOUT,
   MAX_PROPERTIES_WIDTH,
-  MIN_PROPERTIES_HEIGHT,
   MIN_PROPERTIES_WIDTH,
   PROPERTIES_FIELDS,
   PROPERTIES_SECTIONS,
@@ -34,6 +34,7 @@ import {
   type PropertiesLayout,
   type PropertiesSectionId,
 } from '../lib/properties-layout';
+import { fetchSharedPropertiesLayout, saveSharedPropertiesLayout } from '../lib/api';
 import { FILL_SWATCHES, STROKE_SWATCHES } from '../lib/style-palette';
 import { customTypeById, loadCustomTypes } from '../lib/custom-types';
 import { isSafeUrl } from '../lib/url';
@@ -126,34 +127,42 @@ function InspectorBlock({
   id,
   label,
   handlers,
+  reorder,
   children,
 }: {
   id: PropertiesSectionId;
   label: string;
   handlers: ReorderHandlers;
+  reorder: boolean;
   children: ReactNode;
 }) {
   return (
     <fieldset
       className="inspector__section"
       data-inspector-section={id}
-      onDragOver={(event) => event.preventDefault()}
-      onDrop={(event) => {
-        const dragged = dragScope(event);
-        if (dragged?.scope !== 'section') {
-          return;
-        }
-        event.preventDefault();
-        handlers.onDropSection(dragged.id as PropertiesSectionId, id);
-      }}
+      onDragOver={reorder ? (event) => event.preventDefault() : undefined}
+      onDrop={
+        reorder
+          ? (event) => {
+              const dragged = dragScope(event);
+              if (dragged?.scope !== 'section') {
+                return;
+              }
+              event.preventDefault();
+              handlers.onDropSection(dragged.id as PropertiesSectionId, id);
+            }
+          : undefined
+      }
     >
       <legend>
-        <DragGrip
-          label={label}
-          scope="section"
-          id={id}
-          onMove={(delta) => handlers.onMoveSection(id, delta)}
-        />
+        {reorder ? (
+          <DragGrip
+            label={label}
+            scope="section"
+            id={id}
+            onMove={(delta) => handlers.onMoveSection(id, delta)}
+          />
+        ) : null}
         {label}
       </legend>
       {children}
@@ -165,34 +174,46 @@ function InspectorFieldBlock({
   id,
   label,
   handlers,
+  reorder,
   children,
 }: {
   id: PropertiesFieldId;
   label: string;
   handlers: ReorderHandlers;
+  reorder: boolean;
   children: ReactNode;
 }) {
   return (
     <div
-      className="inspector__field-block"
+      className={
+        reorder
+          ? 'inspector__field-block inspector__field-block--reorder'
+          : 'inspector__field-block'
+      }
       data-inspector-field={id}
-      onDragOver={(event) => event.preventDefault()}
-      onDrop={(event) => {
-        const dragged = dragScope(event);
-        if (dragged?.scope !== 'field') {
-          return;
-        }
-        event.stopPropagation();
-        event.preventDefault();
-        handlers.onDropField(dragged.id as PropertiesFieldId, id);
-      }}
+      onDragOver={reorder ? (event) => event.preventDefault() : undefined}
+      onDrop={
+        reorder
+          ? (event) => {
+              const dragged = dragScope(event);
+              if (dragged?.scope !== 'field') {
+                return;
+              }
+              event.stopPropagation();
+              event.preventDefault();
+              handlers.onDropField(dragged.id as PropertiesFieldId, id);
+            }
+          : undefined
+      }
     >
-      <DragGrip
-        label={label}
-        scope="field"
-        id={id}
-        onMove={(delta) => handlers.onMoveField(id, delta)}
-      />
+      {reorder ? (
+        <DragGrip
+          label={label}
+          scope="field"
+          id={id}
+          onMove={(delta) => handlers.onMoveField(id, delta)}
+        />
+      ) : null}
       {children}
     </div>
   );
@@ -233,9 +254,51 @@ export function PropertiesPanel({
   // Пустые строки атрибутов живут только в панели: в модель попадают лишь заполненные.
   const [attrDraft, setAttrDraft] = useState(element?.customProperties ?? []);
   const [layout, setLayout] = useState<PropertiesLayout>(() => loadPropertiesLayout());
+  const sharedSaveTimer = useRef<number | null>(null);
+  const latestWidth = useRef<PropertiesLayout | null>(null);
+  // Перестановка блоков и полей — отдельный режим, чтобы ручки не мешали
+  // обычному редактированию. Выбор запоминается между выделениями и сессиями.
+  const [reorderMode, setReorderMode] = useState(() => {
+    try {
+      return window.localStorage.getItem('bpmn-studio.properties-reorder') === 'true';
+    } catch {
+      return false;
+    }
+  });
+  const toggleReorderMode = () => {
+    setReorderMode((current) => {
+      const next = !current;
+      try {
+        window.localStorage.setItem('bpmn-studio.properties-reorder', String(next));
+      } catch {
+        // Приватный режим: режим просто не запомнится.
+      }
+      return next;
+    });
+  };
   const [wide, setWide] = useState(
     () => typeof window === 'undefined' || window.matchMedia('(min-width: 1200px)').matches,
   );
+
+  // 4.11: раскладка принадлежит команде, локальная копия остаётся кэшем
+  // на случай недоступного API и приватного режима браузера.
+  useEffect(() => {
+    const controller = new AbortController();
+    void fetchSharedPropertiesLayout(controller.signal)
+      .then((response) => {
+        // Пока команда не сохранила общую раскладку, не затираем личную.
+        if (!response.configured) {
+          return;
+        }
+        const shared = normalizePropertiesLayout(response.layout);
+        const saved = savePropertiesLayout(shared);
+        setLayout(saved);
+      })
+      .catch(() => {
+        // Сервер недоступен — работаем с локальной раскладкой.
+      });
+    return () => controller.abort();
+  }, []);
 
   useEffect(() => {
     setIdDraft(element?.id ?? '');
@@ -269,9 +332,21 @@ export function PropertiesPanel({
     });
   }, [attributeKey]);
 
+  const shareLayout = (next: PropertiesLayout) => {
+    if (sharedSaveTimer.current !== null) {
+      window.clearTimeout(sharedSaveTimer.current);
+    }
+    sharedSaveTimer.current = window.setTimeout(() => {
+      void saveSharedPropertiesLayout(next).catch(() => {
+        // Локальная копия уже сохранена; общую можно повторить позже.
+      });
+    }, 350);
+  };
+
   const persistLayout = (next: PropertiesLayout) => {
     const normalized = savePropertiesLayout(next);
     setLayout(normalized);
+    shareLayout(normalized);
   };
 
   const handlers: ReorderHandlers = {
@@ -289,10 +364,7 @@ export function PropertiesPanel({
     },
   };
 
-  const startResize = (
-    event: ReactPointerEvent<HTMLButtonElement>,
-    axis: 'width' | 'height' | 'both' = 'both',
-  ) => {
+  const startResize = (event: ReactPointerEvent<HTMLButtonElement>) => {
     if (!wide) {
       return;
     }
@@ -303,9 +375,7 @@ export function PropertiesPanel({
     }
     const rect = panel.getBoundingClientRect();
     const startX = event.clientX;
-    const startY = event.clientY;
     const startWidth = rect.width;
-    const startHeight = rect.height;
 
     const onMove = (move: PointerEvent) => {
       const width = Math.round(
@@ -314,53 +384,34 @@ export function PropertiesPanel({
           Math.max(MIN_PROPERTIES_WIDTH, startWidth - (move.clientX - startX)),
         ),
       );
-      const maxHeight = Math.max(MIN_PROPERTIES_HEIGHT, window.innerHeight - 160);
-      const height = Math.round(
-        Math.min(maxHeight, Math.max(MIN_PROPERTIES_HEIGHT, startHeight + (move.clientY - startY))),
-      );
-      const next = normalizePropertiesLayout({
-        ...layout,
-        width: axis === 'height' ? startWidth : width,
-        height: axis === 'width' ? startHeight : height,
-      });
+      const next = normalizePropertiesLayout({ ...layout, width });
       setLayout(next);
       savePropertiesLayout(next);
+      latestWidth.current = next;
     };
     const onUp = () => {
       window.removeEventListener('pointermove', onMove);
       window.removeEventListener('pointerup', onUp);
+      if (latestWidth.current !== null) {
+        shareLayout(latestWidth.current);
+        latestWidth.current = null;
+      }
     };
+    latestWidth.current = null;
     window.addEventListener('pointermove', onMove);
     window.addEventListener('pointerup', onUp);
   };
 
-  const panelStyle = wide ? { width: layout.width, height: layout.height } : undefined;
+  // Высота панели всегда занимает всю доступную высоту окна; меняется только ширина.
+  const panelStyle = wide ? { width: layout.width } : undefined;
   const resizeHandles = wide ? (
-    <>
-      <button
-        type="button"
-        className="inspector__resize inspector__resize--left"
-        aria-label="Изменить ширину панели свойств"
-        title="Потяните левую границу, чтобы изменить ширину"
-        onPointerDown={(event) => startResize(event, 'width')}
-      />
-      <button
-        type="button"
-        className="inspector__resize inspector__resize--bottom"
-        aria-label="Изменить высоту панели свойств"
-        title="Потяните нижнюю границу, чтобы изменить высоту"
-        onPointerDown={(event) => startResize(event, 'height')}
-      />
-      <button
-        type="button"
-        className="inspector__resize inspector__resize--corner"
-        aria-label="Изменить размер панели свойств"
-        title="Потяните, чтобы изменить ширину и высоту панели"
-        onPointerDown={(event) => startResize(event, 'both')}
-      >
-        ⇲
-      </button>
-    </>
+    <button
+      type="button"
+      className="inspector__resize inspector__resize--left"
+      aria-label="Изменить ширину панели свойств"
+      title="Потяните левую границу, чтобы изменить ширину"
+      onPointerDown={startResize}
+    />
   ) : null;
 
   const commitAttributes = (next: { name: string; value: string; type: AttributeType }[]) => {
@@ -512,6 +563,7 @@ export function PropertiesPanel({
       id="element"
       label={SECTION_LABELS.get('element') ?? 'Элемент'}
       handlers={handlers}
+      reorder={reorderMode}
     >
       {layout.fields.map((fieldId) => (
         <InspectorFieldBlock
@@ -519,6 +571,7 @@ export function PropertiesPanel({
           id={fieldId}
           label={FIELD_LABELS.get(fieldId) ?? fieldId}
           handlers={handlers}
+          reorder={reorderMode}
         >
           {fieldNodes[fieldId]}
         </InspectorFieldBlock>
@@ -676,7 +729,7 @@ export function PropertiesPanel({
 
   if (element.type === 'bpmn:Participant') {
     blocks.stages = (
-      <InspectorBlock id="stages" label="Этапы" handlers={handlers}>
+      <InspectorBlock id="stages" label="Этапы" handlers={handlers} reorder={reorderMode}>
         <Checkbox
           label={stageCount > 0 ? `Этапы (${stageCount})` : 'Этапы'}
           checked={stageCount > 0}
@@ -692,7 +745,7 @@ export function PropertiesPanel({
   }
 
   blocks.style = (
-    <InspectorBlock id="style" label="Стиль" handlers={handlers}>
+    <InspectorBlock id="style" label="Стиль" handlers={handlers} reorder={reorderMode}>
       <div className="inspector__colors">
         {!isSequenceFlowType(element.type) ? (
           <label className="inspector__color">
@@ -884,7 +937,7 @@ export function PropertiesPanel({
 
   if (!element.choreography) {
     blocks.attributes = (
-      <InspectorBlock id="attributes" label="Атрибуты" handlers={handlers}>
+      <InspectorBlock id="attributes" label="Атрибуты" handlers={handlers} reorder={reorderMode}>
         {element.customProperties.length === 0 ? (
           <p className="inspector__hint">
             Свои пары «ключ — значение» сохраняются в расширении camunda:properties. Тип значения
@@ -974,7 +1027,7 @@ export function PropertiesPanel({
 
   if (isUserTaskType(element.type)) {
     blocks.assignee = (
-      <InspectorBlock id="assignee" label="Исполнитель" handlers={handlers}>
+      <InspectorBlock id="assignee" label="Исполнитель" handlers={handlers} reorder={reorderMode}>
         <Field label="Assignee">
           <input
             value={element.assignee}
@@ -995,7 +1048,7 @@ export function PropertiesPanel({
 
   if (isScriptTaskType(element.type)) {
     blocks.script = (
-      <InspectorBlock id="script" label="Скрипт" handlers={handlers}>
+      <InspectorBlock id="script" label="Скрипт" handlers={handlers} reorder={reorderMode}>
         <Field label="Формат">
           <input
             value={element.scriptFormat}
@@ -1016,7 +1069,7 @@ export function PropertiesPanel({
 
   if (isSequenceFlowType(element.type)) {
     blocks.flow = (
-      <InspectorBlock id="flow" label="Поток" handlers={handlers}>
+      <InspectorBlock id="flow" label="Поток" handlers={handlers} reorder={reorderMode}>
         <Field label="Условие (expression)">
           <textarea
             rows={3}
@@ -1036,7 +1089,7 @@ export function PropertiesPanel({
 
   if (isTaskType(element.type) && !element.choreography) {
     blocks.behavior = (
-      <InspectorBlock id="behavior" label="Поведение" handlers={handlers}>
+      <InspectorBlock id="behavior" label="Поведение" handlers={handlers} reorder={reorderMode}>
         <Checkbox
           label="Мульти-экземпляр"
           checked={element.isMultiInstance}
@@ -1082,15 +1135,31 @@ export function PropertiesPanel({
     >
       <div className="inspector__header">
         <h2 className="inspector__title">Свойства</h2>
-        <button
-          type="button"
-          className="inspector__close"
-          aria-label="Закрыть свойства"
-          title="Закрыть свойства"
-          onClick={onClose}
-        >
-          ×
-        </button>
+        <div className="inspector__header-actions">
+          <button
+            type="button"
+            className={reorderMode ? 'inspector__mode inspector__mode--active' : 'inspector__mode'}
+            aria-pressed={reorderMode}
+            aria-label="Режим перестановки"
+            title={
+              reorderMode
+                ? 'Выключить перестановку блоков и полей'
+                : 'Включить перестановку блоков и полей'
+            }
+            onClick={toggleReorderMode}
+          >
+            ⠿
+          </button>
+          <button
+            type="button"
+            className="inspector__close"
+            aria-label="Закрыть свойства"
+            title="Закрыть свойства"
+            onClick={onClose}
+          >
+            ×
+          </button>
+        </div>
       </div>
       <div className="inspector__body">
         <p className="inspector__hint">

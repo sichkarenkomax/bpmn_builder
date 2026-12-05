@@ -20,12 +20,19 @@ export const COLLAB_FRAGMENT = 'bpmn';
 export const COLLAB_ROOM = 'main';
 export const XML_DECLARATION = '<?xml version="1.0" encoding="UTF-8"?>\n';
 
+/**
+ * XML-комментарии bpmn-js не хранит в модели, поэтому в CRDT они лежат
+ * отдельным узлом-маркером: текст комментария — вложенный `Y.XmlText`.
+ */
+export const COMMENT_TAG = '__bs_comment__';
+
 type YChild = Y.XmlElement | Y.XmlText;
 
 interface DesiredChild {
   key: string;
   element?: Element;
   text?: string;
+  comment?: string;
 }
 
 function parseXml(xml: string): Document | null {
@@ -63,9 +70,27 @@ function desiredChildren(node: Node): DesiredChild[] {
       if (text.trim()) {
         result.push({ key: '#text', text });
       }
+    } else if (child.nodeType === 8) {
+      result.push({ key: COMMENT_TAG, comment: child.textContent ?? '' });
     }
   });
   return result;
+}
+
+function buildComment(text: string): Y.XmlElement {
+  const node = new Y.XmlElement(COMMENT_TAG);
+  node.insert(0, [new Y.XmlText(text)]);
+  return node;
+}
+
+function buildDesired(child: DesiredChild): YChild {
+  if (child.element) {
+    return buildElement(child.element);
+  }
+  if (child.comment !== undefined) {
+    return buildComment(child.comment);
+  }
+  return new Y.XmlText(child.text ?? '');
 }
 
 function buildElement(element: Element): Y.XmlElement {
@@ -73,9 +98,7 @@ function buildElement(element: Element): Y.XmlElement {
   for (const attribute of Array.from(element.attributes)) {
     node.setAttribute(attribute.name, attribute.value);
   }
-  const children = desiredChildren(element).map((child) =>
-    child.element ? buildElement(child.element) : new Y.XmlText(child.text ?? ''),
-  );
+  const children = desiredChildren(element).map(buildDesired);
   if (children.length > 0) {
     node.insert(0, children);
   }
@@ -106,7 +129,86 @@ function childrenOf(container: Y.XmlFragment | Y.XmlElement): YChild[] {
   return container.toArray() as YChild[];
 }
 
+function isComment(node: YChild | undefined): node is Y.XmlElement {
+  return node instanceof Y.XmlElement && node.nodeName === COMMENT_TAG;
+}
+
+function commentText(node: Y.XmlElement): string {
+  return childrenOf(node)
+    .map((child) => (child instanceof Y.XmlText ? child.toString() : ''))
+    .join('');
+}
+
+interface CommentAnchor {
+  text: string;
+  anchor: string | null;
+}
+
+/** Запоминает комментарии и соседа, после которого их нужно вернуть. */
+function commentAnchors(container: Y.XmlFragment | Y.XmlElement): CommentAnchor[] {
+  const result: CommentAnchor[] = [];
+  let anchor: string | null = null;
+  for (const child of childrenOf(container)) {
+    if (isComment(child)) {
+      result.push({ text: commentText(child), anchor });
+    } else {
+      anchor = yChildKey(child);
+    }
+  }
+  return result;
+}
+
+/**
+ * Возвращает комментарии на место после минимального диффа.
+ *
+ * `saveXML()` bpmn-js не содержит комментариев, поэтому при обычной правке
+ * их нет в `desired`; без этого шага первый же дифф удалил бы их из CRDT.
+ */
+function restoreComments(container: Y.XmlFragment | Y.XmlElement, anchors: CommentAnchor[]): void {
+  if (anchors.length === 0) {
+    return;
+  }
+  const existing = childrenOf(container);
+  for (let index = existing.length - 1; index >= 0; index -= 1) {
+    if (isComment(existing[index])) {
+      container.delete(index, 1);
+    }
+  }
+
+  const inserted = new Map<string | null, number>();
+  for (const comment of anchors) {
+    const after = inserted.get(comment.anchor) ?? 0;
+    let position: number;
+    if (comment.anchor !== null) {
+      const index = childrenOf(container).findIndex((child) => yChildKey(child) === comment.anchor);
+      // Если якорь исчез (удалён элемент), комментарий встаёт в начало.
+      position = index >= 0 ? index + 1 + after : after;
+    } else {
+      position = after;
+    }
+    container.insert(position, [buildComment(comment.text)]);
+    inserted.set(comment.anchor, after + 1);
+  }
+}
+
+function removeComments(container: Y.XmlFragment | Y.XmlElement): void {
+  const children = childrenOf(container);
+  for (let index = children.length - 1; index >= 0; index -= 1) {
+    if (isComment(children[index])) {
+      container.delete(index, 1);
+    }
+  }
+}
+
 function syncChildren(container: Y.XmlFragment | Y.XmlElement, desired: DesiredChild[]): void {
+  // Если в источнике есть комментарии, синхронизируем их как обычные узлы.
+  const preserved = desired.some((child) => child.comment !== undefined)
+    ? []
+    : commentAnchors(container);
+  // Комментарии не должны сдвигать индексы: убираем их на время диффа.
+  if (preserved.length > 0) {
+    removeComments(container);
+  }
   for (let index = 0; index < desired.length; index += 1) {
     const want = desired[index];
     if (!want) {
@@ -116,6 +218,10 @@ function syncChildren(container: Y.XmlFragment | Y.XmlElement, desired: DesiredC
     if (current && yChildKey(current) === want.key) {
       if (want.element && current instanceof Y.XmlElement) {
         updateElement(current, want.element);
+      } else if (want.comment !== undefined) {
+        if (!isComment(current) || commentText(current) !== want.comment) {
+          replaceAt(container, index, buildComment(want.comment));
+        }
       } else if (want.text !== undefined) {
         if (!(current instanceof Y.XmlText) || current.toString() !== want.text) {
           replaceAt(container, index, new Y.XmlText(want.text));
@@ -138,13 +244,12 @@ function syncChildren(container: Y.XmlFragment | Y.XmlElement, desired: DesiredC
     if (found >= 0) {
       container.delete(found, 1);
     }
-    container.insert(index, [
-      want.element ? buildElement(want.element) : new Y.XmlText(want.text ?? ''),
-    ]);
+    container.insert(index, [buildDesired(want)]);
   }
   if (container.length > desired.length) {
     container.delete(desired.length, container.length - desired.length);
   }
+  restoreComments(container, preserved);
 }
 
 /**
@@ -229,6 +334,9 @@ function escapeAttribute(value: string): string {
 function render(node: YChild): string {
   if (node instanceof Y.XmlText) {
     return escapeText(node.toString());
+  }
+  if (node.nodeName === COMMENT_TAG) {
+    return `<!--${commentText(node)}-->`;
   }
   const attributes = Object.entries(node.getAttributes())
     .filter((entry): entry is [string, string] => typeof entry[1] === 'string')

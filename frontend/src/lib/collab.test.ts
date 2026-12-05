@@ -81,6 +81,24 @@ describe('syncFragment', () => {
     expect(xml).not.toContain('Task_1');
   });
 
+  it('не теряет XML-комментарии при правке схемы', () => {
+    const withComments = BPMN.replace(
+      '  <bpmn:process',
+      '  <!-- процесс продаж -->\n  <bpmn:process',
+    ).replace('  </bpmn:process>', '    <!-- конец процесса -->\n  </bpmn:process>');
+    const { fragment } = fresh();
+    expect(seedFragment(fragment, withComments)).toBe(true);
+    expect(xmlOf(fragment)).toContain('<!-- процесс продаж -->');
+    expect(xmlOf(fragment)).toContain('<!-- конец процесса -->');
+
+    syncFragment(fragment, BPMN.replace('name="Согласовать"', 'name="Утвердить"'));
+    const xml = xmlOf(fragment);
+    expect(xml).toContain('name="Утвердить"');
+    expect(xml).toContain('<!-- процесс продаж -->');
+    expect(xml).toContain('<!-- конец процесса -->');
+    expect(xml.match(/процесс продаж/g)).toHaveLength(1);
+  });
+
   it('сохраняет нетекстовые атрибуты и вложенные узлы', () => {
     const xml = `<?xml version="1.0" encoding="UTF-8"?>
 <bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL" xmlns:camunda="http://camunda.org/schema/1.0/bpmn" xmlns:bs="http://bpmn-studio.dev/schema" id="D">

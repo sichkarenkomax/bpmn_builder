@@ -24,9 +24,10 @@ class SimulationRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     variables: dict[str, VariableValue] = Field(default_factory=dict)
-    #: id шлюза → id исходящего потока: выбор пользователя там, где условие
-    #: не задано или его нельзя вычислить.
-    choices: dict[str, str] = Field(default_factory=dict)
+    #: id шлюза → id исходящего потока (или нескольких для инклюзивного
+    #: шлюза): выбор пользователя там, где условие не задано или его нельзя
+    #: вычислить.
+    choices: dict[str, str | list[str]] = Field(default_factory=dict)
     max_steps: int = Field(default=500, ge=1, le=5000)
     #: Останавливаться на каждом разветвлении и ждать выбора ветки в панели,
     #: даже если условие позволяет выбрать её автоматически.
@@ -80,6 +81,8 @@ class SimulationDecision(BaseModel):
     #: `no_conditions` — условия не заданы, `variables_missing` — переменных нет,
     #: `no_match` — ни одно условие не истинно.
     reason: SimulationDecisionReason
+    #: Можно выбрать несколько исходящих потоков (инклюзивный шлюз).
+    multiple: bool = False
     branches: list[SimulationBranch] = Field(min_length=1)
 
 
@@ -135,7 +138,7 @@ class SimulationRunRead(BaseModel):
     diagram_id: str
     version_id: str | None = None
     variables: dict[str, VariableValue] = Field(default_factory=dict)
-    choices: dict[str, str] = Field(default_factory=dict)
+    choices: dict[str, str | list[str]] = Field(default_factory=dict)
     report: SimulationReport
     created_at: datetime
 
@@ -147,7 +150,7 @@ class TestCaseCreate(BaseModel):
 
     name: str = Field(min_length=1, max_length=255)
     variables: dict[str, VariableValue] = Field(default_factory=dict)
-    choices: dict[str, str] = Field(default_factory=dict)
+    choices: dict[str, str | list[str]] = Field(default_factory=dict)
     expected_steps: list[str] = Field(default_factory=list, max_length=5000)
     expected_variables: dict[str, VariableValue] = Field(default_factory=dict)
 
@@ -159,7 +162,7 @@ class TestCaseUpdate(BaseModel):
 
     name: str | None = Field(default=None, min_length=1, max_length=255)
     variables: dict[str, VariableValue] | None = None
-    choices: dict[str, str] | None = None
+    choices: dict[str, str | list[str]] | None = None
     expected_steps: list[str] | None = Field(default=None, max_length=5000)
     expected_variables: dict[str, VariableValue] | None = None
     #: Перепривязать кейс к другой версии XML.
@@ -176,7 +179,7 @@ class TestCaseRead(BaseModel):
     name: str
     version_id: str | None = None
     variables: dict[str, VariableValue] = Field(default_factory=dict)
-    choices: dict[str, str] = Field(default_factory=dict)
+    choices: dict[str, str | list[str]] = Field(default_factory=dict)
     expected_steps: list[str] = Field(default_factory=list)
     expected_variables: dict[str, VariableValue] = Field(default_factory=dict)
     created_at: datetime

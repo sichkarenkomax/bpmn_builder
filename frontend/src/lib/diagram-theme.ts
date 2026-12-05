@@ -1,7 +1,5 @@
 /** Цветовые темы оформления схем (1.3.3) с приоритетом ручного стиля (1.3.16). */
 
-import { MARKDOWN_FRAME_ATTR } from './annotation-render';
-
 export type ThemeId = 'colored' | 'mono' | 'custom';
 
 export type ThemeColors = {
@@ -283,16 +281,7 @@ export function applyAnnotationStyle(
   if (!visual) {
     return;
   }
-  const frame = visual.querySelector<SVGRectElement>(`:scope > [${MARKDOWN_FRAME_ATTR}]`);
-  if (frame) {
-    frame.style.fill = colors?.fill || '#f8fafc';
-    frame.style.stroke = colors?.stroke || '#000000';
-    frame.style.strokeWidth = '1';
-  }
   for (const child of visual.querySelectorAll<SVGElement>(':scope > *')) {
-    if (child === frame) {
-      continue;
-    }
     if (child.tagName === 'rect') {
       child.style.fill = colors?.fill || '#f8fafc';
       child.style.stroke = 'none';
@@ -393,7 +382,11 @@ export function applyThemeToGfx(
     return;
   }
 
-  const colors = theme.colors[themeCategoryFor(type)];
+  const category = themeCategoryFor(type);
+  const colors = theme.colors[category];
+  // Пул и дорожки — это фон: заливка из темы делала бы их белыми плитами
+  // поверх холста и прятала бы сетку и элементы соседних пулов.
+  const fill = category === 'pool' ? 'none' : colors.fill;
   // У завершающего события по нотации толстая граница; ручная толщина
   // из панели «Стиль» важнее.
   const isEndEvent = type.endsWith('EndEvent');
@@ -410,7 +403,7 @@ export function applyThemeToGfx(
     if (child.tagName === 'text' || child.classList.contains('djs-label')) {
       continue;
     }
-    child.style.fill = colors.fill;
+    child.style.fill = fill;
     child.style.stroke = colors.stroke;
     if (isBorder && !options?.strokeWidth) {
       child.style.strokeWidth = '4px';

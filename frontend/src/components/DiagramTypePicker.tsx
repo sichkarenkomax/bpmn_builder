@@ -1,33 +1,66 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 
-import { createDiagram } from '../lib/api';
+import { createDiagram, fetchNotations, type NotationInfo } from '../lib/api';
 import { SelectMenu } from './SelectMenu';
-import {
-  buildNewDiagram,
-  diagramKindTitle,
-  DIAGRAM_KINDS,
-  type DiagramKind,
-} from '../lib/diagram-types';
+import { buildNewDiagram, DIAGRAM_KINDS, type DiagramKind } from '../lib/diagram-types';
 import { withPortalDefaults } from '../lib/portal-defaults';
 
+const FALLBACK: NotationInfo[] = DIAGRAM_KINDS.map((kind) => ({
+  name: kind.id,
+  title: kind.title,
+  diagram_type: kind.id,
+  description: kind.description,
+  icon: kind.id,
+  builtin: true,
+}));
+
 /**
- * Создание схемы: сначала выбираем, что моделируем — процесс или хореографию.
- * Шаблоны готовых схем больше не нужны: пустой документ нужного типа
- * собирается сразу.
+ * Создание схемы: нотации приходят из реестра ядра и модулей (5.6.1).
+ * Если API недоступен, остаются встроенные процесс и хореография.
  */
 export function DiagramTypePicker({ compact = false }: { compact?: boolean }) {
   const navigate = useNavigate();
-  const [kind, setKind] = useState<DiagramKind>('process');
+  const [notations, setNotations] = useState<NotationInfo[]>(FALLBACK);
+  const [notation, setNotation] = useState('process');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    void fetchNotations(controller.signal)
+      .then((items) => {
+        if (items.length > 0) {
+          setNotations(items);
+          setNotation((current) =>
+            items.some((item) => item.name === current) ? current : (items[0]?.name ?? current),
+          );
+        }
+      })
+      .catch(() => {
+        // Реестр недоступен — остаёмся на встроенном списке.
+      });
+    return () => controller.abort();
+  }, []);
+
+  const selected = notations.find((item) => item.name === notation) ?? FALLBACK[0]!;
 
   const create = async () => {
     setBusy(true);
     setError(null);
     try {
-      const title = diagramKindTitle(kind);
-      const diagram = await createDiagram(title, withPortalDefaults(buildNewDiagram(kind)));
+      const title = selected?.title || 'Новая схема';
+      // Встроенные нотации собираются локально, чтобы создание работало даже
+      // со старым backend; модульные — силами реестра на сервере.
+      const local = selected?.builtin
+        ? withPortalDefaults(buildNewDiagram(selected.diagram_type as DiagramKind, title))
+        : undefined;
+      const diagram = await createDiagram(
+        title,
+        local,
+        undefined,
+        selected?.builtin ? undefined : selected?.name,
+      );
       navigate(`/d/${diagram.id}`);
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : 'не удалось создать диаграмму');
@@ -47,9 +80,9 @@ export function DiagramTypePicker({ compact = false }: { compact?: boolean }) {
         <SelectMenu
           ariaLabel="Тип схемы"
           className="diagram-type-picker__select"
-          value={kind}
-          options={DIAGRAM_KINDS.map((item) => ({ value: item.id, label: item.title }))}
-          onChange={(value) => setKind(value as DiagramKind)}
+          value={notation}
+          options={notations.map((item) => ({ value: item.name, label: item.title }))}
+          onChange={setNotation}
         />
       </div>
       <button
@@ -60,11 +93,7 @@ export function DiagramTypePicker({ compact = false }: { compact?: boolean }) {
       >
         {busy ? 'Создаю…' : 'Создать'}
       </button>
-      {!compact ? (
-        <span className="page__subtitle">
-          {DIAGRAM_KINDS.find((item) => item.id === kind)?.description}
-        </span>
-      ) : null}
+      {!compact ? <span className="page__subtitle">{selected?.description}</span> : null}
       {error ? <p className="canvas__overlay--error">{error}</p> : null}
     </div>
   );

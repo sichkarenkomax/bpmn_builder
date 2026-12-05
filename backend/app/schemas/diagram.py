@@ -16,6 +16,8 @@ class DiagramCreate(BaseModel):
     status: DiagramStatus = "draft"
     #: Если XML не передан, создаётся пустая диаграмма.
     bpmn_xml: str | None = None
+    #: Имя нотации из реестра (5.6.1); по умолчанию — process.
+    notation: str | None = Field(default=None, max_length=64)
 
 
 class DiagramUpdate(BaseModel):
@@ -40,6 +42,10 @@ class DiagramRead(BaseModel):
     folder_id: str | None = None
     deleted_at: datetime | None = None
     owner_id: str | None
+    #: 4.16: имя владельца для карточки и шапки. Снимок, поэтому остаётся,
+    #: даже если учётную запись удалили.
+    owner_name: str | None = None
+    owner_deleted: bool = False
     etag: str | None
     current_version_id: str | None
     version_retention_days: int | None = None
@@ -108,6 +114,13 @@ class BpmnContent(BaseModel):
     """Для клиентов, которым удобнее JSON, чем text/xml."""
 
     xml: str
+
+
+class TransferOwnership(BaseModel):
+    """4.16: передача владения выбором аккаунта (email — совместимость)."""
+
+    user_id: str | None = Field(default=None, max_length=64)
+    email: str | None = Field(default=None, min_length=3, max_length=320)
 
 
 DiagramBulkAction = Literal["delete", "restore", "move"]

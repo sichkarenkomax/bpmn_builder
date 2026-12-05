@@ -85,6 +85,16 @@ describe('applyThemeToGfx', () => {
     expect(rect?.style.strokeDasharray).toBe('10 6');
   });
 
+  it('оставляет фон пулов и дорожек прозрачным в любой теме', () => {
+    for (const type of ['bpmn:Participant', 'bpmn:Lane']) {
+      const gfx = makeGfx(['rect']);
+      applyThemeToGfx(gfx, type, themeById('colored'));
+      const rect = gfx.querySelector('rect');
+      expect(rect?.style.fill).toBe('none');
+      expect(normalizedColor(rect?.style.stroke)).toBe(normalizedColor('#000000'));
+    }
+  });
+
   it('рисует ассоциацию точками толщиной 1', () => {
     const gfx = makeGfx(['path']);
     applyThemeToGfx(gfx, 'bpmn:Association', themeById('colored'));

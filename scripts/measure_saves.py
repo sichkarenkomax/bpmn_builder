@@ -102,11 +102,13 @@ def request(
     body: bytes | None = None,
     headers: dict[str, str] | None = None,
 ) -> tuple[int, dict[str, str], bytes]:
-    req = urllib.request.Request(
-        f"{API_URL}{path}", data=body, method=method, headers=headers or {}
-    )
+    headers = dict(headers or {})
+    token = os.environ.get("FLOC_TOKEN", "")
+    if token and "Authorization" not in headers:
+        headers["Authorization"] = f"Bearer {token}"
+    req = urllib.request.Request(f"{API_URL}{path}", data=body, method=method, headers=headers)
     try:
-        with urllib.request.urlopen(req, timeout=30) as response:
+        with urllib.request.urlopen(req, timeout=120) as response:
             return response.status, dict(response.headers), response.read()
     except urllib.error.HTTPError as exc:
         detail = exc.read().decode("utf-8", errors="replace")
@@ -142,6 +144,23 @@ def p95(values: list[float]) -> float:
     return ordered[rank - 1]
 
 
+def login() -> None:
+    """Без входа API закрыт; токен можно передать через FLOC_TOKEN."""
+    if os.environ.get("FLOC_TOKEN"):
+        return
+    email = os.environ.get("FLOC_EMAIL", "")
+    password = os.environ.get("FLOC_PASSWORD", "")
+    if not email or not password:
+        raise SystemExit("нужны FLOC_TOKEN или FLOC_EMAIL/FLOC_PASSWORD")
+    body = json.dumps({"email": email, "password": password}).encode("utf-8")
+    status, _, raw = request(
+        "POST", "/auth/login", body=body, headers={"Content-Type": "application/json"}
+    )
+    if status != 200:
+        raise SystemExit(f"вход не удался: HTTP {status}")
+    os.environ["FLOC_TOKEN"] = str(json.loads(raw)["token"])
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--elements", type=int, default=200)
@@ -150,6 +169,7 @@ def main() -> int:
     if args.elements < 2 or args.cycles < 1:
         parser.error("--elements >= 2 и --cycles >= 1")
 
+    login()
     xml = build_xml(args.elements)
     payload = json.dumps(
         {"title": f"Acceptance saves {time.time_ns()}", "bpmn_xml": xml},

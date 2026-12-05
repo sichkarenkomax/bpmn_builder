@@ -58,6 +58,8 @@ services:
       # только после пересборки, а контейнер со старым образом не стартует
       # на базе, уже отмеченной новой ревизией.
       - ./backend/migrations:/app/migrations
+      # Реестр миграций ядра и модулей должен совпадать с кодом без пересборки.
+      - ./backend/alembic.ini:/app/alembic.ini:ro
     env_file:
       - path: .env
         required: false

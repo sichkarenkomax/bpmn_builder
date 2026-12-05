@@ -363,6 +363,36 @@ test('ПКМ: палитра смены типа открывается сраз
   }
 });
 
+test('смена типа шлюза не теряет потоки', async ({ page, request }) => {
+  const created = await request.post(`${API}/diagrams`, {
+    data: { title: `E2E gateway replace ${Date.now()}`, bpmn_xml: gatewayXml },
+  });
+  expect(created.ok()).toBeTruthy();
+  const diagram = (await created.json()) as { id: string };
+
+  try {
+    await page.goto(`/d/${diagram.id}`);
+    const gateway = page.locator('[data-element-id="Gateway_1"]').first();
+    await expect(gateway).toBeVisible();
+    await expect(page.locator('.djs-connection')).toHaveCount(2);
+
+    // Событийный шлюз удалил бы исходящие потоки к задачам — вариант скрыт.
+    await gateway.click({ button: 'right', position: { x: 8, y: 8 } });
+    await expect(page.locator('.replace-menu__item').first()).toBeVisible();
+    await expect(page.locator('.replace-menu__item[title="Event-based gateway"]')).toHaveCount(0);
+
+    await page.locator('.replace-menu__item[title="Parallel gateway"]').click();
+    await expect(page.locator('.djs-connection')).toHaveCount(2);
+    await saveDiagram(page, diagram.id);
+    const xml = await (await request.get(`${API}/diagrams/${diagram.id}/bpmn`)).text();
+    expect(xml).toContain('Flow_a');
+    expect(xml).toContain('Flow_b');
+    expect(xml).toContain('<bpmn:parallelGateway');
+  } finally {
+    await request.delete(`${API}/diagrams/${diagram.id}`);
+  }
+});
+
 test('настройка: выключенная палитра прячется, но остаётся в меню', async ({ page, request }) => {
   const created = await request.post(`${API}/diagrams`, {
     data: { title: `E2E replace setting ${Date.now()}`, bpmn_xml: sampleXml },

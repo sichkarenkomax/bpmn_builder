@@ -23,6 +23,9 @@ export interface DiagramSummary {
   folder_id?: string | null;
   deleted_at?: string | null;
   owner_id: string | null;
+  /** 4.16: имя владельца (снимок сохраняется при удалении учётной записи). */
+  owner_name?: string | null;
+  owner_deleted?: boolean;
   etag: string | null;
   current_version_id: string | null;
   version_retention_days?: number | null;
@@ -252,9 +255,9 @@ export function fetchHealth(signal?: AbortSignal): Promise<HealthResponse> {
 
 export function fetchDiagrams(
   signal?: AbortSignal,
-  options: { trashed?: boolean } = {},
+  options: { trashed?: boolean; mine?: boolean } = {},
 ): Promise<DiagramList> {
-  const suffix = options.trashed ? '&trashed=true' : '';
+  const suffix = `${options.trashed ? '&trashed=true' : ''}${options.mine ? '&mine=true' : ''}`;
   return request<DiagramList>(`/diagrams?limit=100${suffix}`, { signal });
 }
 
@@ -313,6 +316,14 @@ export function bulkDiagrams(
 
 export function fetchDiagram(id: string, signal?: AbortSignal): Promise<DiagramSummary> {
   return request<DiagramSummary>(`/diagrams/${id}`, { signal });
+}
+
+export function transferDiagram(id: string, userId: string): Promise<DiagramSummary> {
+  return request<DiagramSummary>(`/diagrams/${id}/transfer`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ user_id: userId }),
+  });
 }
 
 export async function fetchDiagramXml(id: string, signal?: AbortSignal): Promise<string> {
@@ -409,10 +420,6 @@ export function updateVersionPin(
   });
 }
 
-export function deleteVersion(id: string, versionId: string): Promise<void> {
-  return requestNoContent(`/diagrams/${id}/versions/${versionId}`, { method: 'DELETE' });
-}
-
 export function deleteAttachment(id: string, attachmentId: string): Promise<void> {
   return requestNoContent(`/diagrams/${id}/attachments/${attachmentId}`, { method: 'DELETE' });
 }
@@ -487,8 +494,13 @@ export interface SimulationDecision {
   node_name: string | null;
   node_type: string;
   reason: 'manual' | 'no_conditions' | 'variables_missing' | 'no_match';
+  /** Инклюзивный шлюз допускает выбор нескольких исходящих потоков. */
+  multiple: boolean;
   branches: SimulationBranch[];
 }
+
+/** id шлюза → выбранный поток или несколько потоков. */
+export type SimulationChoices = Record<string, string | string[]>;
 
 export interface SimulationCycle {
   node_ids: string[];
@@ -513,7 +525,7 @@ export interface SimulationReport {
 export function simulateDiagram(
   id: string,
   variables: Record<string, SimulationVariable> = {},
-  choices: Record<string, string> = {},
+  choices: SimulationChoices = {},
   signal?: AbortSignal,
   manualBranches = false,
   manualCycles = 1,
@@ -536,7 +548,7 @@ export interface SimulationRun {
   diagram_id: string;
   version_id: string | null;
   variables: Record<string, SimulationVariable>;
-  choices: Record<string, string>;
+  choices: SimulationChoices;
   report: SimulationReport;
   created_at: string;
 }
@@ -547,7 +559,7 @@ export interface SimulationTestCase {
   name: string;
   version_id: string | null;
   variables: Record<string, SimulationVariable>;
-  choices: Record<string, string>;
+  choices: SimulationChoices;
   expected_steps: string[];
   expected_variables: Record<string, SimulationVariable>;
   created_at: string;
@@ -576,7 +588,7 @@ export interface SimulationTestCaseResult {
 export function saveSimulationRun(
   id: string,
   variables: Record<string, SimulationVariable> = {},
-  choices: Record<string, string> = {},
+  choices: SimulationChoices = {},
   manualBranches = false,
   manualCycles = 1,
 ): Promise<SimulationRun> {
@@ -609,7 +621,7 @@ export function createSimulationTestCase(
   payload: {
     name: string;
     variables: Record<string, SimulationVariable>;
-    choices: Record<string, string>;
+    choices: SimulationChoices;
     expected_steps: string[];
     expected_variables: Record<string, SimulationVariable>;
   },
@@ -627,7 +639,7 @@ export function updateSimulationTestCase(
   payload: {
     name?: string;
     variables?: Record<string, SimulationVariable>;
-    choices?: Record<string, string>;
+    choices?: SimulationChoices;
     expected_steps?: string[];
     expected_variables?: Record<string, SimulationVariable>;
     version_id?: string | null;
@@ -858,13 +870,18 @@ export function setCommentSubscription(
 
 export interface NotificationItem {
   id: string;
-  kind: 'mention' | 'comment';
-  diagram_id: string;
-  diagram_title: string;
-  comment_id: string;
+  kind: 'mention' | 'comment' | 'module';
+  diagram_id: string | null;
+  diagram_title: string | null;
+  comment_id: string | null;
   element_id: string | null;
   author_id: string | null;
   author_name: string | null;
+  module: string | null;
+  object_type: string | null;
+  object_id: string | null;
+  title: string | null;
+  url: string | null;
   body: string;
   created_at: string;
   read_at: string | null;
@@ -963,11 +980,486 @@ export function createDiagram(
   title: string,
   bpmnXml?: string,
   signal?: AbortSignal,
+  notation?: string,
 ): Promise<DiagramSummary> {
   return request<DiagramSummary>('/diagrams', {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({ title, bpmn_xml: bpmnXml ?? null }),
+    body: JSON.stringify({ title, bpmn_xml: bpmnXml ?? null, notation: notation ?? null }),
     signal,
+  });
+}
+
+export interface NotationInfo {
+  name: string;
+  title: string;
+  diagram_type: string;
+  description: string;
+  icon: string;
+  builtin: boolean;
+}
+
+export function fetchNotations(signal?: AbortSignal): Promise<NotationInfo[]> {
+  return request<NotationInfo[]>('/notations', { signal });
+}
+
+export interface DirectoryUser {
+  id: string;
+  email: string;
+  display_name: string;
+}
+
+export function fetchDirectoryUsers(query = '', signal?: AbortSignal): Promise<DirectoryUser[]> {
+  const params = new URLSearchParams();
+  if (query.trim()) {
+    params.set('query', query.trim());
+  }
+  const suffix = params.toString() ? `?${params.toString()}` : '';
+  return request<DirectoryUser[]>(`/directory/users${suffix}`, { signal });
+}
+
+/* --- 6.5: о программе ------------------------------------------------------ */
+
+export interface AboutComponent {
+  name: string;
+  version: string;
+  license: string;
+  url: string;
+}
+
+export interface AboutGroup {
+  title: string;
+  items: AboutComponent[];
+}
+
+export interface AboutInfo {
+  name: string;
+  version: string;
+  tagline: string;
+  repository: string;
+  groups: AboutGroup[];
+  compatibility: string[];
+  built_with: string[];
+  notes: string;
+}
+
+export function fetchAbout(signal?: AbortSignal): Promise<AboutInfo> {
+  return request<AboutInfo>('/about', { signal });
+}
+
+export interface UpdateInfo {
+  current_version: string;
+  latest_version: string;
+  update_available: boolean;
+  tag: string | null;
+  url: string | null;
+  notes: string;
+  published_at: string | null;
+  checked: boolean;
+}
+
+export function fetchUpdates(signal?: AbortSignal): Promise<UpdateInfo> {
+  return request<UpdateInfo>('/updates', { signal });
+}
+
+/* --- 4.9: публичные ссылки ------------------------------------------------ */
+
+export interface PublicShare {
+  id: string;
+  label: string;
+  token: string | null;
+  path: string | null;
+  has_password: boolean;
+  expires_at: string | null;
+  created_by: string | null;
+  created_at: string;
+}
+
+export interface PublicShareCreated extends PublicShare {
+  token: string;
+  path: string;
+}
+
+export interface PublicDiagram {
+  id: string;
+  title: string;
+  description: string | null;
+  diagram_type: string;
+  etag: string | null;
+  updated_at: string;
+  xml: string;
+}
+
+export interface PublicConfig {
+  markdown_image_hosts: string[];
+  configured: boolean;
+}
+
+export function fetchPublicShares(diagramId: string): Promise<PublicShare[]> {
+  return request<PublicShare[]>(`/diagrams/${diagramId}/shares`);
+}
+
+export function createPublicShare(
+  diagramId: string,
+  label: string,
+  options: { password?: string; expiresAt?: string; expiresInMinutes?: number } = {},
+): Promise<PublicShareCreated> {
+  return request<PublicShareCreated>(`/diagrams/${diagramId}/shares`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({
+      label,
+      password: options.password || null,
+      expires_at: options.expiresAt ?? null,
+      expires_in_minutes: options.expiresInMinutes ?? null,
+    }),
+  });
+}
+
+export function reissuePublicShare(
+  diagramId: string,
+  shareId: string,
+): Promise<PublicShareCreated> {
+  return request<PublicShareCreated>(`/diagrams/${diagramId}/shares/${shareId}/token`, {
+    method: 'POST',
+  });
+}
+
+export function revokePublicShare(diagramId: string, shareId: string): Promise<void> {
+  return requestNoContent(`/diagrams/${diagramId}/shares/${shareId}`, { method: 'DELETE' });
+}
+
+async function publicRequest<T>(
+  path: string,
+  signal?: AbortSignal,
+  init?: RequestInit,
+): Promise<T> {
+  const response = await fetch(`${API_BASE}${path}`, { signal, ...init });
+  if (!response.ok) {
+    let detail: unknown;
+    try {
+      detail = await response.json();
+    } catch {
+      detail = null;
+    }
+    throw new ApiError(response.status, `Запрос ${path} вернул ${response.status}`, detail);
+  }
+  return (await response.json()) as T;
+}
+
+export function fetchPublicDiagram(token: string, signal?: AbortSignal): Promise<PublicDiagram> {
+  return publicRequest<PublicDiagram>(`/public/diagrams/${encodeURIComponent(token)}`, signal);
+}
+
+export function unlockPublicDiagram(
+  token: string,
+  password: string,
+  signal?: AbortSignal,
+): Promise<PublicDiagram> {
+  return publicRequest<PublicDiagram>(
+    `/public/diagrams/${encodeURIComponent(token)}/unlock`,
+    signal,
+    {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ password }),
+    },
+  );
+}
+
+export function fetchPublicConfig(signal?: AbortSignal): Promise<PublicConfig> {
+  return publicRequest<PublicConfig>('/public/config', signal);
+}
+
+/* --- 4.10: безопасность --------------------------------------------------- */
+
+export interface SecuritySettings {
+  rate_limit_enabled: boolean;
+  rate_limit_per_minute: number;
+  rate_limit_write_per_minute: number;
+  request_timeout_seconds: number;
+  max_request_body_bytes: number;
+  hsts_enabled: boolean;
+  content_security_policy: string;
+  markdown_image_hosts: string[];
+  headers: Record<string, string>;
+  updated_at: string | null;
+  updated_by: string | null;
+}
+
+export type SecurityUpdate = Omit<SecuritySettings, 'headers' | 'updated_at' | 'updated_by'>;
+
+export function fetchSecuritySettings(signal?: AbortSignal): Promise<SecuritySettings> {
+  return request<SecuritySettings>('/admin/security', { signal });
+}
+
+export function saveSecuritySettings(payload: SecurityUpdate): Promise<SecuritySettings> {
+  return request<SecuritySettings>('/admin/security', {
+    method: 'PUT',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify(payload),
+  });
+}
+
+/* --- 4.11: общая раскладка свойств ---------------------------------------- */
+
+export interface SharedPropertiesLayout {
+  sections: string[];
+  fields: string[];
+  width?: number;
+}
+
+export interface SharedPropertiesLayoutResponse {
+  layout: SharedPropertiesLayout;
+  configured: boolean;
+  updated_at: string | null;
+  updated_by: string | null;
+}
+
+export function fetchSharedPropertiesLayout(
+  signal?: AbortSignal,
+): Promise<SharedPropertiesLayoutResponse> {
+  return request<SharedPropertiesLayoutResponse>('/settings/properties-layout', { signal });
+}
+
+export function saveSharedPropertiesLayout(
+  layout: SharedPropertiesLayout,
+): Promise<SharedPropertiesLayoutResponse> {
+  return request<SharedPropertiesLayoutResponse>('/settings/properties-layout', {
+    method: 'PUT',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify(layout),
+  });
+}
+
+/* --- 4.12: пользователи и группы ------------------------------------------ */
+
+export interface AdminUser {
+  id: string;
+  email: string;
+  display_name: string;
+  is_admin: boolean;
+  is_active: boolean;
+  created_at: string;
+  groups: string[];
+}
+
+export interface AdminFolder {
+  id: string;
+  name: string;
+  path: string;
+  owner_id: string;
+}
+
+export interface GroupMember {
+  id: string;
+  email: string;
+  display_name: string;
+}
+
+export interface FolderGrant {
+  folder_id: string;
+  folder_name: string;
+  folder_path: string;
+  role: 'viewer' | 'commenter' | 'editor';
+}
+
+export interface AccessGroup {
+  id: string;
+  name: string;
+  parent_id: string | null;
+  created_at: string;
+  members: GroupMember[];
+  folders: FolderGrant[];
+}
+
+export function fetchAdminUsers(
+  options: { query?: string; role?: string; sort?: string } = {},
+  signal?: AbortSignal,
+): Promise<AdminUser[]> {
+  const params = new URLSearchParams();
+  params.set('query', options.query ?? '');
+  params.set('role', options.role ?? 'all');
+  params.set('sort', options.sort ?? 'name');
+  return request<AdminUser[]>(`/admin/users?${params.toString()}`, { signal });
+}
+
+export function updateAdminUser(
+  id: string,
+  patch: { is_admin?: boolean; is_active?: boolean },
+): Promise<AdminUser> {
+  return request<AdminUser>(`/admin/users/${id}`, {
+    method: 'PATCH',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify(patch),
+  });
+}
+
+export function fetchAdminFolders(signal?: AbortSignal): Promise<AdminFolder[]> {
+  return request<AdminFolder[]>('/admin/folders', { signal });
+}
+
+export function fetchAccessGroups(signal?: AbortSignal): Promise<AccessGroup[]> {
+  return request<AccessGroup[]>('/admin/groups', { signal });
+}
+
+export function createAccessGroup(name: string, parentId: string | null): Promise<AccessGroup> {
+  return request<AccessGroup>('/admin/groups', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ name, parent_id: parentId }),
+  });
+}
+
+export function updateAccessGroup(
+  id: string,
+  patch: { name?: string; parent_id?: string | null },
+): Promise<AccessGroup> {
+  return request<AccessGroup>(`/admin/groups/${id}`, {
+    method: 'PATCH',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify(patch),
+  });
+}
+
+export function deleteAccessGroup(id: string): Promise<void> {
+  return requestNoContent(`/admin/groups/${id}`, { method: 'DELETE' });
+}
+
+export function addGroupMember(groupId: string, userId: string): Promise<AccessGroup> {
+  return request<AccessGroup>(`/admin/groups/${groupId}/members`, {
+    method: 'PUT',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ user_id: userId }),
+  });
+}
+
+export function removeGroupMember(groupId: string, userId: string): Promise<AccessGroup> {
+  return request<AccessGroup>(`/admin/groups/${groupId}/members/${userId}`, {
+    method: 'DELETE',
+  });
+}
+
+export function grantGroupFolder(
+  groupId: string,
+  folderId: string,
+  role: 'viewer' | 'commenter' | 'editor',
+): Promise<AccessGroup> {
+  return request<AccessGroup>(`/admin/groups/${groupId}/folders`, {
+    method: 'PUT',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ folder_id: folderId, role }),
+  });
+}
+
+export function revokeGroupFolder(groupId: string, folderId: string): Promise<AccessGroup> {
+  return request<AccessGroup>(`/admin/groups/${groupId}/folders/${folderId}`, {
+    method: 'DELETE',
+  });
+}
+
+/* --- 4.16: доступ к схеме и аудит ----------------------------------------- */
+
+export interface AclEntry {
+  user_id: string;
+  email: string | null;
+  display_name: string | null;
+  role: 'viewer' | 'commenter' | 'editor';
+}
+
+export function fetchDiagramAcl(diagramId: string, signal?: AbortSignal): Promise<AclEntry[]> {
+  return request<AclEntry[]>(`/diagrams/${diagramId}/acl`, { signal });
+}
+
+export function grantDiagramAccess(
+  diagramId: string,
+  userId: string,
+  role: 'viewer' | 'commenter' | 'editor',
+): Promise<AclEntry[]> {
+  return request<AclEntry[]>(`/diagrams/${diagramId}/acl`, {
+    method: 'PUT',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ user_id: userId, role }),
+  });
+}
+
+export function revokeDiagramAccess(diagramId: string, userId: string): Promise<void> {
+  return requestNoContent(`/diagrams/${diagramId}/acl/${userId}`, { method: 'DELETE' });
+}
+
+export interface AuditEvent {
+  id: string;
+  actor_id: string | null;
+  actor_name: string | null;
+  action: string;
+  subject_type: string;
+  subject_id: string;
+  subject_name: string | null;
+  details: Record<string, unknown>;
+  created_at: string;
+}
+
+export function fetchAuditEvents(
+  options: { action?: string; limit?: number } = {},
+  signal?: AbortSignal,
+): Promise<AuditEvent[]> {
+  const params = new URLSearchParams();
+  params.set('limit', String(options.limit ?? 100));
+  if (options.action) {
+    params.set('action', options.action);
+  }
+  return request<AuditEvent[]>(`/admin/audit?${params.toString()}`, { signal });
+}
+
+/* --- 4.17: массовые права на папки ---------------------------------------- */
+
+export type AccessRole = 'viewer' | 'commenter' | 'editor';
+
+export interface BulkAccessItem {
+  diagram_id: string;
+  title: string;
+  folder_id: string | null;
+  folder_name: string | null;
+  ok: boolean;
+  message: string | null;
+}
+
+export interface BulkAccessResult {
+  applied: boolean;
+  group_id: string | null;
+  user_id: string | null;
+  role: AccessRole | null;
+  items: BulkAccessItem[];
+}
+
+export function bulkDiagramAccess(payload: {
+  diagram_ids: string[];
+  group_id?: string;
+  user_id?: string;
+  role: AccessRole | null;
+}): Promise<BulkAccessResult> {
+  return request<BulkAccessResult>('/access/bulk', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify(payload),
+  });
+}
+
+/* --- 4.18: личные настройки пользователя ---------------------------------- */
+
+export interface UserPreferences {
+  values: Record<string, unknown>;
+  updated_at: string | null;
+}
+
+export function fetchUserPreferences(signal?: AbortSignal): Promise<UserPreferences> {
+  return request<UserPreferences>('/settings/preferences', { signal });
+}
+
+export function saveUserPreferences(values: Record<string, unknown>): Promise<UserPreferences> {
+  return request<UserPreferences>('/settings/preferences', {
+    method: 'PUT',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ values }),
   });
 }

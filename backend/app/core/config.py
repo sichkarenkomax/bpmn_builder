@@ -25,9 +25,9 @@ class Settings(BaseSettings):
     #: Включённые прикладные модули через запятую (4.0.4); пусто — только ядро.
     modules_enabled: str = ""
     trust_proxy_headers: bool = False
-    #: 4.1: локальный однопользовательский режим без входа. В production
-    #: анонимный доступ всегда закрыт, флаг там не действует.
-    auth_allow_anonymous: bool = True
+    #: Только для тестов: разрешить локального анонимного администратора.
+    #: В local/staging/production вход обязателен всегда.
+    auth_allow_anonymous: bool = False
     #: Срок жизни серверной сессии (4.1).
     session_ttl_days: int = 30
     #: 4.7.1: контрольная точка после выхода участника.
@@ -48,6 +48,9 @@ class Settings(BaseSettings):
     version_cleanup_startup_delay_seconds: int = 60
     #: Регистрация новых учётных записей (4.1).
     registration_enabled: bool = True
+    #: 6.6: проверка релизов GitHub и ссылка на обновление.
+    update_check_enabled: bool = True
+    update_repository: str = "sichkarenkomax/bpmn_builder"
 
     rate_limit_enabled: bool = True
     rate_limit_per_minute: int = 600

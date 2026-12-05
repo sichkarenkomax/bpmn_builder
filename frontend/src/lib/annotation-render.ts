@@ -6,7 +6,6 @@ import { layoutAnnotationMarkdown, type AnnotationLine } from './annotation-mark
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
 const MARKDOWN_TEXT_ATTR = 'data-bs-markdown';
-export const MARKDOWN_FRAME_ATTR = 'data-bs-markdown-frame';
 
 export interface AnnotationRenderStyle {
   fontFamily?: string;
@@ -16,7 +15,11 @@ export interface AnnotationRenderStyle {
   italic?: boolean;
 }
 
-/** Прячет штатный текст и рисует форматированный Markdown поверх заметки. */
+/**
+ * Прячет штатную подпись и рисует форматированный Markdown поверх заметки.
+ * Скобку и прозрачный прямоугольник bpmn-js не трогаем: по нотации заметка и
+ * есть квадратная скобка слева, поэтому текст ложится правее неё.
+ */
 export function renderAnnotationMarkdown(
   gfx: SVGGElement | undefined,
   markdown: string,
@@ -28,45 +31,21 @@ export function renderAnnotationMarkdown(
     return;
   }
 
-  const previousFrame = visual.querySelector<SVGRectElement>(`[${MARKDOWN_FRAME_ATTR}]`);
-  const frameFill = previousFrame?.style.fill || previousFrame?.getAttribute('fill') || '#f8fafc';
-  const frameStroke =
-    previousFrame?.style.stroke || previousFrame?.getAttribute('stroke') || '#000000';
-  const defaults = [...visual.children].filter(
-    (node) => !node.hasAttribute(MARKDOWN_TEXT_ATTR) && !node.hasAttribute(MARKDOWN_FRAME_ATTR),
-  );
-  visual
-    .querySelectorAll<SVGElement>(`[${MARKDOWN_TEXT_ATTR}], [${MARKDOWN_FRAME_ATTR}]`)
-    .forEach((node) => node.remove());
+  visual.querySelectorAll<SVGElement>(`[${MARKDOWN_TEXT_ATTR}]`).forEach((node) => node.remove());
+  // Штатная подпись bpmn-js — прямой потомок `.djs-visual`: её место занимает
+  // Markdown, а прямоугольник фона и скобку оставляем видимыми.
+  const labels = [...visual.querySelectorAll<SVGElement>(':scope > text')];
 
   if (!bounds) {
-    for (const node of defaults) {
-      (node as SVGElement).style.display = '';
+    for (const label of labels) {
+      label.style.display = '';
     }
     return;
   }
 
-  for (const node of defaults) {
-    (node as SVGElement).style.display = 'none';
+  for (const label of labels) {
+    label.style.display = 'none';
   }
-
-  // Заметка — самостоятельный блок, а не комментарий нотации: вместо
-  // раскрытой скобки bpmn-js рисуем сплошную скруглённую рамку. Рамка видна и у
-  // пустой заметки, иначе только что добавленная заметка снова выглядит как
-  // комментарий.
-  const frame = document.createElementNS(SVG_NS, 'rect');
-  frame.setAttribute(MARKDOWN_FRAME_ATTR, 'true');
-  frame.setAttribute('x', '0');
-  frame.setAttribute('y', '0');
-  frame.setAttribute('width', String(bounds.width));
-  frame.setAttribute('height', String(bounds.height));
-  frame.setAttribute('rx', '8');
-  frame.setAttribute('ry', '8');
-  frame.setAttribute('fill', frameFill);
-  frame.setAttribute('stroke', frameStroke);
-  frame.setAttribute('stroke-width', '1');
-  frame.style.pointerEvents = 'none';
-  visual.insertBefore(frame, visual.firstChild);
 
   const fontSize = style.fontSize && style.fontSize > 0 ? style.fontSize : 11;
   const lineHeight = Math.round(fontSize * 1.35 * 100) / 100;

@@ -28,7 +28,9 @@ test('этапы: параметр пула, добавление через «+
     // Этапы включаются параметром пула в инспекторе. Кликаем по полосе
     // названия пула, чтобы не попасть в задачу на холсте.
     await pool.click({ position: { x: 10, y: 30 } });
-    await page.getByRole('button', { name: 'Свойства', exact: true }).click();
+    if (!(await page.locator('.inspector').isVisible())) {
+      await page.getByRole('button', { name: 'Свойства', exact: true }).click();
+    }
     const stagesCheckbox = page.getByRole('checkbox', { name: /^Этапы/ });
     await expect(stagesCheckbox).not.toBeChecked();
     await stagesCheckbox.check();
@@ -156,7 +158,9 @@ test('документация этапа: Markdown из кнопки и ПКМ,
     const pool = page.locator('[data-element-id="Pool_1"]').first();
     await expect(pool).toBeVisible();
     await pool.click({ position: { x: 10, y: 30 } });
-    await page.getByRole('button', { name: 'Свойства', exact: true }).click();
+    if (!(await page.locator('.inspector').isVisible())) {
+      await page.getByRole('button', { name: 'Свойства', exact: true }).click();
+    }
     await page.getByRole('checkbox', { name: /^Этапы/ }).check();
 
     const band = page.locator('.stage-band').first();
@@ -208,7 +212,9 @@ test('этапы: элементы сдвигаются вместе с гран
     const pool = page.locator('[data-element-id="Pool_1"]').first();
     await expect(pool).toBeVisible();
     await pool.click({ position: { x: 10, y: 30 } });
-    await page.getByRole('button', { name: 'Свойства', exact: true }).click();
+    if (!(await page.locator('.inspector').isVisible())) {
+      await page.getByRole('button', { name: 'Свойства', exact: true }).click();
+    }
     await page.getByRole('checkbox', { name: /^Этапы/ }).check();
     await page.locator('.stage-band').first().locator('.stage-band__add').click();
 

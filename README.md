@@ -6,7 +6,8 @@
 
 Редактор BPMN-схем: цветное моделирование как в Bizagi, проверки, прогон токена и
 совместная работа как в StormBPM. FLOC расшифровывается как **Flow Composer** —
-компоновщик потоков. План и статусы — в [docs/ROADMAP.md](docs/ROADMAP.md).
+компоновщик потоков. Программа собрана с помощью Freebuff и OpenCode.
+План и статусы — в [docs/ROADMAP.md](docs/ROADMAP.md).
 
 Текущее состояние: **v0.3** — исполняемая симуляция токена. Помимо редактора с
 оформлением, документацией и комментариями, экспорта в 8 форматов и проверки схемы
@@ -43,6 +44,36 @@ docker compose --env-file .env.production -f docker-compose.production.yml up -d
 UI на `http://127.0.0.1:8080`; наружу его публикует ваш reverse proxy с TLS.
 В production включаются CSP/security headers, rate limiting, таймауты и отключённые
 `/docs`/`/openapi.json`.
+
+## Установка и обновление
+
+Анонимный доступ закрыт: после установки откройте http://localhost и
+зарегистрируйте первый аккаунт — он становится администратором.
+
+Чистая машина с Docker и Docker Compose v2:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/sichkarenkomax/bpmn_builder/main/scripts/install.sh | bash
+# или в выбранный каталог:
+curl -fsSL https://raw.githubusercontent.com/sichkarenkomax/bpmn_builder/main/scripts/install.sh | FLOC_DIR="$HOME/floc" bash -s -- latest
+```
+
+Скрипт скачивает последний релиз GitHub, создаёт `.env` из примера, собирает и
+запускает контейнеры. Данные хранятся в томах Docker и переживают обновление.
+
+Обновление из каталога установки:
+
+```bash
+./scripts/update.sh latest      # или конкретный тег: ./scripts/update.sh v0.4
+./scripts/update.sh --rollback  # вернуть предыдущий код из .floc-backup.tar.gz
+```
+
+В интерфейсе появляется баннер «Доступна версия» со сводкой изменений релиза;
+его можно скрыть до следующего тега. Резервная копия кода создаётся перед
+каждым обновлением, `.env` не перезаписывается; откат не трогает данные в томах.
+
+Страница «О программе» (`/about`) доступна без входа и перечисляет открытые
+зависимости, лицензии и совместимость с Bizagi и StormBPMN.
 
 ## Без Docker
 
@@ -81,6 +112,7 @@ infra/              инициализация Postgres, далее — nginx/He
 scripts/tasks.py    сводка прогресса по дорожной карте
 scripts/validate.py CI-проверка диаграммы через API
 scripts/benchmark_validation.py бенчмарк 200/500/1000 элементов
+scripts/benchmark_large.py p95 открытия/сохранения схемы на 1000+ элементов
 ```
 
 ## API диаграмм
@@ -179,6 +211,7 @@ make validate DIAGRAM_ID=<id>
 | `make migrate` | применить миграции БД |
 | `make validate DIAGRAM_ID=…` | проверить диаграмму через API, ненулевой код при ошибках |
 | `make bench` | бенчмарк валидации 200/500/1000 элементов |
+| `make bench-large` | p95 открытия/сохранения 1000+ элементов (`FLOC_EMAIL`, `FLOC_PASSWORD`) |
 | `cd frontend && npm run test:e2e` | Playwright-сценарий редактора; нужен живой стек (`E2E_BASE_URL`, по умолчанию `http://127.0.0.1`) |
 
 ## Прогресс по дорожной карте

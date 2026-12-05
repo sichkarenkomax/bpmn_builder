@@ -1,6 +1,8 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it } from 'vitest';
 
-import { isAllowedImageUrl, isSafeUrl } from './url';
+import { isAllowedImageUrl, isSafeUrl, setMarkdownImageHosts } from './url';
+
+afterEach(() => setMarkdownImageHosts(null));
 
 describe('isAllowedImageUrl', () => {
   it('разрешает только allowlist для внешних картинок', () => {
@@ -9,6 +11,15 @@ describe('isAllowedImageUrl', () => {
     expect(isAllowedImageUrl('/local.png', [])).toBe(true);
     expect(isAllowedImageUrl('data:image/png;base64,iVBORw0KGgo=', [])).toBe(true);
     expect(isAllowedImageUrl('javascript:alert(1)', [])).toBe(false);
+  });
+
+  it('берёт хосты из админ-настройки вместо переменной сборки', () => {
+    setMarkdownImageHosts(['images.example.com']);
+    expect(isAllowedImageUrl('https://images.example.com/a.png')).toBe(true);
+    expect(isAllowedImageUrl('https://other.example.com/a.png')).toBe(false);
+
+    setMarkdownImageHosts([]);
+    expect(isAllowedImageUrl('https://images.example.com/a.png')).toBe(false);
   });
 });
 
