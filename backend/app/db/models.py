@@ -261,7 +261,7 @@ class SimulationRun(Base):
     #: Версия XML, по которой шёл прогон (без FK: версия может исчезнуть).
     version_id: Mapped[str | None] = mapped_column(String(36), default=None)
     variables: Mapped[dict[str, object]] = mapped_column(JSON, default=dict)
-    choices: Mapped[dict[str, str]] = mapped_column(JSON, default=dict)
+    choices: Mapped[dict[str, str | list[str]]] = mapped_column(JSON, default=dict)
     report: Mapped[dict[str, object]] = mapped_column(JSON)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
 
@@ -279,7 +279,7 @@ class TestCase(Base):
     #: Версия XML, к которой привязан кейс; `None` — legacy, текущая версия.
     version_id: Mapped[str | None] = mapped_column(String(36), default=None)
     variables: Mapped[dict[str, object]] = mapped_column(JSON, default=dict)
-    choices: Mapped[dict[str, str]] = mapped_column(JSON, default=dict)
+    choices: Mapped[dict[str, str | list[str]]] = mapped_column(JSON, default=dict)
     expected_steps: Mapped[list[str]] = mapped_column(JSON, default=list)
     expected_variables: Mapped[dict[str, object]] = mapped_column(JSON, default=dict)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)

@@ -89,10 +89,12 @@ async def group_folder_roles(session: AsyncSession, principal: Principal) -> dic
         )
     ).all()
     direct: dict[str, Role] = {}
-    for folder_id, role in grants:
-        if role not in _RANK:
+    for folder_id, grant_role in grants:
+        if grant_role not in _RANK:
             continue
-        direct[folder_id] = _higher(direct.get(folder_id), role)  # type: ignore[arg-type]
+        higher = _higher(direct.get(folder_id), grant_role)
+        if higher is not None:
+            direct[folder_id] = higher
     if not direct:
         return {}
 
@@ -101,14 +103,14 @@ async def group_folder_roles(session: AsyncSession, principal: Principal) -> dic
     result: dict[str, Role] = {}
     for folder_id in parents:
         current: str | None = folder_id
-        role: Role | None = None
+        effective_role: Role | None = None
         seen: set[str] = set()
         while current is not None and current not in seen:
             seen.add(current)
-            role = _higher(role, direct.get(current))
+            effective_role = _higher(effective_role, direct.get(current))
             current = parents.get(current)
-        if role is not None:
-            result[folder_id] = role
+        if effective_role is not None:
+            result[folder_id] = effective_role
     return result
 
 
@@ -135,7 +137,7 @@ async def diagram_role(
     if diagram.folder_id:
         roles = await group_folder_roles(session, principal)
         folder_role = roles.get(diagram.folder_id)
-    return _higher(direct, folder_role)  # type: ignore[arg-type]
+    return _higher(direct, folder_role)
 
 
 async def ensure_diagram_access(

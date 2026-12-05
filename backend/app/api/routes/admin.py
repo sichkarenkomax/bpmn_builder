@@ -35,7 +35,7 @@ from app.schemas.admin import (
     SecurityUpdate,
 )
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response, status
-from sqlalchemy import delete, func, or_, select, update
+from sqlalchemy import Delete, delete, func, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 
@@ -212,7 +212,7 @@ async def update_user(
     )
 
 
-def delete_sessions(user_id: str):
+def delete_sessions(user_id: str) -> Delete:
     return delete(UserSession).where(UserSession.user_id == user_id)
 
 

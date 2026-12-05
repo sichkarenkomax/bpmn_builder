@@ -10,7 +10,7 @@ from pydantic import BaseModel
 class UpdateRead(BaseModel):
     current_version: str
     latest_version: str
-    update_available: bool
+    update_available: bool = False
     tag: str | None = None
     url: str | None = None
     notes: str = ""

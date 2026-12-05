@@ -179,7 +179,7 @@ class TestCaseRead(BaseModel):
     name: str
     version_id: str | None = None
     variables: dict[str, VariableValue] = Field(default_factory=dict)
-    choices: dict[str, str] = Field(default_factory=dict)
+    choices: dict[str, str | list[str]] = Field(default_factory=dict)
     expected_steps: list[str] = Field(default_factory=list)
     expected_variables: dict[str, VariableValue] = Field(default_factory=dict)
     created_at: datetime

@@ -47,7 +47,7 @@ def test_xml_comments_survive_crdt() -> None:
         "  </bpmn:process>",
         "    <!-- конец процесса -->\n  </bpmn:process>",
     )
-    doc = Doc()
+    doc: Doc[Any] = Doc()
     fragment = doc.get("bpmn", type=XmlFragment)
 
     assert seed_fragment_from_xml(fragment, xml)
@@ -78,7 +78,7 @@ async def test_collab_rooms_sync_through_redis(monkeypatch: pytest.MonkeyPatch) 
     monkeypatch.setattr(collab, "_store_state", no_state)
     monkeypatch.setattr(collab, "_store_working", no_working)
 
-    doc = Doc()
+    doc: Doc[Any] = Doc()
     fragment = doc.get("bpmn", type=XmlFragment)
     assert seed_fragment_from_xml(fragment, XML)
     state = doc.get_update()
@@ -93,8 +93,16 @@ async def test_collab_rooms_sync_through_redis(monkeypatch: pytest.MonkeyPatch) 
         await asyncio.sleep(0.5)
         definitions = first.fragment.children[0]
         assert isinstance(definitions, XmlElement)
-        process = next(child for child in definitions.children if child.tag == "bpmn:process")
-        task = next(child for child in process.children if child.tag == "bpmn:userTask")
+        process = next(
+            child
+            for child in definitions.children
+            if isinstance(child, XmlElement) and child.tag == "bpmn:process"
+        )
+        task = next(
+            child
+            for child in process.children
+            if isinstance(child, XmlElement) and child.tag == "bpmn:userTask"
+        )
         task.attributes["name"] = "Синхронно"
 
         deadline = asyncio.get_running_loop().time() + 3.0

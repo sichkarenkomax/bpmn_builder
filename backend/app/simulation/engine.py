@@ -819,7 +819,7 @@ def simulate(
     document: BpmnDocument,
     *,
     variables: Mapping[str, VariableValue] | None = None,
-    choices: Mapping[str, str] | None = None,
+    choices: Mapping[str, str | list[str]] | None = None,
     max_steps: int = 500,
     manual_branches: bool = False,
     manual_cycles: int = 1,

@@ -201,13 +201,20 @@ async def bulk_access(
                 existing.role = payload.role
                 item.message = "роль пользователя обновлена"
 
+    if group is not None:
+        subject_id = group.id
+        subject_name = group.name
+    else:
+        assert target_user is not None
+        subject_id = target_user.id
+        subject_name = target_user.display_name
     await record_audit(
         session,
         principal,
         action="diagram.group_access_bulk" if group is not None else "diagram.user_access_bulk",
         subject_type="group" if group is not None else "user",
-        subject_id=(group.id if group is not None else target_user.id),
-        subject_name=(group.name if group is not None else target_user.display_name),
+        subject_id=subject_id,
+        subject_name=subject_name,
         details={
             "role": payload.role,
             "folder_ids": folder_ids,

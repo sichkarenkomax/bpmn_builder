@@ -70,6 +70,7 @@ from app.validation.report import build_validation_docx
 from fastapi import APIRouter, Depends, Header, HTTPException, Query, Request, Response, status
 from sqlalchemy import delete, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.sql.elements import ColumnElement
 from starlette.concurrency import run_in_threadpool
 
 router = APIRouter(prefix="/diagrams", tags=["diagrams"])
@@ -261,7 +262,7 @@ async def create_diagram(
     request: Request,
     session: AsyncSession = Depends(get_session),
     principal: Principal = Depends(get_current_user),
-) -> Diagram:
+) -> DiagramRead:
     modules = getattr(request.app.state, "modules", ())
     notation = None
     if payload.notation:
@@ -348,7 +349,7 @@ async def list_diagrams(
         folder_id for folder_id, role in folder_roles.items() if role_allows(role, "viewer")
     ]
     group_shared = Diagram.folder_id.in_(folder_ids) if folder_ids else None
-    filters = [
+    filters: list[ColumnElement[bool]] = [
         Diagram.deleted_at.is_not(None) if trashed else Diagram.deleted_at.is_(None),
     ]
     if mine:

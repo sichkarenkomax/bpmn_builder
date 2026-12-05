@@ -6,7 +6,7 @@ from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
-from typing import Any
+from typing import Any, cast
 
 import pytest
 from alembic.config import Config
@@ -51,7 +51,7 @@ async def _register(client: AsyncClient, email: str, name: str) -> dict[str, Any
         json={"email": email, "password": PASSWORD, "display_name": name},
     )
     assert response.status_code == 201, response.text
-    return response.json()
+    return cast(dict[str, Any], response.json())
 
 
 def _bearer(token: str) -> dict[str, str]:
