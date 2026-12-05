@@ -47,11 +47,12 @@ async def principal_from_token(
 ) -> Principal:
     """Пользователь по bearer-токену; нужен и HTTP-запросам, и WebSocket.
 
-    Без токена: в local/test и при `AUTH_ALLOW_ANONYMOUS=true` — локальный
-    администратор, иначе 401. В production анонимный доступ закрыт всегда.
+    Без токена всегда 401. Анонимный администратор остаётся только для
+    тестов при явном `AUTH_ALLOW_ANONYMOUS=true`; включить его в local,
+    staging или production нельзя.
     """
     if not token.strip():
-        if settings.auth_allow_anonymous and settings.environment in ("local", "test"):
+        if settings.auth_allow_anonymous and settings.environment == "test":
             return _ANONYMOUS
         raise _unauthorized()
 

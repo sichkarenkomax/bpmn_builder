@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 
 import { login, register, type AuthSession } from '../lib/api';
 import { saveSession } from '../lib/auth';
@@ -123,6 +123,9 @@ export function AuthPage() {
         >
           {mode === 'login' ? 'Нет учётной записи? Зарегистрироваться' : 'Уже есть вход? Войти'}
         </button>
+        <Link className="auth-about" to="/about">
+          О программе и лицензиях
+        </Link>
       </div>
     </section>
   );

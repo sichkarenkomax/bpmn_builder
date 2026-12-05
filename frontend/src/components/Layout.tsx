@@ -7,6 +7,7 @@ import { FRONTEND_MODULES } from '../modules/registry';
 import { loadTheme } from '../lib/theme';
 import { NotificationsBell } from './NotificationsBell';
 import { ThemeToggle } from './ThemeToggle';
+import { UpdateNotice } from './UpdateNotice';
 
 function DiagramsIcon() {
   return (
@@ -202,13 +203,14 @@ export function Layout() {
 
         <div className="app-rail__footer">
           <AccountBadge />
-          <span className="app-rail__version" title="Версия приложения">
+          <Link className="app-rail__version" to="/about" title="О программе">
             v0.3
-          </span>
+          </Link>
         </div>
       </aside>
 
       <div className="app-frame">
+        <UpdateNotice />
         <header className="app-topbar">
           <nav className="app-topbar__crumbs" aria-label="Хлебные крошки">
             <Link className="app-topbar__root" to="/" title="FLOC — Flow Composer">

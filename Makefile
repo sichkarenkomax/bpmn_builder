@@ -1,7 +1,7 @@
 .DEFAULT_GOAL := help
 SHELL := /bin/bash
 
-.PHONY: help up up-full down ps logs build restart test test-backend test-frontend lint typecheck fmt fmt-check tasks migrate seed gif check audit coverage validate bench clean
+.PHONY: help up up-full down ps logs build restart test test-backend test-frontend lint typecheck fmt fmt-check tasks migrate seed gif check audit coverage validate bench bench-large clean
 
 help: ## Показать команды
 	@grep -E '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  \033[36m%-16s\033[0m %s\n", $$1, $$2}'
@@ -80,6 +80,9 @@ validate: ## Проверить диаграмму через API (DIAGRAM_ID=..
 
 bench: ## Бенчмарк валидации 200/500/1000 элементов
 	cd backend && uv run python ../scripts/benchmark_validation.py --check
+
+bench-large: ## p95 открытия/сохранения 1000+ элементов (нужны FLOC_EMAIL/FLOC_PASSWORD)
+	python3 scripts/benchmark_large.py --tasks 1000 --iterations 5
 
 clean: ## Удалить артефакты сборки
 	rm -rf frontend/dist frontend/node_modules backend/.venv

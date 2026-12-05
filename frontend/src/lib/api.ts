@@ -1018,6 +1018,50 @@ export function fetchDirectoryUsers(query = '', signal?: AbortSignal): Promise<D
   return request<DirectoryUser[]>(`/directory/users${suffix}`, { signal });
 }
 
+/* --- 6.5: о программе ------------------------------------------------------ */
+
+export interface AboutComponent {
+  name: string;
+  version: string;
+  license: string;
+  url: string;
+}
+
+export interface AboutGroup {
+  title: string;
+  items: AboutComponent[];
+}
+
+export interface AboutInfo {
+  name: string;
+  version: string;
+  tagline: string;
+  repository: string;
+  groups: AboutGroup[];
+  compatibility: string[];
+  built_with: string[];
+  notes: string;
+}
+
+export function fetchAbout(signal?: AbortSignal): Promise<AboutInfo> {
+  return request<AboutInfo>('/about', { signal });
+}
+
+export interface UpdateInfo {
+  current_version: string;
+  latest_version: string;
+  update_available: boolean;
+  tag: string | null;
+  url: string | null;
+  notes: string;
+  published_at: string | null;
+  checked: boolean;
+}
+
+export function fetchUpdates(signal?: AbortSignal): Promise<UpdateInfo> {
+  return request<UpdateInfo>('/updates', { signal });
+}
+
 /* --- 4.9: публичные ссылки ------------------------------------------------ */
 
 export interface PublicShare {

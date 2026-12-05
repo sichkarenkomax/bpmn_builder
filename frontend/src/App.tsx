@@ -23,6 +23,9 @@ const PublicDiagramPage = lazy(() =>
 const AdminPage = lazy(() =>
   import('./pages/AdminPage').then((module) => ({ default: module.AdminPage })),
 );
+const AboutPage = lazy(() =>
+  import('./pages/AboutPage').then((module) => ({ default: module.AboutPage })),
+);
 
 function ModuleRoute({ module }: { module: FrontendModule }) {
   const Page = useMemo(() => lazy(module.load), [module]);
@@ -59,6 +62,20 @@ export function App() {
       <DialogFocusGuard />
       <Routes>
         <Route path="/auth" element={<AuthPage />} />
+        <Route
+          path="/about"
+          element={
+            <Suspense
+              fallback={
+                <section className="page page--centered">
+                  <p className="empty-state__text">Загружаю сведения…</p>
+                </section>
+              }
+            >
+              <AboutPage />
+            </Suspense>
+          }
+        />
         <Route
           path="/p/:token"
           element={

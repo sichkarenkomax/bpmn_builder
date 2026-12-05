@@ -101,6 +101,7 @@ import {
   saveDiagramPreference,
   type BehaviorPreferences,
 } from '../lib/diagram-preferences';
+import { boxOf, intersects } from '../lib/render-culling';
 import { loadResizeDefaults } from '../lib/resize-defaults';
 import {
   clearDefaultStyle,
@@ -402,6 +403,70 @@ interface EventBusLike {
   on(event: string, handler: (event: EditorEvent) => void): void;
   on(event: string, priority: number, handler: (event: EditorEvent) => void): void;
   off?: (event: string, handler: (event: EditorEvent) => void) => void;
+}
+
+/** 6.2: скрывает графику элементов за пределами увеличенного viewport. */
+function installViewportCulling(modeler: Modeler): () => void {
+  const registry = modeler.get<ElementRegistryLike>('elementRegistry');
+  const canvas = modeler.get<CanvasLike>('canvas');
+  const selection = modeler.get<SelectionLike>('selection');
+  const eventBus = modeler.get<EventBusLike>('eventBus');
+  let frame: number | null = null;
+
+  const apply = () => {
+    frame = null;
+    const elements = registry.getAll();
+    if (elements.length <= 600) {
+      for (const element of elements) {
+        const gfx = registry.getGraphics(element);
+        if (gfx) {
+          gfx.style.display = '';
+        }
+      }
+      return;
+    }
+    const view = canvas.viewbox();
+    const padding = Math.max(view.width, view.height) * 0.25;
+    const selected = new Set(selection.get().map((element) => element.id));
+    for (const element of elements) {
+      if (selected.has(element.id)) {
+        continue;
+      }
+      const gfx = registry.getGraphics(element);
+      const box = boxOf(element);
+      if (gfx && box) {
+        gfx.style.display = intersects(box, view, padding) ? '' : 'none';
+      }
+    }
+  };
+
+  const schedule = () => {
+    if (frame === null) {
+      frame = window.requestAnimationFrame(apply);
+    }
+  };
+
+  const events = ['canvas.viewbox.changed', 'elements.changed', 'selection.changed'];
+  for (const event of events) {
+    eventBus.on(event, schedule);
+  }
+  schedule();
+
+  return () => {
+    for (const event of events) {
+      eventBus.off?.(event, schedule);
+    }
+    if (frame !== null) {
+      window.cancelAnimationFrame(frame);
+      frame = null;
+    }
+    for (const element of registry.getAll()) {
+      const gfx = registry.getGraphics(element);
+      if (gfx) {
+        gfx.style.display = '';
+      }
+    }
+  };
 }
 
 interface LockEventBus {
@@ -3664,38 +3729,52 @@ export function DiagramEditor({
         if (disposed) {
           return;
         }
-        rebuildPalette(modeler);
-        modeler.get<CanvasLike>('canvas').zoom('fit-viewport');
-        setMinimapOpen(modeler.get<MinimapLike>('minimap').isOpen());
-        const stored = readDiagramSettings(findDefinitions(modeler), resizeDefaultsRef.current);
-        const storedTheme = stored.theme ?? defaultThemeRef.current;
-        themeRef.current = storedTheme;
-        setThemeId(storedTheme);
-        setCanvasTheme(currentTheme());
-        setStages(stored.stages ?? []);
-        resizePermissions.tasks = stored.resizeTasks;
-        resizePermissions.others = stored.resizeOthers;
-        boundaryEventSettings.compact = stored.compactBoundaryEvents;
-        setResizeSettings({
-          tasks: stored.resizeTasks,
-          others: stored.resizeOthers,
-          compactBoundaryEvents: stored.compactBoundaryEvents,
-        });
-        setViewbox(modeler.get<CanvasLike>('canvas').viewbox());
-        const normalized = normalizeImportedLaneBounds(modeler);
-        const normalizedAssociations = normalizeImportedAssociations(modeler);
-        applyAllStyles(modeler);
-        const unknownTypes = unknownCustomTypeIds(modeler);
-        if (unknownTypes.length > 0) {
-          notify(
-            'info',
-            `Неизвестные свои типы: ${unknownTypes.join(', ')}. Узлы сохранены как стандартные BPMN-элементы.`,
-          );
+        const finishImport = () => {
+          rebuildPalette(modeler);
+          modeler.get<CanvasLike>('canvas').zoom('fit-viewport');
+          setMinimapOpen(modeler.get<MinimapLike>('minimap').isOpen());
+          const stored = readDiagramSettings(findDefinitions(modeler), resizeDefaultsRef.current);
+          const storedTheme = stored.theme ?? defaultThemeRef.current;
+          themeRef.current = storedTheme;
+          setThemeId(storedTheme);
+          setCanvasTheme(currentTheme());
+          setStages(stored.stages ?? []);
+          resizePermissions.tasks = stored.resizeTasks;
+          resizePermissions.others = stored.resizeOthers;
+          boundaryEventSettings.compact = stored.compactBoundaryEvents;
+          setResizeSettings({
+            tasks: stored.resizeTasks,
+            others: stored.resizeOthers,
+            compactBoundaryEvents: stored.compactBoundaryEvents,
+          });
+          setViewbox(modeler.get<CanvasLike>('canvas').viewbox());
+          const normalized = normalizeImportedLaneBounds(modeler);
+          const normalizedAssociations = normalizeImportedAssociations(modeler);
+          applyAllStyles(modeler);
+          const unknownTypes = unknownCustomTypeIds(modeler);
+          if (unknownTypes.length > 0) {
+            notify(
+              'info',
+              `Неизвестные свои типы: ${unknownTypes.join(', ')}. Узлы сохранены как стандартные BPMN-элементы.`,
+            );
+          }
+          setReady(true);
+          // Миграция диагональных связей — реальное изменение, его нужно сохранить.
+          localNormalizedRef.current = normalized || normalizedAssociations;
+          setSave({ kind: normalized || normalizedAssociations ? 'dirty' : 'saved' });
+        };
+        // 6.2: на больших схемах сначала отдаём браузеру первый кадр, затем
+        // выполняем дорогую раскраску и нормализацию геометрии.
+        const elements = modeler.get<ElementRegistryLike>('elementRegistry').getAll().length;
+        if (elements > 700) {
+          window.requestAnimationFrame(() => {
+            if (!disposed) {
+              finishImport();
+            }
+          });
+        } else {
+          finishImport();
         }
-        setReady(true);
-        // Миграция диагональных связей — реальное изменение, его нужно сохранить.
-        localNormalizedRef.current = normalized || normalizedAssociations;
-        setSave({ kind: normalized || normalizedAssociations ? 'dirty' : 'saved' });
       })
       .catch((reason: unknown) => {
         if (!disposed) {
@@ -3703,6 +3782,7 @@ export function DiagramEditor({
         }
       });
 
+    const stopCulling = installViewportCulling(modeler);
     const onPointerMove = (event: PointerEvent) => {
       pointerRef.current = { x: event.clientX, y: event.clientY };
     };
@@ -3710,6 +3790,7 @@ export function DiagramEditor({
 
     return () => {
       disposed = true;
+      stopCulling();
       container.removeEventListener('pointermove', onPointerMove);
       if (serverTimerRef.current !== null) {
         window.clearTimeout(serverTimerRef.current);
@@ -5916,6 +5997,7 @@ export function DiagramEditor({
             ref={hostRef}
             className="canvas__host"
             data-testid="diagram-editor"
+            data-ready={ready}
             data-canvas={canvasTheme}
             data-revision={revision}
             data-viewbox={`${viewbox.x} ${viewbox.y} ${viewbox.width} ${viewbox.height} ${viewbox.scale}`}

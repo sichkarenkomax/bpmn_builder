@@ -9,6 +9,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.api.routes import (
+    about,
     acl,
     admin,
     attachments,
@@ -28,6 +29,7 @@ from app.api.routes import (
     presence,
     shares,
     simulation,
+    updates,
 )
 from app.api.routes import settings as settings_routes
 from app.core.collab import collab_hub
@@ -111,6 +113,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         allow_headers=["*"],
     )
     app.include_router(health.router, prefix=settings.api_prefix)
+    app.include_router(about.router, prefix=settings.api_prefix)
+    app.include_router(updates.router, prefix=settings.api_prefix)
     app.include_router(auth.router, prefix=settings.api_prefix)
     app.include_router(diagrams.router, prefix=settings.api_prefix)
     app.include_router(attachments.router, prefix=settings.api_prefix)

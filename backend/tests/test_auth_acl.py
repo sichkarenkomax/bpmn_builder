@@ -30,7 +30,7 @@ async def _app_client(settings: Settings | None = None) -> AsyncIterator[AsyncCl
         async with factory() as session:
             yield session
 
-    app = create_app(settings or Settings(environment="test"))
+    app = create_app(settings or Settings(environment="test", auth_allow_anonymous=True))
     app.dependency_overrides[get_session] = override_session
     transport = ASGITransport(app=app)
     async with AsyncClient(transport=transport, base_url="http://test") as client:
@@ -97,6 +97,12 @@ async def test_register_login_me_and_logout(client: AsyncClient) -> None:
 
     broken = await client.get(f"{API}/auth/me", headers=_bearer("not-a-token"))
     assert broken.status_code == 401
+
+
+async def test_local_requires_login_even_with_legacy_flag() -> None:
+    async with _app_client(Settings(environment="local", auth_allow_anonymous=True)) as local:
+        assert (await local.get(f"{API}/diagrams")).status_code == 401
+        assert (await local.get(f"{API}/notations")).status_code == 200
 
 
 async def test_production_closes_anonymous_access() -> None:

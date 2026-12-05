@@ -7161,3 +7161,140 @@ input[type='checkbox']:disabled {
 .diagram-card:has(> .diagram-card__access) .diagram-card__top {
   padding-right: 58px;
 }
+
+/* --- 6.5: страница «О программе» ----------------------------------------- */
+
+.about-page {
+  width: min(1100px, 100%);
+  margin: 0 auto;
+  padding: 32px 24px 48px;
+}
+
+.about-page__head {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-bottom: 28px;
+}
+
+.about-page__version {
+  color: var(--text-muted);
+  font-size: 13px;
+}
+
+.about-page__section {
+  margin-bottom: 28px;
+  padding: 20px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface);
+}
+
+.about-page__section h2 {
+  margin: 0 0 14px;
+  font-size: 18px;
+}
+
+.about-page__groups {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+  gap: 20px;
+}
+
+.about-page__group h3 {
+  margin: 0 0 8px;
+  font-size: 14px;
+  color: var(--text-muted);
+}
+
+.about-page__group ul,
+.about-page__compat {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 13px;
+}
+
+.about-page__group li {
+  display: grid;
+  grid-template-columns: minmax(120px, 1fr) auto auto;
+  gap: 10px;
+  align-items: baseline;
+  padding-bottom: 6px;
+  border-bottom: 1px solid var(--border);
+}
+
+.about-page__group li > span {
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.about-page__license {
+  min-width: 72px;
+  text-align: right;
+}
+
+.about-page__compat li::before {
+  content: '•';
+  margin-right: 8px;
+  color: var(--accent);
+}
+
+.about-page__footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 16px;
+  color: var(--text-muted);
+  font-size: 12.5px;
+}
+
+.about-page__footer p {
+  flex-basis: 100%;
+  margin: 0;
+}
+
+.auth-about {
+  margin-top: 14px;
+  color: var(--text-muted);
+  font-size: 12.5px;
+  text-align: center;
+}
+
+/* --- 6.6: уведомление об обновлении -------------------------------------- */
+
+.update-notice {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 8px 16px;
+  border-bottom: 1px solid var(--border);
+  background: var(--surface-muted);
+  font-size: 12.5px;
+}
+
+.update-notice__actions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.update-notes {
+  max-height: 45vh;
+  margin: 0;
+  padding: 12px;
+  overflow: auto;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface-muted);
+  font:
+    12px/1.55 ui-monospace,
+    SFMono-Regular,
+    Menlo,
+    monospace;
+  white-space: pre-wrap;
+}

@@ -15,7 +15,11 @@ from sqlalchemy.pool import StaticPool
 def _settings(request: pytest.FixtureRequest) -> Settings:
     """Модули включаются непрямой параметризацией: `["pilot"]` → `pilot`."""
     enabled = getattr(request, "param", ())
-    return Settings(modules_enabled=",".join(enabled))
+    return Settings(
+        environment="test",
+        auth_allow_anonymous=True,
+        modules_enabled=",".join(enabled),
+    )
 
 
 @pytest.fixture
