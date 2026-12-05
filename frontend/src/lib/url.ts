@@ -22,10 +22,20 @@ export function isSafeUrl(url: string): boolean {
   return /^(https?:|mailto:)/i.test(trimmed);
 }
 
+/** Хосты из админ-настройки 4.10; `null` — использовать переменную сборки. */
+let runtimeImageHosts: string[] | null = null;
+
+export function setMarkdownImageHosts(hosts: string[] | null): void {
+  runtimeImageHosts = hosts === null ? null : hosts.map((host) => host.trim().toLowerCase());
+}
+
 /** Хосты, которым разрешено отдавать картинки в Markdown (через запятую). */
 export function markdownImageHosts(
   raw: string | undefined = import.meta.env['VITE_MARKDOWN_IMAGE_HOSTS'] as string | undefined,
 ): string[] {
+  if (runtimeImageHosts !== null) {
+    return runtimeImageHosts;
+  }
   return (raw ?? '')
     .split(',')
     .map((host) => host.trim().toLowerCase())

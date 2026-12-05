@@ -242,6 +242,111 @@ code {
   gap: var(--space-2);
 }
 
+/* Название схемы, метаданные и действия редактора живут в верхней полосе. */
+.app-topbar__diagram {
+  flex: 1;
+  min-width: 0;
+}
+
+.app-topbar__diagram-inner {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-width: 0;
+}
+
+.app-topbar__diagram-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  overflow: hidden;
+}
+
+.app-topbar__diagram-title {
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 340px;
+  margin: 0;
+  overflow: hidden;
+  font-size: 15px;
+  font-weight: 650;
+  letter-spacing: -0.01em;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.app-topbar__diagram .diagram-card__status {
+  flex: none;
+}
+
+.app-topbar__diagram-meta {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--text-subtle);
+  font-size: 11.5px;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.app-topbar__diagram-meta code {
+  font-size: 10.5px;
+}
+
+.app-topbar__diagram-actions {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 6px;
+  margin-inline-start: auto;
+}
+
+.app-topbar__icon-button {
+  min-height: 28px;
+  padding: 0 9px;
+  font-size: 13px;
+  line-height: 1;
+}
+
+.app-topbar__saved {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 999px;
+  background: var(--ok);
+}
+
+.app-shell--editor .app-topbar {
+  gap: 10px;
+  padding: 0 12px;
+}
+
+@media (max-width: 1180px) {
+  .app-topbar__diagram-meta {
+    display: none;
+  }
+}
+
+@media (max-width: 900px) {
+  .app-topbar__diagram-title {
+    max-width: 220px;
+  }
+}
+
+@media (max-width: 680px) {
+  .app-shell--editor .app-status {
+    display: none;
+  }
+
+  .app-topbar__diagram-title {
+    max-width: 140px;
+  }
+}
+
 .notifications {
   position: relative;
   display: flex;
@@ -530,6 +635,14 @@ code {
 .page-head__actions {
   display: flex;
   flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+/* Сохранение и экспорт перенесены из тулбара в шапку рядом с настройками. */
+.page-head__editor-actions,
+.page-head__save {
+  display: flex;
   align-items: center;
   gap: var(--space-2);
 }
@@ -1514,6 +1627,21 @@ code {
   height: 100%;
 }
 
+/* bpmn-js на время перетаскивания из палитры красит корневой SVG в светлый
+   цвет; на тёмном холсте это выглядело как «полотно светлеет». Фон даёт
+   контейнер, поэтому фон SVG всегда прозрачный. */
+.canvas__host .djs-container > svg {
+  background: transparent !important;
+}
+
+/* При перетаскивании bpmn-js добавляет `new-parent` и красит SVG в цвет
+   допустимого сброса. На тёмном холсте фильтр инвертирует эту заливку в
+   светлую, поэтому возвращаем прозрачность более специфичным правилом. */
+.canvas__host[data-canvas='dark'] .djs-container > svg.new-parent,
+.canvas__host[data-canvas='dark'] .djs-container > svg.djs-drag-active {
+  background: transparent !important;
+}
+
 .anchor-options {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -1931,10 +2059,6 @@ code {
   border-radius: 8px;
 }
 
-.editor-toolbar__section--end {
-  margin-inline-start: auto;
-}
-
 .editor-toolbar__count {
   min-width: 14px;
   margin-inline-start: 2px;
@@ -2145,6 +2269,37 @@ code {
   border-radius: var(--radius);
 }
 
+/* Панель можно скрыть кнопкой «Свойства» или крестиком; вместо неё остаётся
+   корешок у правого края холста. */
+.inspector:not(.inspector--open) {
+  display: none;
+}
+
+/* Корешок у верхнего правого края полотна, а не посреди холста. */
+.inspector-tab {
+  position: absolute;
+  z-index: 120;
+  top: 10px;
+  right: 0;
+  padding: 10px 4px;
+  border: 1px solid var(--border);
+  border-right: 0;
+  border-radius: var(--radius-sm) 0 0 var(--radius-sm);
+  background: var(--surface);
+  color: var(--text-muted);
+  writing-mode: vertical-rl;
+  font: inherit;
+  font-size: 11.5px;
+  letter-spacing: 0.06em;
+  cursor: pointer;
+}
+
+.inspector-tab:hover,
+.inspector-tab:focus-visible {
+  color: var(--accent);
+  border-color: var(--accent);
+}
+
 /* Прокручивается только содержимое: ручки ресайза остаются у границ панели. */
 .inspector__body {
   flex: 1;
@@ -2179,6 +2334,11 @@ code {
   position: relative;
 }
 
+/* В режиме перестановки место под ручку резервируется, а не наезжает на поле. */
+.inspector__field-block--reorder {
+  padding-right: 18px;
+}
+
 .inspector__field-block > .inspector__grip {
   position: absolute;
   top: 17px;
@@ -2195,8 +2355,7 @@ code {
   border: 0;
 }
 
-/* Ручки ресайза видны постоянно: полоска-«захват» у левой и нижней
-   границы подсказывает, что панель можно растянуть, а не только курсор. */
+/* Меняется только ширина: высота панели всегда занимает всё окно. */
 .inspector__resize--left {
   inset-block: 0;
   inset-inline-start: 0;
@@ -2204,75 +2363,30 @@ code {
   cursor: col-resize;
 }
 
-.inspector__resize--bottom {
-  inset-inline: 0;
-  inset-block-end: 0;
-  height: 10px;
-  cursor: row-resize;
-}
-
-.inspector__resize--left::after,
-.inspector__resize--bottom::after {
+.inspector__resize--left::after {
   content: '';
   position: absolute;
+  inset-block-start: 50%;
+  inset-inline-start: 3px;
+  width: 4px;
+  height: 48px;
   border-radius: 999px;
   background: var(--text-muted);
   opacity: 0.45;
+  transform: translateY(-50%);
   transition:
     background 120ms ease,
     opacity 120ms ease;
 }
 
-.inspector__resize--left::after {
-  inset-block-start: 50%;
-  inset-inline-start: 3px;
-  width: 4px;
-  height: 48px;
-  transform: translateY(-50%);
-}
-
-.inspector__resize--bottom::after {
-  inset-block-end: 3px;
-  inset-inline-start: 50%;
-  width: 48px;
-  height: 4px;
-  transform: translateX(-50%);
-}
-
-.inspector__resize--left:hover,
-.inspector__resize--right:hover,
-.inspector__resize--bottom:hover {
+.inspector__resize--left:hover {
   background: transparent;
 }
 
 .inspector__resize--left:hover::after,
-.inspector__resize--bottom:hover::after,
-.inspector__resize--left:focus-visible::after,
-.inspector__resize--bottom:focus-visible::after {
+.inspector__resize--left:focus-visible::after {
   background: var(--accent);
   opacity: 1;
-}
-
-.inspector__resize--corner {
-  right: 4px;
-  bottom: 4px;
-  width: 20px;
-  height: 20px;
-  padding: 0;
-  color: transparent;
-  background-color: var(--surface);
-  background-image: radial-gradient(var(--text-muted) 1px, transparent 1px);
-  background-size: 5px 5px;
-  background-position: center;
-  border: 1px solid var(--border);
-  border-radius: 4px;
-  cursor: nwse-resize;
-}
-
-.inspector__resize--corner:hover,
-.inspector__resize--corner:focus-visible {
-  border-color: var(--accent);
-  background-image: radial-gradient(var(--accent) 1px, transparent 1px);
 }
 
 .inspector__header {
@@ -2287,8 +2401,42 @@ code {
   margin: 0;
 }
 
+.inspector__header-actions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.inspector__mode {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--text-muted);
+  font: inherit;
+  font-size: 14px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.inspector__mode:hover,
+.inspector__mode:focus-visible {
+  color: var(--accent);
+}
+
+.inspector__mode--active {
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 14%, transparent);
+  color: var(--accent);
+}
+
 .inspector__close {
-  display: none;
+  display: inline-flex;
   padding: 0 2px;
   border: 0;
   background: transparent;
@@ -2472,11 +2620,6 @@ code {
     box-shadow: 0 18px 50px rgb(16 24 40 / 28%);
   }
 
-  .inspector:not(.inspector--open) {
-    display: none;
-  }
-
-  .inspector__close,
   .narrow-only {
     display: inline-flex;
     align-items: center;
@@ -2569,21 +2712,6 @@ code {
   filter: brightness(1.06);
 }
 
-.canvas-hint {
-  position: absolute;
-  z-index: 130;
-  inset-block-start: 8px;
-  inset-inline-end: 10px;
-  margin: 0;
-  padding: 3px 8px;
-  border-radius: 6px;
-  background: color-mix(in srgb, var(--surface) 82%, transparent);
-  border: 1px solid var(--border);
-  color: var(--text-muted);
-  font-size: 11.5px;
-  pointer-events: none;
-}
-
 /* Context pad bpmn-js по умолчанию остаётся светлым, а иконки наследуют
    светлый цвет текста приложения — в тёмной теме они сливаются с плитками. */
 :root[data-theme='dark'] .djs-context-pad .entry {
@@ -2594,13 +2722,6 @@ code {
 
 :root[data-theme='dark'] .djs-context-pad .entry:hover {
   background-color: var(--surface-muted);
-}
-
-/* bpmn-js рисует подписи событий/шлюзов отдельными фигурами: на тёмном холсте
-   тёмный текст пропадает, поэтому для них включаем светлый цвет. */
-:root[data-theme='dark'] .djs-shape[data-element-id$='_label'] .djs-label {
-  /* bpmn-js задаёт цвет подписи inline-стилем, поэтому нужен !important. */
-  fill: #e8edf4 !important;
 }
 
 /* Свёрнутая мини-карта дублирует кнопку тулбара и подписана по-английски. */
@@ -3432,6 +3553,16 @@ code {
   height: 100%;
 }
 
+/* Предпросмотр версии следует теме интерфейса: на тёмном фоне та же
+   инверсия, что и у рабочего холста, иначе светлая схема слепит. */
+:root[data-theme='dark'] .version-preview__canvas {
+  background: #080e17;
+}
+
+:root[data-theme='dark'] .version-preview__canvas .djs-container > svg {
+  filter: invert(1) hue-rotate(180deg) brightness(1.15) saturate(1.2);
+}
+
 .version-preview__footer {
   align-items: center;
   flex-wrap: wrap;
@@ -3742,11 +3873,79 @@ code {
 /* Фон холста хранится в документе (`bs:canvas`), чтобы схема
    открывалась в том же виде на другом компьютере. */
 .canvas__host[data-canvas='dark'] {
-  background: #0f172a;
+  /* Темнее, чем раньше: светлые после инверсии фигуры заметнее. */
+  background: #080e17;
 }
 
 .canvas__host[data-canvas='dark'] .djs-grid-line {
   stroke: rgb(148 163 184 / 22%);
+}
+
+/* Инверсия делает графику контрастной на тёмном холсте: белые заливки
+   становятся тёмными, чёрные обводки и подписи — светлыми. Фильтр висит на
+   SVG диаграммы, а палитра, context pad и оверлеи — это HTML, поэтому они
+   остаются читаемыми и не переворачиваются.
+   После чистой инверсии светлые заливки уходят почти в чёрный и сливаются с
+   фоном холста, поэтому контраст поджат: крайние тона стягиваются к середине и
+   заливки элементов читаются как отдельные плиты, а обводки и подписи остаются
+   светлыми. Насыщенность возвращает категориям цвет после инверсии. */
+.canvas__host[data-canvas='dark'] .djs-container > svg {
+  /* Не подмешиваем серый: инверсия делает заливки тёмными, а подписи и
+     обводки — светлыми. Так текст не теряет контраст, а фигуры читаются
+     по светлому контуру. */
+  filter: invert(1) hue-rotate(180deg) brightness(1.15) saturate(1.2);
+}
+
+/* Поле редактирования подписи — HTML-оверлей bpmn-js с белым фоном по
+   умолчанию. В тёмной теме текст наследовал светлый цвет и пропадал на белом;
+   делаем поле тёмным, как холст. */
+:root[data-theme='dark'] .djs-direct-editing-parent {
+  border-color: var(--border-strong) !important;
+  background-color: var(--surface) !important;
+  color: var(--text) !important;
+}
+
+:root[data-theme='dark'] .djs-direct-editing-content {
+  color: inherit !important;
+  caret-color: var(--text);
+}
+
+/* Палитра — это HTML bpmn-js, инверсия её не касается: переводим её на токены
+   тёмной темы, иначе на тёмном холсте остаётся белая плита. */
+:root[data-theme='dark'] .canvas__host .djs-parent {
+  /* Семантические токены bpmn-js: попапы «Сменить тип», поиск и прочие
+     штатные меню иначе остаются белыми на тёмной теме. */
+  --bio-surface: #111a27;
+  --bio-surface-overlay: #162130;
+  --bio-surface-subtle: #111a27;
+  --bio-surface-medium: #1f2d40;
+  --bio-surface-inverted: #eaf0f8;
+  --bio-text: #eaf0f8;
+  --bio-text-subtle: #9aabbf;
+  --bio-text-subtlest: #71839a;
+  --bio-border: #263548;
+  --bio-border-disabled: #35485f;
+  --bio-primary: #8aa8ff;
+  --bio-primary-surface: rgb(95 130 255 / 16%);
+  --bio-selected-surface: #1f2d40;
+  --bio-selected-text: #eaf0f8;
+  --bio-focus: #8aa8ff;
+  --bio-focus-surface: rgb(95 130 255 / 16%);
+  --bio-shadow: rgb(0 0 0 / 45%);
+  --palette-background-color: var(--surface);
+  --palette-border-color: var(--border);
+  --palette-entry-color: var(--text);
+  --palette-entry-hover-color: var(--accent);
+  --palette-entry-selected-color: var(--accent);
+  --palette-separator-color: var(--border);
+  --palette-toggle-hover-background-color: var(--surface-muted);
+}
+
+/* Инверсия делает SVG отдельным контекстом наложения, и HTML-оверлеи
+   (маркеры комментариев и ссылок) оказываются под диаграммой — их не видно и
+   не нажать. Поднимаем слой оверлеев над отфильтрованной графикой. */
+.canvas__host[data-canvas='dark'] .djs-overlay-container {
+  z-index: 1;
 }
 
 /* --- Комментарии на холсте (1.3.8) --- */
@@ -6273,10 +6472,692 @@ input[type='checkbox']:disabled {
 .problems-panel,
 .simulation-panel,
 .draft-banner,
-.canvas-hint,
 .context-menu,
 .replace-menu,
 .md-toolbar__menu,
 .md-toolbar__tooltip {
   border-radius: 0;
+}
+
+/* --- 4.9: публичный просмотр --------------------------------------------- */
+
+.public-view {
+  display: flex;
+  flex-direction: column;
+  min-height: 100vh;
+  background: var(--bg);
+  color: var(--text);
+}
+
+.public-view__header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 12px 20px;
+  border-bottom: 1px solid var(--border);
+  background: var(--surface);
+}
+
+.public-view__brand {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--text-muted);
+  font-size: 13px;
+}
+
+.public-view__title {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+  min-width: 0;
+}
+
+.public-view__title h1 {
+  max-width: 60vw;
+  overflow: hidden;
+  margin: 0;
+  font-size: 18px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.public-view__title span {
+  color: var(--text-muted);
+  font-size: 12px;
+}
+
+.public-view__body {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 8px;
+  min-height: 0;
+  padding: 16px 20px 20px;
+}
+
+.public-view__description {
+  max-width: 90ch;
+  margin: 0;
+  color: var(--text-muted);
+  font-size: 13px;
+}
+
+.public-view__password {
+  align-self: center;
+  width: min(640px, 100%);
+  margin: 8vh auto 0;
+  padding: 24px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--surface);
+}
+
+.public-view__password .settings-field {
+  flex-direction: column;
+  align-items: stretch;
+  margin: 14px 0;
+}
+
+.public-view__password .settings-field input {
+  width: 100%;
+}
+
+.public-view__canvas {
+  flex: 1;
+  min-height: 60vh;
+  position: relative;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: #ffffff;
+}
+
+.public-view__canvas .djs-container {
+  height: 100%;
+}
+
+:root[data-theme='dark'] .public-view__canvas {
+  background: var(--bg);
+}
+
+:root[data-theme='dark'] .public-view__canvas .djs-container > svg {
+  filter: invert(1) hue-rotate(180deg) brightness(1.15) saturate(1.2);
+}
+
+/* --- 4.9: диалог публичных ссылок ---------------------------------------- */
+
+.share-dialog {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.share-dialog__create {
+  display: flex;
+  align-items: flex-end;
+  gap: 10px;
+}
+
+.share-dialog__create .settings-field {
+  flex: 1;
+  flex-direction: column;
+  align-items: stretch;
+}
+
+.share-dialog__create--stacked {
+  flex-wrap: wrap;
+  align-items: flex-end;
+}
+
+.share-dialog__create--stacked .settings-field {
+  min-width: 180px;
+}
+
+.share-dialog__created {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 10px;
+  border: 1px solid var(--border-strong);
+  border-radius: 8px;
+  background: var(--surface-muted);
+  font-size: 12px;
+}
+
+.share-dialog__created code {
+  flex-basis: 100%;
+  overflow-wrap: anywhere;
+}
+
+.share-dialog__list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.share-dialog__item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
+
+.share-dialog__item--share {
+  align-items: flex-start;
+}
+
+.share-dialog__item--share > div:first-child {
+  flex: 1;
+  min-width: 0;
+}
+
+.share-dialog__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.share-dialog__label {
+  display: block;
+  font-weight: 600;
+}
+
+.share-dialog__url {
+  display: block;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  color: var(--accent, #2563eb);
+  font-size: 12px;
+}
+
+.share-dialog__meta {
+  display: block;
+  color: var(--text-muted);
+  font-size: 11.5px;
+}
+
+/* --- 4.10 и 4.12: админка ------------------------------------------------ */
+
+.admin-page {
+  max-width: 1180px;
+}
+
+.admin-tabs {
+  display: flex;
+  gap: 4px;
+  margin-bottom: 16px;
+  padding: 4px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface);
+}
+
+.admin-tabs__item {
+  padding: 8px 14px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--text-muted);
+  font: inherit;
+  cursor: pointer;
+}
+
+.admin-tabs__item:hover {
+  color: var(--text);
+}
+
+.admin-tabs__item.is-active {
+  background: var(--surface-strong);
+  color: var(--text);
+}
+
+.admin-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
+  gap: 16px;
+}
+
+.admin-card {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 16px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--surface);
+}
+
+.admin-card--wide {
+  grid-column: 1 / -1;
+}
+
+.admin-card .settings-field > input:not([type='checkbox']):not([type='number']) {
+  flex: 1;
+  min-width: 140px;
+  max-width: 320px;
+}
+
+.admin-actions {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.admin-headers {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+}
+
+.admin-headers div {
+  display: grid;
+  grid-template-columns: minmax(170px, 240px) 1fr;
+  gap: 10px;
+  padding: 6px 0;
+  border-bottom: 1px solid var(--border);
+}
+
+.admin-headers dt {
+  color: var(--text-muted);
+  font-size: 12px;
+}
+
+.admin-headers dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.admin-headers code {
+  font-size: 11.5px;
+}
+
+.admin-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.admin-search {
+  flex: 1;
+  min-width: 220px;
+}
+
+.admin-toolbar select,
+.admin-create select,
+.admin-add-row select,
+.admin-group-name {
+  min-height: 34px;
+  padding: 5px 8px;
+  border: 1px solid var(--border-strong);
+  border-radius: 7px;
+  background: var(--surface-raised);
+  color: var(--text);
+  font: inherit;
+}
+
+.admin-users {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.admin-user {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px;
+  border: 1px solid var(--border);
+  border-radius: 9px;
+}
+
+.admin-user:hover {
+  border-color: var(--border-strong);
+}
+
+.admin-user__avatar {
+  display: grid;
+  flex: 0 0 36px;
+  width: 36px;
+  height: 36px;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-weight: 700;
+}
+
+.admin-user__body {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.admin-user__body span {
+  overflow: hidden;
+  color: var(--text-muted);
+  font-size: 12px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.admin-user__groups {
+  color: var(--text-subtle) !important;
+}
+
+.admin-user__roles {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.admin-user__inactive {
+  color: var(--error);
+  font-size: 11px;
+}
+
+.admin-user__actions {
+  display: flex;
+  gap: 4px;
+}
+
+.admin-groups {
+  display: grid;
+  grid-template-columns: minmax(240px, 300px) minmax(0, 1fr);
+  gap: 16px;
+  align-items: start;
+}
+
+.admin-groups__tree,
+.admin-groups__detail {
+  min-width: 0;
+}
+
+.admin-group-tree {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 0;
+  list-style: none;
+}
+
+.admin-group-tree__item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 7px 9px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.admin-group-tree__item small {
+  margin-left: auto;
+  color: var(--text-muted);
+}
+
+.admin-group-tree__item:hover,
+.admin-group-tree__item.is-active {
+  background: var(--surface-strong);
+}
+
+.admin-create,
+.admin-add-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 10px;
+}
+
+.admin-create input {
+  flex: 1;
+  min-width: 120px;
+}
+
+.admin-group-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.admin-group-name {
+  flex: 1;
+  min-width: 180px;
+  font-size: 17px;
+  font-weight: 700;
+}
+
+.admin-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.admin-list li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 6px 8px;
+  border-bottom: 1px solid var(--border);
+}
+
+.admin-list small {
+  color: var(--text-muted);
+}
+
+@media (max-width: 860px) {
+  .admin-groups {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* --- 4.16–4.18: владелец, доступ, личные настройки ----------------------- */
+
+.owner-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 100%;
+  min-width: 0;
+  color: var(--text-muted);
+  font-size: 12px;
+}
+
+.owner-badge__avatar {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  color: #fff;
+  font-size: 10px;
+  font-weight: 650;
+  letter-spacing: 0.02em;
+}
+
+.owner-badge__name {
+  overflow: hidden;
+  color: var(--text);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.owner-badge__deleted {
+  flex: none;
+  padding: 0 5px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  color: var(--text-muted);
+  font-size: 10px;
+}
+
+.owner-badge--header .owner-badge__name {
+  max-width: 18ch;
+}
+
+.diagram-card__owner {
+  margin-top: 6px;
+  padding-top: 6px;
+  border-top: 1px dashed var(--border);
+}
+
+.diagram-card__access {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  z-index: 2;
+  padding: 3px 8px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--surface);
+  color: var(--text-muted);
+  font: inherit;
+  font-size: 11px;
+  cursor: pointer;
+}
+
+.diagram-card__access:hover {
+  border-color: var(--accent);
+  color: var(--text);
+}
+
+.ghost-button--tiny {
+  padding: 2px 7px;
+  font-size: 11px;
+}
+
+.dialog--wide {
+  width: min(760px, 100%);
+}
+
+.share-dialog__section {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding-top: 12px;
+  border-top: 1px solid var(--border);
+}
+
+.share-dialog__section:first-of-type {
+  padding-top: 0;
+  border-top: 0;
+}
+
+.share-dialog__create {
+  flex-wrap: wrap;
+  align-items: flex-end;
+}
+
+.share-dialog__create .settings-field {
+  flex: 1 1 260px;
+}
+
+.share-dialog__create .share-dialog__role {
+  flex: 0 0 150px;
+}
+
+.share-dialog__create .settings-field input,
+.share-dialog__create .settings-field select {
+  width: 100%;
+}
+
+.access-dialog__body {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.access-dialog__role {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 10px;
+}
+
+.access-dialog__role .settings-field {
+  flex: 0 1 180px;
+}
+
+.access-dialog__result {
+  padding: 10px 12px;
+  border: 1px solid var(--border-strong);
+  border-radius: 8px;
+  background: var(--surface-muted);
+  font-size: 12.5px;
+}
+
+.access-dialog__result.is-applied {
+  border-color: var(--accent);
+}
+
+.access-dialog__result p {
+  margin: 0 0 6px;
+}
+
+.access-dialog__items {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 0;
+  padding-left: 18px;
+}
+
+.access-dialog__items .is-error {
+  color: var(--danger, #c0392b);
+}
+
+/* 4.9/4.18: публичная страница. bpmn-js создаёт внутри контейнера собственный
+   слой `.bjs-container`; без абсолютного позиционирования его процентная
+   высота вычислялась от «неопределённой» высоты flex-элемента и диаграмма
+   получала крошечный вьюпорт — при перетаскивании она исчезала за его краем. */
+.public-view__canvas > .bjs-container {
+  position: absolute !important;
+  inset: 0;
+  width: 100% !important;
+  height: 100% !important;
+}
+
+.public-view__canvas .djs-container {
+  height: 100%;
+}
+
+.public-view__actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.public-view__actions .ghost-button {
+  white-space: nowrap;
+}
+
+.diagram-card:has(> .diagram-card__access) .diagram-card__arrow {
+  display: none;
+}
+
+.diagram-card:has(> .diagram-card__access) .diagram-card__top {
+  padding-right: 58px;
 }

@@ -11,7 +11,7 @@ import { getStoredUser } from '../lib/auth';
 import { formatCommentTime } from '../lib/comments';
 import { useNotificationsLive } from '../hooks/useLiveUpdates';
 
-/** Колокольчик уведомлений об упоминаниях и ответах в комментариях (4.5). */
+/** Колокольчик: комментарии (4.5) и события модулей (5.5.4). */
 export function NotificationsBell() {
   const user = getStoredUser();
   const userId = user?.id;
@@ -143,23 +143,63 @@ export function NotificationsBell() {
           ) : null}
 
           <div className="notifications__list">
-            {items.map((item) => (
-              <Link
-                key={item.id}
-                to={`/d/${item.diagram_id}`}
-                className={item.read_at ? 'notification' : 'notification notification--unread'}
-                onClick={() => void markRead(item)}
-              >
-                <span className="notification__kind">
-                  {item.kind === 'mention' ? 'Вас упомянули' : 'Новый ответ в ветке'}
-                </span>
-                <span className="notification__title">{item.diagram_title}</span>
-                <span className="notification__meta">
-                  {item.author_name ?? 'Коллега'} · {formatCommentTime(item.created_at)}
-                </span>
-                <span className="notification__body">{item.body}</span>
-              </Link>
-            ))}
+            {items.map((item) => {
+              const className = item.read_at ? 'notification' : 'notification notification--unread';
+              const content = (
+                <>
+                  <span className="notification__kind">
+                    {item.kind === 'mention'
+                      ? 'Вас упомянули'
+                      : item.kind === 'comment'
+                        ? 'Новый ответ в ветке'
+                        : `Событие модуля${item.module ? ` «${item.module}»` : ''}`}
+                  </span>
+                  <span className="notification__title">
+                    {item.title ?? item.diagram_title ?? 'Уведомление'}
+                  </span>
+                  <span className="notification__meta">
+                    {item.kind === 'module'
+                      ? formatCommentTime(item.created_at)
+                      : `${item.author_name ?? 'Коллега'} · ${formatCommentTime(item.created_at)}`}
+                  </span>
+                  <span className="notification__body">{item.body}</span>
+                </>
+              );
+              const onClick = () => void markRead(item);
+              if (item.url) {
+                const external = /^https?:\/\//.test(item.url);
+                return external ? (
+                  <a
+                    key={item.id}
+                    href={item.url}
+                    className={className}
+                    target="_blank"
+                    rel="noreferrer"
+                    onClick={onClick}
+                  >
+                    {content}
+                  </a>
+                ) : (
+                  <Link key={item.id} to={item.url} className={className} onClick={onClick}>
+                    {content}
+                  </Link>
+                );
+              }
+              return item.diagram_id ? (
+                <Link
+                  key={item.id}
+                  to={`/d/${item.diagram_id}`}
+                  className={className}
+                  onClick={onClick}
+                >
+                  {content}
+                </Link>
+              ) : (
+                <div key={item.id} className={className} onClick={onClick} role="presentation">
+                  {content}
+                </div>
+              );
+            })}
           </div>
         </section>
       ) : null}

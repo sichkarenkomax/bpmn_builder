@@ -1,8 +1,10 @@
 import { useEffect, useMemo, useRef, useState, type ChangeEvent, type DragEvent } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 
+import { BulkAccessDialog } from '../components/BulkAccessDialog';
 import { DiagramTypePicker } from '../components/DiagramTypePicker';
 import { FolderDialog } from '../components/FolderDialog';
+import { OwnerBadge } from '../components/OwnerBadge';
 import { SelectMenu } from '../components/SelectMenu';
 import { useDiagramList } from '../hooks/useDiagram';
 import {
@@ -29,6 +31,8 @@ import {
   type LibrarySort,
   type LibraryView,
 } from '../lib/library-view';
+import { getStoredUser } from '../lib/auth';
+import { syncPreferencesToAccount } from '../lib/preferences';
 
 const MAX_IMPORT_BYTES = 5 * 1024 * 1024;
 const TRASH_RETENTION_DAYS = 30;
@@ -105,8 +109,9 @@ function errorMessage(reason: unknown): string {
 export function DiagramListPage() {
   const navigate = useNavigate();
   const [trashed, setTrashed] = useState(false);
+  const [mine, setMine] = useState(false);
   const [reloadKey, setReloadKey] = useState(0);
-  const loadable = useDiagramList({ trashed, reloadKey });
+  const loadable = useDiagramList({ trashed, mine, reloadKey });
   const [importing, setImporting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const importInput = useRef<HTMLInputElement>(null);
@@ -126,6 +131,9 @@ export function DiagramListPage() {
   const [draggedDiagrams, setDraggedDiagrams] = useState<string[]>([]);
   const [draggedFolder, setDraggedFolder] = useState<string | null>(null);
   const [dropTarget, setDropTarget] = useState<string | null>(null);
+  const [accessIds, setAccessIds] = useState<string[] | null>(null);
+  const storedUser = getStoredUser();
+  const canManageAccess = storedUser === null || storedUser.is_admin;
 
   const allItems = loadable.state === 'ready' ? loadable.data.items : null;
   const items = useMemo(() => allItems ?? [], [allItems]);
@@ -180,6 +188,8 @@ export function DiagramListPage() {
 
   const updatePrefs = (patch: Partial<{ view: LibraryView; sort: LibrarySort }>) => {
     setPrefs((current) => saveLibraryPrefs({ ...current, ...patch }));
+    // 4.18: вид и сортировка принадлежат человеку, а не браузеру.
+    syncPreferencesToAccount();
   };
 
   const importBpmn = async (event: ChangeEvent<HTMLInputElement>) => {
@@ -524,6 +534,28 @@ export function DiagramListPage() {
               onChange={(event) => setQuery(event.target.value)}
             />
           </label>
+          {trashed ? null : (
+            <div className="library-toolbar__view" role="group" aria-label="Чьи схемы">
+              <button
+                type="button"
+                className={mine ? 'segmented' : 'segmented segmented--active'}
+                aria-pressed={!mine}
+                onClick={() => setMine(false)}
+                title="Все схемы"
+              >
+                Все
+              </button>
+              <button
+                type="button"
+                className={mine ? 'segmented segmented--active' : 'segmented'}
+                aria-pressed={mine}
+                onClick={() => setMine(true)}
+                title="Только мои схемы"
+              >
+                Мои
+              </button>
+            </div>
+          )}
           <div className="library-toolbar__sort">
             <span>Сортировка</span>
             <SelectMenu
@@ -598,6 +630,16 @@ export function DiagramListPage() {
               >
                 Перенести
               </button>
+              {canManageAccess ? (
+                <button
+                  type="button"
+                  className="ghost-button"
+                  disabled={bulkBusy}
+                  onClick={() => setAccessIds([...selected])}
+                >
+                  Доступ
+                </button>
+              ) : null}
               <button
                 type="button"
                 className="ghost-button ghost-button--danger"
@@ -663,6 +705,7 @@ export function DiagramListPage() {
                 <th scope="col">Папка</th>
                 <th scope="col">{trashed ? 'Удалена' : 'Изменена'}</th>
                 <th scope="col">Владелец</th>
+                <th scope="col">Доступ</th>
               </tr>
             </thead>
             <tbody>
@@ -679,7 +722,7 @@ export function DiagramListPage() {
                   onDragLeave={() => setDropTarget(null)}
                   onDrop={(event) => dropOnFolder(event, folder)}
                 >
-                  <td colSpan={multiSelect ? 7 : 6}>
+                  <td colSpan={multiSelect ? 8 : 7}>
                     <div className="diagram-table__folder">
                       <button
                         type="button"
@@ -768,7 +811,22 @@ export function DiagramListPage() {
                       ? `до ${trashDeadline(diagram.deleted_at)}`
                       : formatDate(diagram.updated_at)}
                   </td>
-                  <td>{diagram.owner_id ? diagram.owner_id.slice(0, 8) : '—'}</td>
+                  <td>
+                    <OwnerBadge name={diagram.owner_name} deleted={diagram.owner_deleted} />
+                  </td>
+                  <td>
+                    {trashed || !canManageAccess ? (
+                      '—'
+                    ) : (
+                      <button
+                        type="button"
+                        className="ghost-button ghost-button--tiny"
+                        onClick={() => setAccessIds([diagram.id])}
+                      >
+                        Доступ
+                      </button>
+                    )}
+                  </td>
                 </tr>
               ))}
             </tbody>
@@ -868,6 +926,9 @@ export function DiagramListPage() {
                       : 'Без папки'}
                   </span>
                 </footer>
+                <footer className="diagram-card__owner">
+                  <OwnerBadge name={diagram.owner_name} deleted={diagram.owner_deleted} />
+                </footer>
               </>
             );
             return (
@@ -905,11 +966,33 @@ export function DiagramListPage() {
                     {card}
                   </Link>
                 )}
+                {!trashed && canManageAccess && !multiSelect ? (
+                  <button
+                    type="button"
+                    className="diagram-card__access"
+                    title="Выдать доступ группе"
+                    onClick={(event) => {
+                      event.preventDefault();
+                      event.stopPropagation();
+                      setAccessIds([diagram.id]);
+                    }}
+                    draggable={false}
+                  >
+                    Доступ
+                  </button>
+                ) : null}
               </li>
             );
           })}
         </ul>
       ) : null}
+
+      <BulkAccessDialog
+        open={accessIds !== null}
+        diagramIds={accessIds ?? []}
+        onClose={() => setAccessIds(null)}
+        onApplied={reload}
+      />
 
       <FolderDialog
         open={folderDialog !== null}

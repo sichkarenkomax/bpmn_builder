@@ -9,7 +9,13 @@ from fastapi import HTTPException, status
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.db.models import Diagram, DiagramAcl
+from app.db.models import (
+    AccessGroupMember,
+    Diagram,
+    DiagramAcl,
+    Folder,
+    FolderGroupAccess,
+)
 
 Role = Literal["viewer", "commenter", "editor", "owner"]
 
@@ -49,6 +55,63 @@ def ensure_role(actual: Role | None, minimum: Role) -> None:
         )
 
 
+def _higher(first: Role | None, second: Role | None) -> Role | None:
+    if first is None:
+        return second
+    if second is None:
+        return first
+    return first if _RANK[first] >= _RANK[second] else second
+
+
+async def group_folder_roles(session: AsyncSession, principal: Principal) -> dict[str, Role]:
+    """Эффективные роли пользователя на папках через группы (4.12).
+
+    Грант на папку наследуется всеми вложенными папками; при нескольких
+    грантах побеждает старшая роль. Администратору карта не нужна: он и так
+    видит всё, поэтому возвращается пустой словарь.
+    """
+    if principal.is_admin:
+        return {}
+    group_ids = list(
+        (
+            await session.scalars(
+                select(AccessGroupMember.group_id).where(AccessGroupMember.user_id == principal.id)
+            )
+        ).all()
+    )
+    if not group_ids:
+        return {}
+    grants = (
+        await session.execute(
+            select(FolderGroupAccess.folder_id, FolderGroupAccess.role).where(
+                FolderGroupAccess.group_id.in_(group_ids)
+            )
+        )
+    ).all()
+    direct: dict[str, Role] = {}
+    for folder_id, role in grants:
+        if role not in _RANK:
+            continue
+        direct[folder_id] = _higher(direct.get(folder_id), role)  # type: ignore[arg-type]
+    if not direct:
+        return {}
+
+    folders = (await session.execute(select(Folder.id, Folder.parent_id))).all()
+    parents = {folder_id: parent_id for folder_id, parent_id in folders}
+    result: dict[str, Role] = {}
+    for folder_id in parents:
+        current: str | None = folder_id
+        role: Role | None = None
+        seen: set[str] = set()
+        while current is not None and current not in seen:
+            seen.add(current)
+            role = _higher(role, direct.get(current))
+            current = parents.get(current)
+        if role is not None:
+            result[folder_id] = role
+    return result
+
+
 async def diagram_role(
     session: AsyncSession, diagram: Diagram, principal: Principal
 ) -> Role | None:
@@ -67,9 +130,12 @@ async def diagram_role(
             DiagramAcl.user_id == principal.id,
         )
     )
-    if acl is None or acl.role not in _RANK:
-        return None
-    return acl.role
+    direct = acl.role if acl is not None and acl.role in _RANK else None
+    folder_role: Role | None = None
+    if diagram.folder_id:
+        roles = await group_folder_roles(session, principal)
+        folder_role = roles.get(diagram.folder_id)
+    return _higher(direct, folder_role)  # type: ignore[arg-type]
 
 
 async def ensure_diagram_access(
@@ -91,5 +157,6 @@ __all__ = [
     "diagram_role",
     "ensure_diagram_access",
     "ensure_role",
+    "group_folder_roles",
     "role_allows",
 ]

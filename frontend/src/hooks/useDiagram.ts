@@ -48,11 +48,12 @@ function useLoad<T>(
 export function useDiagramList(
   options: {
     trashed?: boolean;
+    mine?: boolean;
     reloadKey?: number;
   } = {},
 ): Loadable<DiagramList> {
-  const { trashed = false, reloadKey = 0 } = options;
-  return useLoad((signal) => fetchDiagrams(signal, { trashed }), [trashed, reloadKey]);
+  const { trashed = false, mine = false, reloadKey = 0 } = options;
+  return useLoad((signal) => fetchDiagrams(signal, { trashed, mine }), [trashed, mine, reloadKey]);
 }
 
 export function useDiagram(id: string | null): Loadable<{ meta: DiagramSummary; xml: string }> {

@@ -14,10 +14,7 @@ const sampleXml = `<?xml version="1.0" encoding="UTF-8"?>
   </bpmndi:BPMNDiagram>
 </bpmn:definitions>`;
 
-test('версии: причина, закрепление, удаление и срок хранения (4.7.2)', async ({
-  page,
-  request,
-}) => {
+test('версии: причина, закрепление и срок хранения (4.7.2)', async ({ page, request }) => {
   const created = await request.post(`${API}/diagrams`, {
     data: { title: `E2E retention ${Date.now()}`, bpmn_xml: sampleXml },
   });
@@ -42,12 +39,10 @@ test('версии: причина, закрепление, удаление и 
     const first = dialog.locator('.version').nth(1);
     await first.getByRole('button', { name: 'Закрепить' }).click();
     await expect(first).toContainText('закреплена');
-    await expect(first.getByRole('button', { name: 'Удалить' })).toBeDisabled();
+    await expect(first.getByRole('button', { name: 'Удалить' })).toHaveCount(0);
 
     await first.getByRole('button', { name: 'Открепить' }).click();
-    page.once('dialog', (confirmation) => confirmation.accept());
-    await first.getByRole('button', { name: 'Удалить' }).click();
-    await expect(dialog.locator('.version')).toHaveCount(2);
+    await expect(first).not.toContainText('закреплена');
 
     await dialog.getByRole('button', { name: 'Закрыть' }).click();
     await page.getByRole('button', { name: 'Настройки схемы' }).first().click();

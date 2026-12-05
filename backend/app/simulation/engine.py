@@ -101,7 +101,7 @@ class _Runner:
         self,
         document: BpmnDocument,
         variables: Mapping[str, VariableValue],
-        choices: Mapping[str, str],
+        choices: Mapping[str, str | list[str]],
         max_steps: int,
         manual_branches: bool = False,
         manual_cycles: int = 1,
@@ -149,9 +149,16 @@ class _Runner:
 
     def run(self) -> SimulationReport:
         starts = [node for node in self._document.nodes() if node.type is NodeType.START_EVENT]
-        starts = [node for node in starts if not self._incoming.get(node.id)]
+        # Одинокое стартовое событие без исходящего потока — не повод валить
+        # весь прогон: если есть рабочие старты, идём по ним, а тупик покажет
+        # именно тот путь, который действительно оборвался.
+        starts = [
+            node
+            for node in starts
+            if not self._incoming.get(node.id) and self._outgoing.get(node.id)
+        ]
         if not starts:
-            raise SimulationError("в схеме нет стартового события без входящих потоков")
+            raise SimulationError("в схеме нет стартового события с исходящим потоком")
         for node in starts:
             self._queue.append(_Token(node.id, self._next_token))
             self._next_token += 1
@@ -273,7 +280,13 @@ class _Runner:
             self._log(token, node, "completed", changed=changed)
 
         self._counts[node.id] += 1
-        if node.type is NodeType.END_EVENT:
+        outgoing = self._outgoing.get(node.id, [])
+        # Промежуточное событие-выброс без исходящего потока пользователи часто
+        # ставят последним элементом ветки. Считаем его завершением процесса,
+        # а не тупиком: иначе симуляция ищет поток у визуально конечного события.
+        if node.type is NodeType.END_EVENT or (
+            node.type is NodeType.INTERMEDIATE_THROW_EVENT and not outgoing
+        ):
             if token.scope is None:
                 self._completed += 1
             else:
@@ -283,13 +296,19 @@ class _Runner:
         for boundary in non_interrupting:
             self._trigger_boundary(token, boundary, fork=True)
 
-        outgoing = self._outgoing.get(node.id, [])
         if not outgoing:
             raise SimulationError(f"тупик: у {_labelled(node)} нет исходящего потока")
 
         chosen = self._choose_flows(node, outgoing)
-        for flow in chosen:
-            self._queue.append(_Token(flow.target_ref, token.token, flow.id, token.scope))
+        # Параллельный (и неявный) split раздваивает токен: каждой ветке нужен
+        # свой номер, иначе на холсте один кружок прыгает между ветками.
+        for offset, flow in enumerate(chosen):
+            number = token.token
+            if len(chosen) > 1 and offset > 0:
+                number = self._next_token
+                self._next_token += 1
+                self._started += 1
+            self._queue.append(_Token(flow.target_ref, number, flow.id, token.scope))
 
     # --- подпроцессы ------------------------------------------------------
 
@@ -592,11 +611,12 @@ class _Runner:
         if choice is not None and (
             not self._manual_branches or self._choice_uses[node.id] < self._manual_cycles
         ):
-            for flow in outgoing:
-                if flow.id == choice:
-                    self._choice_uses[node.id] += 1
-                    return [flow]
-            raise SimulationError(f"выбранный поток {choice!r} не исходит из {_labelled(node)}")
+            wanted = choice if isinstance(choice, list) else [choice]
+            selected = [flow for flow in outgoing if flow.id in wanted]
+            if not selected:
+                raise SimulationError(f"выбранный поток {choice!r} не исходит из {_labelled(node)}")
+            self._choice_uses[node.id] += 1
+            return selected
 
         # Ручной режим: на разветвлении останавливаемся до вычисления условий,
         # чтобы пользователь сам решил, какая ветка пойдёт. Параллельный шлюз
@@ -611,7 +631,12 @@ class _Runner:
             }
             and len(outgoing) > 1
         ):
-            self._demand_choice(node, outgoing, "manual")
+            self._demand_choice(
+                node,
+                outgoing,
+                "manual",
+                multiple=node.type is NodeType.INCLUSIVE_GATEWAY,
+            )
 
         if node.type is NodeType.EXCLUSIVE_GATEWAY:
             return self._single_branch(node, outgoing)
@@ -698,7 +723,10 @@ class _Runner:
         node: Node,
         outgoing: list[Flow],
         reason: SimulationDecisionReason,
+        *,
+        multiple: bool = False,
     ) -> NoReturn:
+        multiple = multiple or node.type is NodeType.INCLUSIVE_GATEWAY
         branches = [
             SimulationBranch(
                 flow_id=flow.id,
@@ -717,6 +745,7 @@ class _Runner:
                 node_name=node.name,
                 node_type=node.type,
                 reason=reason,
+                multiple=multiple,
                 branches=branches,
             )
         )

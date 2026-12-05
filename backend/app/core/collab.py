@@ -17,8 +17,10 @@ WebSocket, поэтому правки, сделанные во время ра�
 from __future__ import annotations
 
 import asyncio
+import base64
 import contextlib
 import hashlib
+import json
 import logging
 import uuid
 from datetime import UTC, datetime
@@ -27,11 +29,12 @@ from typing import Any, cast
 from lxml import etree
 from pycrdt import Doc, TransactionEvent, XmlElement, XmlFragment, XmlText
 from pycrdt.websocket import YRoom
+from redis.exceptions import RedisError
 from sqlalchemy import select
 
 from app.bpmn import BpmnError, parse_and_validate_bpmn
 from app.core.config import get_settings
-from app.core.db import get_session_factory
+from app.core.db import get_redis, get_session_factory
 from app.core.events import DIAGRAM_SAVED
 from app.core.events import publish as publish_event
 from app.core.presence import presence_hub
@@ -42,6 +45,19 @@ logger = logging.getLogger(__name__)
 #: Имя корневого общего типа в документе. Менять нельзя: у открытых вкладок
 #: документ уже создан с этим именем.
 FRAGMENT_NAME = "bpmn"
+
+#: XML-комментарии bpmn-js не держит в модели, поэтому в CRDT их хранит
+#: узел-маркер с текстом во вложенном `XmlText` (см. `frontend/src/lib/collab.ts`).
+COMMENT_TAG = "__bs_comment__"
+
+#: Один канал на диаграмму: обновления Yjs расходятся между инстансами.
+COLLAB_CHANNEL_PREFIX = "bpmn:studio:collab:"
+
+#: Ключ короткой блокировки первого заполнения комнаты из XML.
+_SEED_LOCK_PREFIX = "bpmn:studio:collab-seed:"
+
+#: Уникальный id процесса: свои сообщения из Redis не применяем повторно.
+_INSTANCE_ID = uuid.uuid4().hex
 
 #: Пауза после последней правки перед сохранением состояния и версии.
 FLUSH_DELAY = 0.8
@@ -55,6 +71,10 @@ _XML_DECLARATION = '<?xml version="1.0" encoding="UTF-8"?>\n'
 
 def _etag(xml: str) -> str:
     return hashlib.sha256(xml.encode("utf-8")).hexdigest()[:32]
+
+
+def _b64(value: bytes) -> str:
+    return base64.b64encode(value).decode("ascii")
 
 
 def _escape_text(value: str) -> str:
@@ -78,6 +98,8 @@ def _render(node: XmlElement | XmlText | XmlFragment) -> str:
     if isinstance(node, XmlText):
         return _escape_text(str(node))
     tag = node.tag
+    if tag == COMMENT_TAG:
+        return f"<!--{''.join(str(child) for child in node.children)}-->"
     if not tag:
         return ""
     attrs = "".join(f' {name}="{_escape_attribute(value)}"' for name, value in _attributes(node))
@@ -85,6 +107,10 @@ def _render(node: XmlElement | XmlText | XmlFragment) -> str:
         return f"<{tag}{attrs}/>"
     inner = "".join(_render(child) for child in node.children)
     return f"<{tag}{attrs}>{inner}</{tag}>"
+
+
+def _comment(text: str) -> XmlElement:
+    return XmlElement(COMMENT_TAG, {}, [XmlText(text)])
 
 
 def fragment_to_xml(fragment: XmlFragment) -> str | None:
@@ -124,7 +150,9 @@ def _convert(node: etree._Element, *, root: bool = False) -> XmlElement:
     if node.text and node.text.strip():
         contents.append(XmlText(node.text))
     for child in node:
-        if isinstance(child.tag, str):
+        if isinstance(child, etree._Comment):
+            contents.append(_comment(child.text or ""))
+        elif isinstance(child.tag, str):
             contents.append(_convert(child))
         if child.tail and child.tail.strip():
             contents.append(XmlText(child.tail))
@@ -277,6 +305,11 @@ class CollabRoom:
         self._flush_task: asyncio.Task[None] | None = None
         self._room_task: asyncio.Task[None] | None = None
         self._close_task: asyncio.Task[None] | None = None
+        self._redis_task: asyncio.Task[None] | None = None
+        self._stopping = False
+        self._applying_remote = False
+        #: Идентификатор процесса/комнаты в Redis; тесты могут подменить.
+        self._origin = _INSTANCE_ID
         self._last_xml: str | None = fragment_to_xml(self.fragment)
         self.ydoc.observe(self._on_update)
 
@@ -287,14 +320,92 @@ class CollabRoom:
     def _on_update(self, event: TransactionEvent) -> None:
         # Внутри callback нельзя читать документ: транзакция ещё открыта.
         if event.update:
+            if not self._applying_remote:
+                self._queue_broadcast(event.update)
             self._wake.set()
+
+    def _queue_broadcast(self, update: bytes) -> None:
+        """Передаёт локальное обновление другим инстансам, не блокируя транзакцию."""
+        with contextlib.suppress(RuntimeError):  # нет запущенного цикла (тесты)
+            asyncio.create_task(self._publish({"type": "update", "update": _b64(update)}))
+
+    async def _publish(self, message: dict[str, Any]) -> None:
+        payload = json.dumps({"origin": self._origin, **message}, separators=(",", ":"))
+        try:
+            await asyncio.wait_for(
+                get_redis().publish(COLLAB_CHANNEL_PREFIX + self.diagram_id, payload),
+                timeout=1.0,
+            )
+        except (RedisError, OSError, TimeoutError):
+            logger.debug("collab: Redis недоступен, обновление остаётся локальным")
+
+    async def _listen_redis(self) -> None:
+        """Применяет обновления соседних процессов и отдаёт им своё состояние."""
+        channel = COLLAB_CHANNEL_PREFIX + self.diagram_id
+        pubsub = None
+        try:
+            pubsub = get_redis().pubsub()
+            await asyncio.wait_for(pubsub.subscribe(channel), timeout=1.0)
+            await self._publish({"type": "hello"})
+            while not self._stopping:
+                message = await asyncio.wait_for(
+                    pubsub.get_message(ignore_subscribe_messages=True, timeout=1.0),
+                    timeout=2.0,
+                )
+                if not message or message.get("type") != "message":
+                    continue
+                try:
+                    payload = json.loads(message["data"])
+                except (TypeError, ValueError):
+                    continue
+                if payload.get("origin") == self._origin:
+                    continue
+                kind = payload.get("type")
+                if kind == "hello":
+                    state = self.ydoc.get_update()
+                    await self._publish({"type": "state", "update": _b64(state)})
+                elif kind in {"update", "state"}:
+                    await self._apply_remote(payload.get("update"))
+        except (RedisError, OSError, TimeoutError):
+            logger.debug("collab: межпроцессная синхронизация недоступна")
+        except asyncio.CancelledError:
+            raise
+        finally:
+            if pubsub is not None:
+                try:
+                    await pubsub.unsubscribe(channel)
+                    await pubsub.aclose()
+                except (RedisError, OSError):
+                    pass
+
+    async def _apply_remote(self, encoded: Any) -> None:
+        if not isinstance(encoded, str):
+            return
+        try:
+            update = base64.b64decode(encoded, validate=True)
+        except (ValueError, TypeError):
+            return
+        self._applying_remote = True
+        try:
+            self.ydoc.apply_update(update)
+        except Exception:  # noqa: BLE001 - чужое битое обновление не должно ронять комнату
+            logger.warning("collab: пропущено битое обновление Redis", exc_info=True)
+        finally:
+            self._applying_remote = False
 
     async def start(self) -> None:
         self._room_task = asyncio.create_task(self.room.start())
         await self.room.started.wait()
         self._flush_task = asyncio.create_task(self._flush_loop())
+        self._redis_task = asyncio.create_task(self._listen_redis())
 
     async def stop(self) -> None:
+        self._stopping = True
+        if self._redis_task is not None:
+            self._redis_task.cancel()
+            with contextlib.suppress(asyncio.CancelledError):
+                await self._redis_task
+            self._redis_task = None
         for task in self._checkpoint_tasks.values():
             task.cancel()
         if self._checkpoint_tasks:
@@ -444,8 +555,8 @@ class CollabHub:
                 room = CollabRoom(diagram_id, state)
                 if fragment_to_xml(room.fragment) is None:
                     xml = await _load_current_xml(diagram_id)
-                    if xml is not None and seed_fragment_from_xml(room.fragment, xml):
-                        room._last_xml = fragment_to_xml(room.fragment)
+                    if xml is not None:
+                        await self._seed(diagram_id, room, xml)
                 await room.start()
                 self._rooms[diagram_id] = room
             if room._close_task is not None:
@@ -457,6 +568,43 @@ class CollabHub:
             # Пользователь вернулся в другой вкладке до истечения задержки.
             room.cancel_checkpoint(user_id)
             return room, connection_id
+
+    async def _seed(self, diagram_id: str, room: CollabRoom, xml: str) -> None:
+        """Заполняет пустую комнату ровно один раз на все процессы.
+
+        Без блокировки два инстанса, принявшие первых участников одновременно,
+        вставили бы два независимых корневых `definitions`. Проигравший ждёт,
+        пока победитель сохранит состояние, и загружает его.
+        """
+        key = _SEED_LOCK_PREFIX + diagram_id
+        acquired = True
+        try:
+            acquired = bool(
+                await asyncio.wait_for(
+                    get_redis().set(key, _INSTANCE_ID, nx=True, ex=10), timeout=1.0
+                )
+            )
+        except (RedisError, OSError, TimeoutError):
+            # Redis не поднят: работаем как один процесс.
+            acquired = True
+
+        if not acquired:
+            for _ in range(20):
+                await asyncio.sleep(0.05)
+                state = await _load_state(diagram_id)
+                if state:
+                    room.ydoc.apply_update(state)
+                    room._last_xml = fragment_to_xml(room.fragment)
+                    return
+            acquired = True
+
+        try:
+            if seed_fragment_from_xml(room.fragment, xml):
+                room._last_xml = fragment_to_xml(room.fragment)
+                await room.flush()
+        finally:
+            with contextlib.suppress(RedisError, OSError):
+                await get_redis().delete(key)
 
     async def leave(self, room: CollabRoom, connection_id: str) -> None:
         async with self._lock:

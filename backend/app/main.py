@@ -10,23 +10,29 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from app.api.routes import (
     acl,
+    admin,
     attachments,
     auth,
+    bulk_access,
     collab,
     comments,
     diagrams,
+    directory,
     exports,
     folders,
     health,
     live,
     modules,
+    notations,
     notifications,
     presence,
+    shares,
     simulation,
 )
+from app.api.routes import settings as settings_routes
 from app.core.collab import collab_hub
 from app.core.config import Settings, get_settings
-from app.core.db import dispose_engine
+from app.core.db import dispose_engine, get_session_factory
 from app.core.middleware import (
     BodySizeLimitMiddleware,
     RateLimitMiddleware,
@@ -34,13 +40,19 @@ from app.core.middleware import (
     SecurityHeadersMiddleware,
 )
 from app.core.presence import presence_hub
+from app.core.security_settings import SecurityPolicy, load_security_policy
 from app.core.version_retention import retention_loop
 from app.export.jobs import export_jobs
 from app.modules import load_modules
 
 
 @asynccontextmanager
-async def lifespan(_: FastAPI) -> AsyncIterator[None]:
+async def lifespan(app: FastAPI) -> AsyncIterator[None]:
+    # Административная политика 4.10 живёт в БД; без неё middleware
+    # использует значения окружения. Недоступная БД не мешает старту.
+    with contextlib.suppress(Exception):
+        async with get_session_factory()() as session:
+            app.state.security_policy = await load_security_policy(session, app.state.settings)
     retention_task = asyncio.create_task(retention_loop())
     try:
         yield
@@ -69,13 +81,14 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         lifespan=lifespan,
     )
     app.state.settings = settings
+    app.state.security_policy = SecurityPolicy.from_settings(settings)
     app.add_middleware(
         RequestTimeoutMiddleware,
-        seconds=settings.request_timeout_seconds,
+        seconds=lambda: app.state.security_policy.request_timeout_seconds,
     )
     app.add_middleware(
         BodySizeLimitMiddleware,
-        limit=settings.max_request_body_bytes,
+        limit=lambda: app.state.security_policy.max_request_body_bytes,
     )
     app.add_middleware(
         RateLimitMiddleware,
@@ -83,10 +96,12 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         write_per_minute=settings.rate_limit_write_per_minute,
         trust_proxy=settings.trust_proxy_headers,
         enabled=settings.rate_limit_enabled,
+        policy=lambda: app.state.security_policy,
     )
     app.add_middleware(
         SecurityHeadersMiddleware,
         hsts=settings.environment == "production",
+        policy=lambda: app.state.security_policy,
     )
     app.add_middleware(
         CORSMiddleware,
@@ -101,9 +116,16 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(attachments.router, prefix=settings.api_prefix)
     app.include_router(folders.router, prefix=settings.api_prefix)
     app.include_router(acl.router, prefix=settings.api_prefix)
+    app.include_router(bulk_access.router, prefix=settings.api_prefix)
     app.include_router(comments.router, prefix=settings.api_prefix)
     app.include_router(comments.subscriptions_router, prefix=settings.api_prefix)
+    app.include_router(directory.router, prefix=settings.api_prefix)
+    app.include_router(notations.router, prefix=settings.api_prefix)
     app.include_router(notifications.router, prefix=settings.api_prefix)
+    app.include_router(admin.router, prefix=settings.api_prefix)
+    app.include_router(settings_routes.router, prefix=settings.api_prefix)
+    app.include_router(shares.router, prefix=settings.api_prefix)
+    app.include_router(shares.public_router, prefix=settings.api_prefix)
     app.include_router(exports.router, prefix=settings.api_prefix)
     app.include_router(simulation.router, prefix=settings.api_prefix)
     app.include_router(presence.router, prefix=settings.api_prefix)

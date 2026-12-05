@@ -8,8 +8,8 @@ export type PropertiesFieldId = 'name' | 'id' | 'type' | 'documentation';
 export type PropertiesLayout = {
   sections: PropertiesSectionId[];
   fields: PropertiesFieldId[];
+  /** Ширина панели; высота всегда на всю доступную высоту окна. */
   width?: number;
-  height?: number;
 };
 
 export const PROPERTIES_SECTIONS: { id: PropertiesSectionId; label: string }[] = [
@@ -32,7 +32,6 @@ export const PROPERTIES_FIELDS: { id: PropertiesFieldId; label: string }[] = [
 
 export const MIN_PROPERTIES_WIDTH = 240;
 export const MAX_PROPERTIES_WIDTH = 520;
-export const MIN_PROPERTIES_HEIGHT = 320;
 
 const STORAGE_KEY = 'bpmn-studio.properties-layout.v1';
 
@@ -88,12 +87,10 @@ export function normalizePropertiesLayout(raw: unknown): PropertiesLayout {
     DEFAULT_PROPERTIES_LAYOUT.fields,
   );
   const width = clamp(record.width, MIN_PROPERTIES_WIDTH, MAX_PROPERTIES_WIDTH);
-  const height = clamp(record.height, MIN_PROPERTIES_HEIGHT, Number.MAX_SAFE_INTEGER);
   return {
     sections,
     fields,
     ...(width === undefined ? {} : { width }),
-    ...(height === undefined ? {} : { height }),
   };
 }
 

@@ -39,6 +39,76 @@ def engine(tmp_path: Any) -> Iterator[Any]:
     yield create_async_engine(f"sqlite+aiosqlite:///{tmp_path / 'versions.db'}")
 
 
+def test_xml_comments_survive_crdt() -> None:
+    xml = XML.replace(
+        "  <bpmn:process",
+        "  <!-- процесс продаж -->\n  <bpmn:process",
+    ).replace(
+        "  </bpmn:process>",
+        "    <!-- конец процесса -->\n  </bpmn:process>",
+    )
+    doc = Doc()
+    fragment = doc.get("bpmn", type=XmlFragment)
+
+    assert seed_fragment_from_xml(fragment, xml)
+    result = fragment_to_xml(fragment)
+
+    assert result is not None
+    assert "<!-- процесс продаж -->" in result
+    assert "<!-- конец процесса -->" in result
+    assert result.count("процесс продаж") == 1
+
+
+@pytest.mark.asyncio
+async def test_collab_rooms_sync_through_redis(monkeypatch: pytest.MonkeyPatch) -> None:
+    import app.core.collab as collab
+    from fakeredis import FakeServer
+    from fakeredis.aioredis import FakeRedis
+
+    server = FakeServer()
+    redis = FakeRedis(server=server, decode_responses=True)
+    monkeypatch.setattr(collab, "get_redis", lambda: redis)
+
+    async def no_state(*args: Any, **kwargs: Any) -> None:
+        return None
+
+    async def no_working(*args: Any, **kwargs: Any) -> bool:
+        return True
+
+    monkeypatch.setattr(collab, "_store_state", no_state)
+    monkeypatch.setattr(collab, "_store_working", no_working)
+
+    doc = Doc()
+    fragment = doc.get("bpmn", type=XmlFragment)
+    assert seed_fragment_from_xml(fragment, XML)
+    state = doc.get_update()
+
+    first = collab.CollabRoom("shared", state)
+    second = collab.CollabRoom("shared", state)
+    first._origin = "instance-a"
+    second._origin = "instance-b"
+    await first.start()
+    await second.start()
+    try:
+        await asyncio.sleep(0.5)
+        definitions = first.fragment.children[0]
+        assert isinstance(definitions, XmlElement)
+        process = next(child for child in definitions.children if child.tag == "bpmn:process")
+        task = next(child for child in process.children if child.tag == "bpmn:userTask")
+        task.attributes["name"] = "Синхронно"
+
+        deadline = asyncio.get_running_loop().time() + 3.0
+        remote = fragment_to_xml(second.fragment) or ""
+        while "Синхронно" not in remote and asyncio.get_running_loop().time() < deadline:
+            await asyncio.sleep(0.05)
+            remote = fragment_to_xml(second.fragment) or ""
+        assert "Синхронно" in remote
+    finally:
+        await first.stop()
+        await second.stop()
+        await redis.aclose()
+
+
 def test_diff_reports_added_removed_and_changed_fields() -> None:
     diff = diff_versions(XML, CHANGED, base_id="old", target_id="new")
 

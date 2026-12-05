@@ -224,7 +224,7 @@ async def test_manual_version_creates_checkpoint(db_client: AsyncClient, sample_
     assert len(versions) == 2
 
 
-async def test_version_metadata_pin_and_delete(db_client: AsyncClient, sample_xml: str) -> None:
+async def test_version_metadata_and_pin(db_client: AsyncClient, sample_xml: str) -> None:
     diagram = await _create(db_client, "Метаданные", sample_xml)
     created = await db_client.post(
         f"{API}/diagrams/{diagram['id']}/versions", json={"message": "Для аудита"}
@@ -237,10 +237,6 @@ async def test_version_metadata_pin_and_delete(db_client: AsyncClient, sample_xm
     initial = (await db_client.get(f"{API}/diagrams/{diagram['id']}/versions")).json()[-1]
     assert initial["reason"] == "initial"
 
-    current = await db_client.delete(f"{API}/diagrams/{diagram['id']}/versions/{version['id']}")
-    assert current.status_code == 409
-    assert current.json()["detail"]["code"] == "CurrentVersion"
-
     second = await db_client.post(
         f"{API}/diagrams/{diagram['id']}/versions", json={"message": "Вторая"}
     )
@@ -251,15 +247,15 @@ async def test_version_metadata_pin_and_delete(db_client: AsyncClient, sample_xm
     assert pinned.status_code == 200, pinned.text
     assert pinned.json()["pinned"] is True
 
-    blocked = await db_client.delete(f"{API}/diagrams/{diagram['id']}/versions/{version['id']}")
-    assert blocked.status_code == 409
-    assert blocked.json()["detail"]["code"] == "PinnedVersion"
-
-    await db_client.patch(
+    unpinned = await db_client.patch(
         f"{API}/diagrams/{diagram['id']}/versions/{version['id']}", json={"pinned": False}
     )
-    deleted = await db_client.delete(f"{API}/diagrams/{diagram['id']}/versions/{version['id']}")
-    assert deleted.status_code == 204
+    assert unpinned.status_code == 200
+    assert unpinned.json()["pinned"] is False
+
+    # Ручного удаления нет: версии чистит только retention.
+    removed = await db_client.delete(f"{API}/diagrams/{diagram['id']}/versions/{version['id']}")
+    assert removed.status_code == 405
 
 
 async def test_version_preview_returns_xml_without_restore(

@@ -24,6 +24,7 @@ import {
   type ResizeDefaults,
 } from '../lib/resize-defaults';
 import { loadShortcuts, saveShortcuts, type ShortcutMap } from '../lib/shortcuts';
+import { syncPreferencesToAccount } from '../lib/preferences';
 import { loadSimulationManual, saveSimulationManual } from '../lib/simulation-settings';
 import { loadTypePaletteEnabled, saveTypePaletteEnabled } from '../lib/type-palette';
 import {
@@ -91,6 +92,9 @@ export function SettingsPage() {
 
   const flashSaved = () => {
     setSaved(true);
+    // 4.18: личные предпочтения уезжают в учётную запись, а не остаются
+    // только в localStorage этого браузера.
+    syncPreferencesToAccount();
     window.setTimeout(() => setSaved(false), 1800);
   };
 

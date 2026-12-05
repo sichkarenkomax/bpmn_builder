@@ -36,7 +36,9 @@ test('ссылка на элементе и вложения схемы (4.8)', 
     const task = page.locator('[data-element-id="Task_1"]').first();
     await expect(task).toBeVisible();
     await task.click();
-    await page.getByRole('button', { name: 'Свойства', exact: true }).click();
+    if (!(await page.locator('.inspector').isVisible())) {
+      await page.getByRole('button', { name: 'Свойства', exact: true }).click();
+    }
 
     const linkInput = page.getByRole('textbox', { name: 'Ссылка', exact: true });
     await linkInput.fill('https://example.com/spec');

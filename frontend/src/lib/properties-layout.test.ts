@@ -41,15 +41,14 @@ describe('раскладка свойств', () => {
     expect(layout.width).toBeUndefined();
   });
 
-  it('ограничивает размер панели и переживает сохранение', () => {
+  it('ограничивает ширину панели и переживает сохранение', () => {
     const saved = savePropertiesLayout({
       sections: ['attributes', 'element'],
       fields: ['name'],
       width: 9999,
-      height: 10,
     });
     expect(saved.width).toBe(520);
-    expect(saved.height).toBe(320);
+    expect(saved).not.toHaveProperty('height');
     expect(loadPropertiesLayout()).toEqual(saved);
   });
 

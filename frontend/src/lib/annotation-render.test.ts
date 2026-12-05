@@ -1,51 +1,69 @@
 import { describe, expect, it } from 'vitest';
 
-import { MARKDOWN_FRAME_ATTR, renderAnnotationMarkdown } from './annotation-render';
+import { renderAnnotationMarkdown } from './annotation-render';
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
 
-function makeAnnotation(): { gfx: SVGGElement; bracket: SVGPathElement } {
+function makeAnnotation(): {
+  gfx: SVGGElement;
+  bracket: SVGPathElement;
+  label: SVGTextElement;
+} {
   const gfx = document.createElementNS(SVG_NS, 'g') as SVGGElement;
   const visual = document.createElementNS(SVG_NS, 'g');
   visual.setAttribute('class', 'djs-visual');
-  visual.append(document.createElementNS(SVG_NS, 'rect'), document.createElementNS(SVG_NS, 'path'));
+  const label = document.createElementNS(SVG_NS, 'text') as SVGTextElement;
+  label.setAttribute('class', 'djs-label');
+  visual.append(
+    document.createElementNS(SVG_NS, 'rect'),
+    document.createElementNS(SVG_NS, 'path'),
+    label,
+  );
   gfx.append(visual);
-  return { gfx, bracket: visual.querySelector('path') as SVGPathElement };
+  return {
+    gfx,
+    bracket: visual.querySelector('path') as SVGPathElement,
+    label,
+  };
 }
 
 const BOUNDS = { x: 10, y: 20, width: 200, height: 100 };
 
 describe('renderAnnotationMarkdown', () => {
-  it('рисует Markdown в сплошной скруглённой рамке вместо скобки комментария', () => {
-    const { gfx, bracket } = makeAnnotation();
+  it('оставляет квадратную скобку нотации и рисует текст правее неё', () => {
+    const { gfx, bracket, label } = makeAnnotation();
 
     renderAnnotationMarkdown(gfx, '**Важно**', BOUNDS);
 
-    const frame = gfx.querySelector<SVGRectElement>(`[${MARKDOWN_FRAME_ATTR}]`);
-    expect(frame).not.toBeNull();
-    expect(frame?.getAttribute('rx')).toBe('8');
-    expect(frame?.getAttribute('width')).toBe('200');
-    expect(frame?.getAttribute('height')).toBe('100');
-    expect(bracket.style.display).toBe('none');
+    expect(bracket.style.display).toBe('');
+    expect(label.style.display).toBe('none');
+    expect(gfx.querySelector('rect')).not.toBeNull();
+    const text = gfx.querySelector<SVGTextElement>('text[data-bs-markdown]');
+    expect(text).not.toBeNull();
+    expect(text?.getAttribute('x')).toBe('8');
+    expect(text?.textContent).toBe('Важно');
+    // Сплошной рамки заметки больше нет — только скобка bpmn-js.
+    expect(gfx.querySelectorAll('.djs-visual > rect')).toHaveLength(1);
   });
 
-  it('оставляет рамку заметки даже у пустой заметки', () => {
-    const { gfx, bracket } = makeAnnotation();
-    renderAnnotationMarkdown(gfx, 'Текст', BOUNDS);
+  it('перерисовывает Markdown без накопления узлов', () => {
+    const { gfx } = makeAnnotation();
 
+    renderAnnotationMarkdown(gfx, 'Текст', BOUNDS);
     renderAnnotationMarkdown(gfx, '', BOUNDS);
 
-    expect(gfx.querySelector(`[${MARKDOWN_FRAME_ATTR}]`)).not.toBeNull();
-    expect(bracket.style.display).toBe('none');
+    expect(gfx.querySelector('text[data-bs-markdown]')).toBeNull();
+    expect(gfx.querySelectorAll('.djs-visual > rect')).toHaveLength(1);
   });
 
-  it('без bounds возвращает штатный вид, чтобы не рисовать рамку поверх ничего', () => {
-    const { gfx, bracket } = makeAnnotation();
+  it('без bounds возвращает штатную подпись', () => {
+    const { gfx, bracket, label } = makeAnnotation();
     renderAnnotationMarkdown(gfx, 'Текст', BOUNDS);
 
     renderAnnotationMarkdown(gfx, 'Текст', undefined);
 
-    expect(gfx.querySelector(`[${MARKDOWN_FRAME_ATTR}]`)).toBeNull();
+    expect(gfx.querySelector('text[data-bs-markdown]')).toBeNull();
     expect(bracket.style.display).toBe('');
+    expect(label.style.display).toBe('');
   });
 });

@@ -61,6 +61,14 @@ function stackFor(scope: string): Map<string, StackEntry> {
   return stack;
 }
 
+const stackListeners = new Map<string, Set<() => void>>();
+
+function notifyStack(scope: string): void {
+  for (const listener of stackListeners.get(scope) ?? []) {
+    listener();
+  }
+}
+
 function nextStackTop(scope: string, name: string): number {
   const stack = stackFor(scope);
   const existing = stack.get(name);
@@ -95,6 +103,21 @@ export function usePanelDrag(name: string, scope: string, auto: boolean) {
   const dragRef = useRef<DragState | null>(null);
   const resizeRef = useRef<ResizeState | null>(null);
 
+  // Соседи пересчитывают позицию, когда панель меняет высоту (например,
+  // подгрузился шрифт или появился блок результата).
+  useEffect(() => {
+    const listeners = stackListeners.get(scope) ?? new Set<() => void>();
+    const update = () => setStackTop(nextStackTop(scope, name));
+    listeners.add(update);
+    stackListeners.set(scope, listeners);
+    return () => {
+      listeners.delete(update);
+      if (listeners.size === 0) {
+        stackListeners.delete(scope);
+      }
+    };
+  }, [name, scope]);
+
   const updateLayout = (patch: Partial<PanelLayout>) => {
     const next = { ...layoutRef.current, ...patch };
     layoutRef.current = next;
@@ -126,11 +149,28 @@ export function usePanelDrag(name: string, scope: string, auto: boolean) {
       stack.set(name, { top, height: node.getBoundingClientRect().height });
     }
     setStackTop(top);
+
+    const entry = stack.get(name);
+    const observer = new ResizeObserver(() => {
+      if (!entry) {
+        return;
+      }
+      const height = node.getBoundingClientRect().height;
+      if (Math.abs(entry.height - height) < 0.5) {
+        return;
+      }
+      entry.height = height;
+      notifyStack(scope);
+    });
+    observer.observe(node);
+
     return () => {
+      observer.disconnect();
       stack.delete(name);
       if (stack.size === 0) {
         stacks.delete(scope);
       }
+      notifyStack(scope);
     };
   }, [auto, name, scope]);
 

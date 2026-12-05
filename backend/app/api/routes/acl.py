@@ -53,7 +53,15 @@ async def grant_access(
     diagram = await session.get(Diagram, diagram_id)
     if diagram is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="диаграмма не найдена")
-    user = await session.scalar(select(User).where(User.email == payload.email.strip().lower()))
+    if payload.user_id:
+        user = await session.get(User, payload.user_id)
+    elif payload.email:
+        user = await session.scalar(select(User).where(User.email == payload.email.strip().lower()))
+    else:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail={"code": "UserRequired", "message": "выберите пользователя"},
+        )
     if user is None:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,

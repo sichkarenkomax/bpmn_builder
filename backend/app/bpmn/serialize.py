@@ -25,6 +25,7 @@ from app.bpmn.model import (
     MessageDefinition,
     Node,
     NodeType,
+    Participant,
     Process,
 )
 from app.bpmn.namespaces import BPMN, BPMNDI, DC, DI, NSMAP, q
@@ -124,6 +125,25 @@ def create_empty_document(name: str = "Новый процесс") -> BpmnDocume
         id="Definitions_1",
         target_namespace="http://bpmn-studio.dev/schema",
         processes=[process],
+    )
+
+
+def create_empty_choreography(name: str = "Новая хореография") -> BpmnDocument:
+    """Пустая хореография с двумя участниками (5.6.1)."""
+    choreography = Choreography(
+        id="Choreography_1",
+        name=name,
+        participants=[
+            Participant(id="Participant_1", name="Участник 1"),
+            Participant(id="Participant_2", name="Участник 2"),
+        ],
+        plane_id="BPMNPlane_1",
+        diagram_id="BPMNDiagram_1",
+    )
+    return BpmnDocument(
+        id="Definitions_1",
+        target_namespace="http://bpmn-studio.dev/schema",
+        choreographies=[choreography],
     )
 
 

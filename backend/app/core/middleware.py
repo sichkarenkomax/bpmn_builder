@@ -15,15 +15,24 @@ from starlette.middleware.base import BaseHTTPMiddleware
 from starlette.responses import JSONResponse, Response
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
+from app.core.security_settings import SecurityPolicy
+
 _WRITE_METHODS = {"POST", "PUT", "PATCH", "DELETE"}
 
 
 class SecurityHeadersMiddleware:
     """Добавляет заголовки, которые не должны зависеть от конкретного роута."""
 
-    def __init__(self, app: ASGIApp, *, hsts: bool = False) -> None:
+    def __init__(
+        self,
+        app: ASGIApp,
+        *,
+        hsts: bool = False,
+        policy: Callable[[], SecurityPolicy] | None = None,
+    ) -> None:
         self.app = app
         self.hsts = hsts
+        self.policy = policy
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
         if scope["type"] != "http":
@@ -33,19 +42,25 @@ class SecurityHeadersMiddleware:
         async def send_with_headers(message: Message) -> None:
             if message["type"] == "http.response.start":
                 headers = MutableHeaders(scope=message)
-                headers.setdefault("X-Content-Type-Options", "nosniff")
-                headers.setdefault("Referrer-Policy", "no-referrer")
-                headers.setdefault("X-Frame-Options", "DENY")
-                headers.setdefault("Cross-Origin-Opener-Policy", "same-origin")
-                headers.setdefault("Permissions-Policy", "camera=(), microphone=(), geolocation=()")
-                headers.setdefault(
-                    "Content-Security-Policy",
-                    "default-src 'none'; frame-ancestors 'none'; base-uri 'none'",
-                )
-                if self.hsts:
+                if self.policy is not None:
+                    for name, value in self.policy().effective_headers().items():
+                        headers.setdefault(name, value)
+                else:
+                    headers.setdefault("X-Content-Type-Options", "nosniff")
+                    headers.setdefault("Referrer-Policy", "no-referrer")
+                    headers.setdefault("X-Frame-Options", "DENY")
+                    headers.setdefault("Cross-Origin-Opener-Policy", "same-origin")
                     headers.setdefault(
-                        "Strict-Transport-Security", "max-age=31536000; includeSubDomains"
+                        "Permissions-Policy", "camera=(), microphone=(), geolocation=()"
                     )
+                    headers.setdefault(
+                        "Content-Security-Policy",
+                        "default-src 'none'; frame-ancestors 'none'; base-uri 'none'",
+                    )
+                    if self.hsts:
+                        headers.setdefault(
+                            "Strict-Transport-Security", "max-age=31536000; includeSubDomains"
+                        )
             await send(message)
 
         await self.app(scope, receive, send_with_headers)
@@ -54,9 +69,17 @@ class SecurityHeadersMiddleware:
 class BodySizeLimitMiddleware:
     """Отсекает явно большое тело до того, как FastAPI начнёт его буферизовать."""
 
-    def __init__(self, app: ASGIApp, *, limit: int) -> None:
+    def __init__(
+        self,
+        app: ASGIApp,
+        *,
+        limit: int | Callable[[], int],
+    ) -> None:
         self.app = app
-        self.limit = limit
+        self._limit = limit
+
+    def limit(self) -> int:
+        return self._limit() if callable(self._limit) else self._limit
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
         if scope["type"] != "http":
@@ -69,7 +92,7 @@ class BodySizeLimitMiddleware:
                 declared = int(raw)
             except ValueError:
                 declared = 0
-            if declared > self.limit:
+            if declared > self.limit():
                 response = JSONResponse(
                     {"detail": "тело запроса больше допустимого"},
                     status_code=413,
@@ -93,16 +116,20 @@ class RateLimitMiddleware:
         write_per_minute: int,
         trust_proxy: bool,
         enabled: bool = True,
+        policy: Callable[[], SecurityPolicy] | None = None,
     ) -> None:
         self.app = app
         self.per_minute = max(1, per_minute)
         self.write_per_minute = max(1, write_per_minute)
         self.trust_proxy = trust_proxy
         self.enabled = enabled
+        self.policy = policy
         self._events: dict[str, deque[float]] = defaultdict(deque)
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
-        if scope["type"] != "http" or not self.enabled:
+        policy = self.policy() if self.policy is not None else None
+        enabled = policy.rate_limit_enabled if policy is not None else self.enabled
+        if scope["type"] != "http" or not enabled:
             await self.app(scope, receive, send)
             return
 
@@ -113,7 +140,13 @@ class RateLimitMiddleware:
 
         method = scope.get("method", "GET")
         write = method in _WRITE_METHODS
-        limit = self.write_per_minute if write else self.per_minute
+        if policy is not None:
+            per_minute = policy.rate_limit_per_minute
+            write_per_minute = policy.rate_limit_write_per_minute
+        else:
+            per_minute = self.per_minute
+            write_per_minute = self.write_per_minute
+        limit = write_per_minute if write else per_minute
         bucket = "write" if write else "read"
         key = f"{self._subject(scope)}:{bucket}"
         now = time.monotonic()
@@ -169,15 +202,23 @@ class RateLimitMiddleware:
 class RequestTimeoutMiddleware(BaseHTTPMiddleware):
     """Ограничивает время обработки запроса, чтобы дорогая валидация не висела."""
 
-    def __init__(self, app: ASGIApp, *, seconds: float) -> None:
+    def __init__(
+        self,
+        app: ASGIApp,
+        *,
+        seconds: float | Callable[[], float],
+    ) -> None:
         super().__init__(app)
-        self.seconds = seconds
+        self._seconds = seconds
+
+    def seconds(self) -> float:
+        return self._seconds() if callable(self._seconds) else self._seconds
 
     async def dispatch(
         self, request: Request, call_next: Callable[[Request], Awaitable[Response]]
     ) -> Response:
         try:
-            async with asyncio.timeout(self.seconds):
+            async with asyncio.timeout(self.seconds()):
                 return await call_next(request)
         except TimeoutError:
             return JSONResponse(

@@ -35,9 +35,13 @@ test('до 1200 px свойства открываются поверх холс
 
     const canvas = page.locator('.djs-container');
     const before = await canvas.boundingBox();
-    await page.getByRole('button', { name: 'Свойства', exact: true }).click();
-
     const inspector = page.locator('.inspector');
+    // На узком окне панель не исчезает бесследно, а свёрнута в корешок.
+    await expect(inspector).toBeHidden();
+    const tab = page.getByRole('button', { name: 'Открыть свойства' });
+    await expect(tab).toBeVisible();
+    await tab.click();
+
     await expect(inspector).toBeVisible();
     expect(await inspector.evaluate((element) => getComputedStyle(element).position)).toBe('fixed');
     expect((await canvas.boundingBox())?.width).toBe(before?.width);
@@ -47,6 +51,7 @@ test('до 1200 px свойства открываются поверх холс
 
     await close.click();
     await expect(inspector).toBeHidden();
+    await expect(tab).toBeVisible();
   } finally {
     await request.delete(`${API}/diagrams/${diagram.id}`);
   }
@@ -83,8 +88,23 @@ test('порядок блоков и ширина свойств пережив�
       'behavior',
     ]);
 
+    // Ручки перестановки есть только в явно включённом режиме.
+    await expect(page.getByRole('button', { name: 'Перетащить «Стиль»' })).toHaveCount(0);
+    await page.getByRole('button', { name: 'Режим перестановки' }).click();
+
+    // Ручка стоит в отведённом поле справа и не накрывает ввод.
+    const nameField = page.locator('[data-inspector-field="name"]');
+    const nameInput = await nameField.locator('input').boundingBox();
+    const nameGrip = await nameField.locator('.inspector__grip').boundingBox();
+    expect(nameInput).not.toBeNull();
+    expect(nameGrip).not.toBeNull();
+    expect((nameInput?.x ?? 0) + (nameInput?.width ?? 0)).toBeLessThanOrEqual(
+      (nameGrip?.x ?? 0) + 1,
+    );
+
     // Перетаскивание: «Стиль» встаёт на место «Элемента».
     const styleGrip = page.getByRole('button', { name: 'Перетащить «Стиль»' });
+    await expect(styleGrip).toBeVisible();
     await styleGrip.dragTo(page.locator('[data-inspector-section="element"]'));
     await expect.poll(async () => (await sectionOrder())[0]).toBe('style');
 
@@ -93,11 +113,21 @@ test('порядок блоков и ширина свойств пережив�
     await selectTask();
     expect((await sectionOrder())[0]).toBe('style');
 
-    // Ручка в правом нижнем углу: тянем влево, панель становится шире.
+    // Высота по умолчанию — на всю доступную высоту; нижней ручки нет.
     const inspector = page.locator('.inspector');
+    await expect(page.getByRole('button', { name: 'Изменить высоту панели свойств' })).toHaveCount(
+      0,
+    );
+    const inspectorBox = await inspector.boundingBox();
+    const workspaceBox = await page.locator('.workspace').boundingBox();
+    expect(inspectorBox).not.toBeNull();
+    expect(workspaceBox).not.toBeNull();
+    expect(Math.abs((inspectorBox?.height ?? 0) - (workspaceBox?.height ?? 0))).toBeLessThan(2);
+
+    // Тянем левую границу: панель становится шире, высота не меняется.
     const before = await inspector.boundingBox();
     expect(before).not.toBeNull();
-    const handle = page.getByRole('button', { name: 'Изменить размер панели свойств' });
+    const handle = page.getByRole('button', { name: 'Изменить ширину панели свойств' });
     const handleBox = await handle.boundingBox();
     expect(handleBox).not.toBeNull();
     if (!before || !handleBox) {
@@ -110,6 +140,7 @@ test('порядок блоков и ширина свойств пережив�
 
     const after = await inspector.boundingBox();
     expect(after?.width).toBeGreaterThan(before.width + 40);
+    expect(after?.height).toBe(before.height);
 
     await page.reload();
     await selectTask();

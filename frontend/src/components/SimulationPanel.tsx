@@ -11,6 +11,8 @@ import {
   runSimulationTestCase,
   saveSimulationRun,
   updateSimulationTestCase,
+  type SimulationBranch,
+  type SimulationChoices,
   type SimulationReport,
   type SimulationRun,
   type SimulationStep,
@@ -67,7 +69,7 @@ export function SimulationPanel({
   manualCycles: number;
   onManualCyclesChange: (value: number) => void;
   onRun: () => void;
-  onChooseBranch: (flowId: string) => void;
+  onChooseBranch: (flowIds: string[]) => void;
   onStep: (index: number) => void;
   onTogglePlay: () => void;
   onSpeedChange: (speed: number) => void;
@@ -75,7 +77,7 @@ export function SimulationPanel({
   scope: string;
   autoLayout: boolean;
   variables: Record<string, SimulationVariable>;
-  choices: Record<string, string>;
+  choices: SimulationChoices;
   branchIndex: number;
 }) {
   const steps = report?.steps ?? [];
@@ -237,32 +239,43 @@ export function SimulationPanel({
                 : report.decision.reason === 'no_match'
                   ? 'Ни одно условие не выполнилось.'
                   : 'У ветвей не заданы условия.'}{' '}
-            Выберите ветку у «{report.decision.node_name || report.decision.node_id}»:
+            {report.decision.multiple ? 'Можно выбрать несколько веток у' : 'Выберите ветку у'} «
+            {report.decision.node_name || report.decision.node_id}»:
           </p>
-          <div className="simulation-panel__branches">
-            {report.decision.branches.map((branch, branchPosition) => (
-              <button
-                key={branch.flow_id}
-                type="button"
-                className={
-                  branchPosition === branchIndex
-                    ? 'ghost-button ghost-button--small ghost-button--active'
-                    : 'ghost-button ghost-button--small'
-                }
-                aria-current={branchPosition === branchIndex ? 'true' : undefined}
-                onClick={() => onChooseBranch(branch.flow_id)}
-              >
-                <span>{branch.flow_name || branch.target_name || branch.flow_id}</span>
-                {branch.target_name && branch.flow_name ? (
-                  <small> → {branch.target_name}</small>
-                ) : null}
-                <small>{branch.condition ? ` · ${branch.condition}` : ' · без условия'}</small>
-              </button>
-            ))}
-          </div>
-          <p className="simulation-panel__hint">
-            ↑/↓ — выбрать ветку, Enter — подтвердить. Пробел — пуск/пауза, ←/→ — шаг по журналу.
-          </p>
+          {report.decision.multiple ? (
+            <MultiBranchChoice
+              branches={report.decision.branches}
+              busy={busy}
+              onChoose={onChooseBranch}
+            />
+          ) : (
+            <>
+              <div className="simulation-panel__branches">
+                {report.decision.branches.map((branch, branchPosition) => (
+                  <button
+                    key={branch.flow_id}
+                    type="button"
+                    className={
+                      branchPosition === branchIndex
+                        ? 'ghost-button ghost-button--small ghost-button--active'
+                        : 'ghost-button ghost-button--small'
+                    }
+                    aria-current={branchPosition === branchIndex ? 'true' : undefined}
+                    onClick={() => onChooseBranch([branch.flow_id])}
+                  >
+                    <span>{branch.flow_name || branch.target_name || branch.flow_id}</span>
+                    {branch.target_name && branch.flow_name ? (
+                      <small> → {branch.target_name}</small>
+                    ) : null}
+                    <small>{branch.condition ? ` · ${branch.condition}` : ' · без условия'}</small>
+                  </button>
+                ))}
+              </div>
+              <p className="simulation-panel__hint">
+                ↑/↓ — выбрать ветку, Enter — подтвердить. Пробел — пуск/пауза, ←/→ — шаг по журналу.
+              </p>
+            </>
+          )}
         </div>
       ) : null}
 
@@ -432,6 +445,69 @@ function formatRunTime(value: string): string {
 }
 
 /** Сохранённые прогоны и тест-кейсы диаграммы (этап 3.4). */
+/** Выбор нескольких потоков инклюзивного шлюза: отметить и продолжить. */
+function MultiBranchChoice({
+  branches,
+  busy,
+  onChoose,
+}: {
+  branches: SimulationBranch[];
+  busy: boolean;
+  onChoose: (flowIds: string[]) => void;
+}) {
+  const [selected, setSelected] = useState<string[]>([]);
+
+  useEffect(() => {
+    setSelected([]);
+  }, [branches]);
+
+  const toggle = (flowId: string) => {
+    setSelected((current) =>
+      current.includes(flowId) ? current.filter((item) => item !== flowId) : [...current, flowId],
+    );
+  };
+
+  return (
+    <>
+      <div className="simulation-panel__branches">
+        {branches.map((branch) => {
+          const active = selected.includes(branch.flow_id);
+          return (
+            <button
+              key={branch.flow_id}
+              type="button"
+              className={
+                active
+                  ? 'ghost-button ghost-button--small ghost-button--active'
+                  : 'ghost-button ghost-button--small'
+              }
+              aria-pressed={active}
+              onClick={() => toggle(branch.flow_id)}
+            >
+              <span>{branch.flow_name || branch.target_name || branch.flow_id}</span>
+              {branch.target_name && branch.flow_name ? (
+                <small> → {branch.target_name}</small>
+              ) : null}
+              <small>{branch.condition ? ` · ${branch.condition}` : ' · без условия'}</small>
+            </button>
+          );
+        })}
+      </div>
+      <button
+        type="button"
+        className="ghost-button ghost-button--small ghost-button--primary"
+        disabled={selected.length === 0 || busy}
+        onClick={() => onChoose(selected)}
+      >
+        Продолжить{selected.length > 1 ? ` (${selected.length})` : ''}
+      </button>
+      <p className="simulation-panel__hint">
+        Отметьте нужные ветки и нажмите «Продолжить». Пробел — пуск/пауза, ←/→ — шаг по журналу.
+      </p>
+    </>
+  );
+}
+
 function SimulationLibrary({
   diagramId,
   report,
@@ -443,7 +519,7 @@ function SimulationLibrary({
   diagramId: string;
   report: SimulationReport | null;
   variables: Record<string, SimulationVariable>;
-  choices: Record<string, string>;
+  choices: SimulationChoices;
   manual: boolean;
   manualCycles: number;
 }) {

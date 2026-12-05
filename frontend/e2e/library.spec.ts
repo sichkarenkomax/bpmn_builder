@@ -31,6 +31,7 @@ test('вид списка, поиск и сохранение выбора (1.8.
       'Папка',
       'Изменена',
       'Владелец',
+      'Доступ',
     ]);
     const row = table.locator('tbody tr', { hasText: title });
     await expect(row).toContainText('Процесс');
@@ -191,10 +192,10 @@ test('тип схемы на карточке и в шапке (1.8.1)', async (
     );
 
     await page.goto(`/d/${processId}`);
-    await expect(page.locator('.page-head__meta')).toContainText('Процесс · BPMN 2.0');
+    await expect(page.locator('.app-topbar__diagram-meta')).toContainText('Процесс · BPMN 2.0');
 
     await page.goto(`/d/${choreographyId}`);
-    await expect(page.locator('.page-head__meta')).toContainText('Хореография · BPMN 2.0');
+    await expect(page.locator('.app-topbar__diagram-meta')).toContainText('Хореография · BPMN 2.0');
   } finally {
     await request.delete(`${API}/diagrams/${processId}`);
     await request.delete(`${API}/diagrams/${choreographyId}`);

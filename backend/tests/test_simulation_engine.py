@@ -679,6 +679,32 @@ def test_parallel_split_waits_for_both_branches() -> None:
     assert report.counts["Join"] == 1
     assert report.tokens_completed == 1
     assert any(step.action == "waiting" for step in report.steps)
+    # Ветки идут разными токенами: на холсте это отдельные кружки, а не один
+    # скачущий между A и B.
+    branch_tokens = {step.token for step in report.steps if step.node_id in {"A", "B"}}
+    assert len(branch_tokens) == 2
+    assert report.tokens_started == 2
+
+
+def test_inclusive_gateway_manual_choice_accepts_multiple_flows() -> None:
+    report = simulate(
+        document(inclusive_body()),
+        variables={"ok": True, "vip": True},
+        manual_branches=True,
+    )
+    assert report.decision is not None
+    assert report.decision.node_id == "Split"
+    assert report.decision.multiple is True
+
+    chosen = simulate(
+        document(inclusive_body()),
+        variables={"ok": True, "vip": True},
+        choices={"Split": ["FA", "FB"]},
+        manual_branches=True,
+    )
+    assert chosen.completed
+    assert chosen.counts["A"] == 1 and chosen.counts["B"] == 1
+    assert chosen.tokens_started == 2
 
 
 def test_inclusive_join_waits_only_for_started_branches() -> None:
@@ -697,6 +723,18 @@ def test_inclusive_join_waits_only_for_started_branches() -> None:
     assert not any(step.action == "waiting" for step in single.steps)
 
 
+def test_isolated_start_event_does_not_break_simulation() -> None:
+    body = linear_body().replace(
+        '<bpmn:startEvent id="Start"',
+        '<bpmn:startEvent id="Lonely" />\n    <bpmn:startEvent id="Start"',
+    )
+    report = simulate(document(body))
+
+    assert report.completed
+    assert "Task" in report.counts
+    assert "Lonely" not in report.counts
+
+
 def test_process_without_start_or_with_dead_end_fails() -> None:
     no_start = document('<bpmn:process id="P"><bpmn:task id="T" /></bpmn:process>')
     with pytest.raises(SimulationError, match="стартового события"):
@@ -712,6 +750,24 @@ def test_process_without_start_or_with_dead_end_fails() -> None:
     )
     with pytest.raises(SimulationError, match="тупик"):
         simulate(dead_end)
+
+
+def test_terminal_throw_event_completes_instead_of_dead_end() -> None:
+    body = """
+  <bpmn:process id="P">
+    <bpmn:startEvent id="S"><bpmn:outgoing>F1</bpmn:outgoing></bpmn:startEvent>
+    <bpmn:task id="T"><bpmn:incoming>F1</bpmn:incoming><bpmn:outgoing>F2</bpmn:outgoing></bpmn:task>
+    <bpmn:intermediateThrowEvent id="Throw">
+      <bpmn:incoming>F2</bpmn:incoming>
+    </bpmn:intermediateThrowEvent>
+    <bpmn:sequenceFlow id="F1" sourceRef="S" targetRef="T" />
+    <bpmn:sequenceFlow id="F2" sourceRef="T" targetRef="Throw" />
+  </bpmn:process>"""
+    report = simulate(document(body))
+
+    assert report.completed
+    assert report.tokens_completed == 1
+    assert report.counts["Throw"] == 1
 
 
 def test_unknown_variable_asks_for_manual_branch() -> None:

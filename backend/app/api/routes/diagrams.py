@@ -21,11 +21,18 @@ from app.bpmn import (
     parse_and_validate_bpmn,
     serialize_bpmn,
 )
-from app.core.acl import Principal, ensure_diagram_access
+from app.core.acl import (
+    Principal,
+    ensure_diagram_access,
+    group_folder_roles,
+    role_allows,
+)
+from app.core.audit import record_audit
 from app.core.collab import collab_hub
 from app.core.config import get_settings
 from app.core.events import DIAGRAM_SAVED
 from app.core.events import publish as publish_event
+from app.core.notations import detect_notation, notation_by_name
 from app.core.storage import attachment_storage
 from app.core.version_diff import diff_versions
 from app.db.models import (
@@ -34,8 +41,6 @@ from app.db.models import (
     DiagramAcl,
     DiagramVersion,
     Folder,
-    SimulationRun,
-    TestCase,
     User,
 )
 from app.schemas.diagram import (
@@ -46,6 +51,7 @@ from app.schemas.diagram import (
     DiagramList,
     DiagramRead,
     DiagramUpdate,
+    TransferOwnership,
     VersionCreate,
     VersionDiffRead,
     VersionElementChange,
@@ -173,6 +179,42 @@ async def _load(
     return diagram
 
 
+async def _read_with_owner(session: AsyncSession, diagram: Diagram) -> DiagramRead:
+    """4.16: имя владельца — из учётной записи, иначе снимок схемы.
+
+    Если пользователя удалили, карточка показывает сохранённое имя и метку
+    «удалён», а не пустое место.
+    """
+    return (await _read_many_with_owner(session, [diagram]))[0]
+
+
+async def _read_many_with_owner(
+    session: AsyncSession, diagrams: list[Diagram]
+) -> list[DiagramRead]:
+    owner_ids = {diagram.owner_id for diagram in diagrams if diagram.owner_id}
+    names: dict[str, str] = {}
+    if owner_ids:
+        rows = await session.execute(
+            select(User.id, User.display_name).where(User.id.in_(owner_ids))
+        )
+        names = {user_id: display_name for user_id, display_name in rows.all()}
+    result: list[DiagramRead] = []
+    for diagram in diagrams:
+        read = DiagramRead.model_validate(diagram)
+        if diagram.owner_id is None:
+            result.append(read)
+            continue
+        if diagram.owner_id in names:
+            read.owner_name = names[diagram.owner_id]
+        elif diagram.owner_id == "local":
+            read.owner_name = "Локальный пользователь"
+        else:
+            read.owner_name = diagram.owner_label
+            read.owner_deleted = True
+        result.append(read)
+    return result
+
+
 async def _purge_expired_trash(session: AsyncSession) -> None:
     """Корзина хранит схему 30 дней; просроченные удаляем окончательно."""
     cutoff = datetime.now(UTC) - timedelta(days=TRASH_RETENTION_DAYS)
@@ -216,12 +258,26 @@ async def _current_xml(session: AsyncSession, diagram: Diagram) -> str:
 @router.post("", response_model=DiagramRead, status_code=status.HTTP_201_CREATED)
 async def create_diagram(
     payload: DiagramCreate,
+    request: Request,
     session: AsyncSession = Depends(get_session),
     principal: Principal = Depends(get_current_user),
 ) -> Diagram:
+    modules = getattr(request.app.state, "modules", ())
+    notation = None
+    if payload.notation:
+        notation = notation_by_name(payload.notation, modules)
+        if notation is None:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail={"code": "UnknownNotation", "message": "нотация не найдена"},
+            )
     xml = payload.bpmn_xml
     if xml is None:
-        document = create_empty_document(payload.title)
+        document = (
+            notation.create_document(payload.title)
+            if notation is not None
+            else create_empty_document(payload.title)
+        )
         xml = serialize_bpmn(document)
     else:
         _check_size(xml)
@@ -232,9 +288,14 @@ async def create_diagram(
         title=payload.title,
         description=payload.description,
         status=payload.status,
-        diagram_type=_diagram_type(document),
+        diagram_type=(
+            notation.diagram_type
+            if notation is not None
+            else detect_notation(document, modules).diagram_type
+        ),
         etag=etag,
         owner_id=principal.id,
+        owner_label=principal.display_name,
         working_xml=xml,
     )
     session.add(diagram)
@@ -259,7 +320,7 @@ async def create_diagram(
         DIAGRAM_SAVED,
         {"diagram_id": diagram.id, "version_id": version.id, "etag": diagram.etag},
     )
-    return diagram
+    return await _read_with_owner(session, diagram)
 
 
 @router.get("", response_model=DiagramList)
@@ -269,31 +330,44 @@ async def list_diagrams(
     limit: int = Query(default=50, ge=1, le=200),
     offset: int = Query(default=0, ge=0),
     trashed: bool = Query(default=False),
+    mine: bool = Query(default=False),
 ) -> DiagramList:
     """Только свои и расшаренные диаграммы; администратор видит все.
 
     `trashed=true` возвращает корзину: мягко удалённые схемы, которые
-    окончательно исчезнут через 30 дней.
+    окончательно исчезнут через 30 дней. `mine=true` — фильтр «мои схемы»
+    (4.16): остаются схемы, где пользователь владелец.
     """
     if trashed:
         await _purge_expired_trash(session)
 
     shared = select(DiagramAcl.diagram_id).where(DiagramAcl.user_id == principal.id)
     accessible = Diagram.owner_id == principal.id
+    folder_roles = await group_folder_roles(session, principal)
+    folder_ids = [
+        folder_id for folder_id, role in folder_roles.items() if role_allows(role, "viewer")
+    ]
+    group_shared = Diagram.folder_id.in_(folder_ids) if folder_ids else None
     filters = [
         Diagram.deleted_at.is_not(None) if trashed else Diagram.deleted_at.is_(None),
     ]
+    if mine:
+        filters.append(Diagram.owner_id == principal.id)
     query = select(Diagram).where(*filters)
     count_query = select(func.count()).select_from(Diagram).where(*filters)
     if not principal.is_admin:
-        query = query.where(or_(accessible, Diagram.id.in_(shared)))
-        count_query = count_query.where(or_(accessible, Diagram.id.in_(shared)))
+        allowed = or_(accessible, Diagram.id.in_(shared))
+        if group_shared is not None:
+            allowed = or_(allowed, group_shared)
+        query = query.where(allowed)
+        count_query = count_query.where(allowed)
     total = await session.scalar(count_query)
     rows = await session.scalars(
         query.order_by(Diagram.updated_at.desc()).limit(limit).offset(offset)
     )
+    loaded = list(rows)
     return DiagramList(
-        items=[DiagramRead.model_validate(row) for row in rows],
+        items=await _read_many_with_owner(session, loaded),
         total=total or 0,
     )
 
@@ -355,8 +429,8 @@ async def bulk_diagrams(
 
 
 @router.get("/{diagram_id}", response_model=DiagramRead, dependencies=[Depends(viewer_access)])
-async def get_diagram(diagram_id: str, session: AsyncSession = Depends(get_session)) -> Diagram:
-    return await _load(session, diagram_id)
+async def get_diagram(diagram_id: str, session: AsyncSession = Depends(get_session)) -> DiagramRead:
+    return await _read_with_owner(session, await _load(session, diagram_id))
 
 
 @router.patch("/{diagram_id}", response_model=DiagramRead, dependencies=[Depends(editor_access)])
@@ -364,7 +438,7 @@ async def update_diagram(
     diagram_id: str,
     payload: DiagramUpdate,
     session: AsyncSession = Depends(get_session),
-) -> Diagram:
+) -> DiagramRead:
     diagram = await _load(session, diagram_id)
     if payload.title is not None:
         diagram.title = payload.title
@@ -378,7 +452,79 @@ async def update_diagram(
         diagram.version_limit = payload.version_limit
     await session.commit()
     await session.refresh(diagram)
-    return diagram
+    return await _read_with_owner(session, diagram)
+
+
+@router.post(
+    "/{diagram_id}/transfer",
+    response_model=DiagramRead,
+    dependencies=[Depends(owner_access)],
+)
+async def transfer_ownership(
+    diagram_id: str,
+    payload: TransferOwnership,
+    session: AsyncSession = Depends(get_session),
+    principal: Principal = Depends(get_current_user),
+) -> DiagramRead:
+    """4.16: передача владения по email; пишется в аудит.
+
+    Имя прежнего владельца остаётся в журнале и в `owner_label` схемы, поэтому
+    удаление учётной записи не стирает историю.
+    """
+    diagram = await _load(session, diagram_id)
+    if payload.user_id:
+        target = await session.get(User, payload.user_id)
+    elif payload.email:
+        target = await session.scalar(
+            select(User).where(User.email == payload.email.strip().lower())
+        )
+    else:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail={"code": "UserRequired", "message": "выберите нового владельца"},
+        )
+    if target is None or not target.is_active:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail={"code": "UserNotFound", "message": "активный пользователь не найден"},
+        )
+    if target.id == diagram.owner_id:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail={"code": "OwnerRole", "message": "пользователь уже владеет схемой"},
+        )
+    previous_id = diagram.owner_id
+    previous_label = diagram.owner_label
+    if previous_id == principal.id:
+        previous_label = principal.display_name
+    diagram.owner_id = target.id
+    diagram.owner_label = target.display_name
+    # Строка ACL нового владельца больше не нужна: владелец видит схему
+    # независимо от прав, а иначе после следующей передачи осталась бы роль.
+    await session.execute(
+        delete(DiagramAcl).where(
+            DiagramAcl.diagram_id == diagram.id,
+            DiagramAcl.user_id == target.id,
+        )
+    )
+    await record_audit(
+        session,
+        principal,
+        action="diagram.owner_transfer",
+        subject_type="diagram",
+        subject_id=diagram.id,
+        subject_name=diagram.title,
+        details={
+            "from_user_id": previous_id,
+            "from_name": previous_label,
+            "to_user_id": target.id,
+            "to_name": target.display_name,
+            "to_email": target.email,
+        },
+    )
+    await session.commit()
+    await session.refresh(diagram)
+    return await _read_with_owner(session, diagram)
 
 
 @router.delete(
@@ -869,7 +1015,7 @@ async def update_version(
     payload: VersionUpdate,
     session: AsyncSession = Depends(get_session),
 ) -> VersionRead:
-    """Закрепляет версию: retention и ручное удаление её не тронут."""
+    """Закрепляет версию: retention её не тронет."""
     diagram = await _load(session, diagram_id)
     version = await _load_version(session, diagram_id, version_id)
     version.pinned = payload.pinned
@@ -879,48 +1025,6 @@ async def update_version(
     return _version_read(
         version, author.display_name if author else None, diagram.current_version_id
     )
-
-
-@router.delete(
-    "/{diagram_id}/versions/{version_id}",
-    status_code=status.HTTP_204_NO_CONTENT,
-    dependencies=[Depends(editor_access)],
-)
-async def delete_version(
-    diagram_id: str,
-    version_id: str,
-    session: AsyncSession = Depends(get_session),
-) -> Response:
-    """Удаляет версию, не затронув текущую, закреплённые и привязанные к прогонам."""
-    diagram = await _load(session, diagram_id)
-    version = await _load_version(session, diagram_id, version_id)
-    if version.id == diagram.current_version_id:
-        raise HTTPException(
-            status_code=status.HTTP_409_CONFLICT,
-            detail={"code": "CurrentVersion", "message": "нельзя удалить текущую версию"},
-        )
-    if version.pinned:
-        raise HTTPException(
-            status_code=status.HTTP_409_CONFLICT,
-            detail={"code": "PinnedVersion", "message": "сначала открепите версию"},
-        )
-    used_by_run = await session.scalar(
-        select(SimulationRun.id).where(SimulationRun.version_id == version.id).limit(1)
-    )
-    used_by_case = await session.scalar(
-        select(TestCase.id).where(TestCase.version_id == version.id).limit(1)
-    )
-    if used_by_run is not None or used_by_case is not None:
-        raise HTTPException(
-            status_code=status.HTTP_409_CONFLICT,
-            detail={
-                "code": "VersionInUse",
-                "message": "версия используется прогоном или тест-кейсом",
-            },
-        )
-    await session.delete(version)
-    await session.commit()
-    return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
 @router.post(

@@ -97,6 +97,9 @@ class Diagram(Base):
     #: библиотеке, чтобы показывать тип без открытия схемы (1.8.1).
     diagram_type: Mapped[str] = mapped_column(String(32), default="process")
     owner_id: Mapped[str | None] = mapped_column(String(64), default=None)
+    #: Снимок имени владельца на момент создания/передачи (4.16). Нужен, когда
+    #: учётную запись удалили: схема и аудит сохраняют, кто ею владел.
+    owner_label: Mapped[str | None] = mapped_column(String(255), default=None)
     #: id версии хранится без FK: версия и диаграмма ссылаются друг на друга,
     #: а циклические FK усложняют миграции без пользы.
     current_version_id: Mapped[str | None] = mapped_column(String(36), default=None)
@@ -211,23 +214,36 @@ class CommentSubscription(Base):
 
 
 class Notification(Base):
-    """Уведомление об упоминании или ответе в комментариях (4.5)."""
+    """Единое уведомление: комментарии (4.5) и события модулей (5.5.4).
+
+    Для комментариев заполнены `diagram_id`/`comment_id`, для событий модуля —
+    `module`/`object_type`/`object_id` и ссылка `url` на объект. `dedupe_key`
+    не даёт модулю создать одно и то же уведомление дважды.
+    """
 
     __tablename__ = "notification"
     __table_args__ = (
         UniqueConstraint("user_id", "comment_id", "kind", name="uq_notification_comment_kind"),
         Index("ix_notification_user_unread", "user_id", "read_at", "created_at"),
+        Index("ix_notification_user_dedupe", "user_id", "dedupe_key", unique=True),
     )
 
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_uuid)
     user_id: Mapped[str] = mapped_column(String(36), index=True)
-    diagram_id: Mapped[str] = mapped_column(
-        ForeignKey("diagram.id", ondelete="CASCADE"), index=True
+    diagram_id: Mapped[str | None] = mapped_column(
+        ForeignKey("diagram.id", ondelete="CASCADE"), default=None, index=True
     )
-    comment_id: Mapped[str] = mapped_column(
-        ForeignKey("comment.id", ondelete="CASCADE"), index=True
+    comment_id: Mapped[str | None] = mapped_column(
+        ForeignKey("comment.id", ondelete="CASCADE"), default=None, index=True
     )
     kind: Mapped[str] = mapped_column(String(16), default="comment")
+    module: Mapped[str | None] = mapped_column(String(64), default=None, index=True)
+    object_type: Mapped[str | None] = mapped_column(String(64), default=None)
+    object_id: Mapped[str | None] = mapped_column(String(64), default=None)
+    title: Mapped[str | None] = mapped_column(String(255), default=None)
+    body: Mapped[str | None] = mapped_column(Text, default=None)
+    url: Mapped[str | None] = mapped_column(String(1024), default=None)
+    dedupe_key: Mapped[str | None] = mapped_column(String(255), default=None)
     author_id: Mapped[str | None] = mapped_column(String(36), default=None)
     read_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), default=None)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
@@ -270,6 +286,139 @@ class TestCase(Base):
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=_now, onupdate=_now
     )
+
+
+class DiagramShare(Base):
+    """Публичная read-only ссылка (4.9).
+
+    Токен хранится и в открытом виде: владелец должен иметь возможность
+    посмотреть адрес уже выданной ссылки. `token_hash` остаётся для поиска.
+    """
+
+    __tablename__ = "diagram_share"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_uuid)
+    diagram_id: Mapped[str] = mapped_column(
+        ForeignKey("diagram.id", ondelete="CASCADE"), index=True
+    )
+    token: Mapped[str | None] = mapped_column(String(64), default=None)
+    token_hash: Mapped[str] = mapped_column(String(64), unique=True, index=True)
+    label: Mapped[str] = mapped_column(String(120), default="")
+    #: Пароль ссылки хранится scrypt-хешем; NULL — ссылка без пароля.
+    password_hash: Mapped[str | None] = mapped_column(String(255), default=None)
+    #: Срок действия; после наступления ссылка удаляется.
+    expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), default=None)
+    created_by: Mapped[str | None] = mapped_column(String(64), default=None)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
+
+
+class SecuritySetting(Base):
+    """Административная политика безопасности (4.10), одна запись на установку."""
+
+    __tablename__ = "security_setting"
+
+    id: Mapped[str] = mapped_column(String(32), primary_key=True, default="default")
+    payload: Mapped[dict[str, object]] = mapped_column(JSON, default=dict)
+    updated_by: Mapped[str | None] = mapped_column(String(64), default=None)
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=_now, onupdate=_now
+    )
+
+
+class SharedPropertiesLayout(Base):
+    """Общая раскладка свойств команды (4.11), одна запись на установку."""
+
+    __tablename__ = "shared_properties_layout"
+
+    id: Mapped[str] = mapped_column(String(32), primary_key=True, default="default")
+    payload: Mapped[dict[str, object]] = mapped_column(JSON, default=dict)
+    updated_by: Mapped[str | None] = mapped_column(String(64), default=None)
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=_now, onupdate=_now
+    )
+
+
+class AccessGroup(Base):
+    """Группа доступа как папка пользователей (4.12), без оргструктуры."""
+
+    __tablename__ = "access_group"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_uuid)
+    name: Mapped[str] = mapped_column(String(120))
+    parent_id: Mapped[str | None] = mapped_column(
+        ForeignKey("access_group.id", ondelete="SET NULL"), default=None, index=True
+    )
+    created_by: Mapped[str | None] = mapped_column(String(64), default=None)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=_now, onupdate=_now
+    )
+
+
+class AccessGroupMember(Base):
+    __tablename__ = "access_group_member"
+    __table_args__ = (UniqueConstraint("group_id", "user_id", name="uq_access_group_member"),)
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_uuid)
+    group_id: Mapped[str] = mapped_column(
+        ForeignKey("access_group.id", ondelete="CASCADE"), index=True
+    )
+    user_id: Mapped[str] = mapped_column(
+        ForeignKey("user_account.id", ondelete="CASCADE"), index=True
+    )
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
+
+
+class AuditEvent(Base):
+    """Журнал действий 4.16–4.17: передача владения и массовые права.
+
+    Имена актора и объекта хранятся снимком: удаление пользователя или папки
+    не должно стирать историю.
+    """
+
+    __tablename__ = "audit_event"
+    __table_args__ = (Index("ix_audit_event_created", "created_at"),)
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_uuid)
+    actor_id: Mapped[str | None] = mapped_column(String(64), default=None)
+    actor_name: Mapped[str | None] = mapped_column(String(255), default=None)
+    action: Mapped[str] = mapped_column(String(64), index=True)
+    subject_type: Mapped[str] = mapped_column(String(32), default="diagram")
+    subject_id: Mapped[str] = mapped_column(String(64))
+    subject_name: Mapped[str | None] = mapped_column(String(255), default=None)
+    details: Mapped[dict[str, object]] = mapped_column(JSON, default=dict)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
+
+
+class UserPreference(Base):
+    """Личные настройки пользователя (4.18): один JSON на учётную запись.
+
+    `user_id` без FK: в локальном режиме настройки принадлежат псевдопользователю
+    `local`, у которого нет строки в `user_account`.
+    """
+
+    __tablename__ = "user_preference"
+
+    user_id: Mapped[str] = mapped_column(String(64), primary_key=True)
+    payload: Mapped[dict[str, object]] = mapped_column(JSON, default=dict)
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=_now, onupdate=_now
+    )
+
+
+class FolderGroupAccess(Base):
+    """Роль группы на папку схем; вложенные папки наследуют её (4.12, 4.17)."""
+
+    __tablename__ = "folder_group_access"
+    __table_args__ = (UniqueConstraint("folder_id", "group_id", name="uq_folder_group_access"),)
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_uuid)
+    folder_id: Mapped[str] = mapped_column(ForeignKey("folder.id", ondelete="CASCADE"), index=True)
+    group_id: Mapped[str] = mapped_column(
+        ForeignKey("access_group.id", ondelete="CASCADE"), index=True
+    )
+    role: Mapped[str] = mapped_column(String(32), default="viewer")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
 
 
 class Attachment(Base):
