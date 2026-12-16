@@ -148,7 +148,7 @@ async def about(settings: Settings = Depends(get_settings)) -> AboutRead:
                     AboutComponent(
                         name="svglib",
                         version="1",
-                        license="LGPL-2.1",
+                        license="LGPL-3.0-or-later",
                         url="https://github.com/deeplook/svglib",
                     ),
                     AboutComponent(

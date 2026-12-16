@@ -46,6 +46,7 @@ services:
       DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB}
       REDIS_URL: redis://:${REDIS_PASSWORD}@redis:6379/0
       CORS_ORIGINS: '["${PUBLIC_ORIGIN:?set PUBLIC_ORIGIN}"]'
+      REGISTRATION_ENABLED: '${REGISTRATION_ENABLED:-false}'
     expose:
       - '8000'
     depends_on:

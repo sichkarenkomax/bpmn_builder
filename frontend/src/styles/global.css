@@ -1912,11 +1912,6 @@ code {
   opacity: 1;
 }
 
-/* Штатная ссылка bpmn-js на полотне не нужна. */
-.bjs-powered-by {
-  display: none;
-}
-
 /* Штатные 12 px крупнее, чем нужно для компактных фигур. */
 .canvas .djs-label {
   font-size: 11px;

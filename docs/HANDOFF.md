@@ -60,6 +60,19 @@ PY
 
 ## Текущее состояние проекта (обновлено 2026-12-05, Freebuff/Buffy + OpenCode)
 
+- **16.12.2026 (аудит, лицензии, установка, Buffy):** прогон безопасности:
+  runtime-зависимости без CVE, dev `filelock` обновлён 4.2.12 → 4.6.1,
+  `npm audit` — 0 уязвимостей. Нарушение условия лицензии bpmn-js исправлено:
+  удалено правило `.bjs-powered-by { display: none; }`; watermark остаётся видимым.
+  `svglib` на `/about` — LGPL-3.0-or-later; добавлен `LICENSE` (MIT).
+  `scripts/install.sh` ставит production-профиль, генерирует пароли, спрашивает
+  адрес и режим регистрации, при закрытой регистрации создаёт администратора
+  через `python -m app.bootstrap_admin`. `scripts/update.sh` работает по ссылке
+  с GitHub (`curl ... | bash`), сохраняет `.env*`. 6.1 частично: вынесены
+  `components/editor/{editor-types,editor-modules,element-helpers,SaveBadge}`,
+  `DiagramEditor.tsx` ≈4950 строк; разметка тулбара ещё внутри компонента.
+  Проверки: mypy/ruff, pytest about/auth, tsc, eslint, prettier, vitest 312,
+  `npm run build`.
 - **05.12.2026 (этап 6: доступ, 6.2/6.5/6.6, Buffy):** анонимный вход
   закрыт: `AUTH_ALLOW_ANONYMOUS` по умолчанию `false` и действует только в
   `environment=test`; в local/staging/production без сессии API отвечает 401.
