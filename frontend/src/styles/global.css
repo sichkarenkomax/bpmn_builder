@@ -134,9 +134,17 @@ code {
   place-items: center;
   width: 22px;
   height: 22px;
+  font-size: 18px;
+  line-height: 1;
 }
 
 .app-rail__icon svg,
+.app-rail__icon img {
+  display: block;
+  width: 19px;
+  height: 19px;
+}
+
 .app-icon-button svg {
   fill: none;
   stroke: currentColor;
@@ -6782,12 +6790,29 @@ input[type='checkbox']:disabled {
   gap: 8px;
 }
 
+.admin-search,
+.admin-create input,
+.admin-group-name {
+  outline: none;
+}
+
+.admin-search:focus,
+.admin-create input:focus,
+.admin-group-name:focus,
+.admin-toolbar select:focus,
+.admin-create select:focus {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px var(--focus-ring);
+}
+
 .admin-search {
   flex: 1;
   min-width: 220px;
 }
 
+.admin-search,
 .admin-toolbar select,
+.admin-create input,
 .admin-create select,
 .admin-add-row select,
 .admin-group-name {
