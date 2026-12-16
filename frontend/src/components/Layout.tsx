@@ -1,8 +1,8 @@
-import { Link, Outlet, useLocation } from 'react-router-dom';
+import { Link, Navigate, Outlet, useLocation } from 'react-router-dom';
 
 import { useBackendHealth } from '../hooks/useBackendHealth';
 import { logout } from '../lib/api';
-import { clearSession, getStoredUser } from '../lib/auth';
+import { clearSession, getStoredUser, isAuthenticated } from '../lib/auth';
 import { FRONTEND_MODULES } from '../modules/registry';
 import { loadTheme } from '../lib/theme';
 import { NotificationsBell } from './NotificationsBell';
@@ -24,6 +24,26 @@ function SettingsIcon() {
     <svg viewBox="0 0 24 24" width="19" height="19" aria-hidden="true">
       <circle cx="12" cy="12" r="3.2" />
       <path d="M19.4 15a1.7 1.7 0 0 0 .34 1.87l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06A1.7 1.7 0 0 0 15 19.4a1.7 1.7 0 0 0-1 1.56V21a2 2 0 1 1-4 0v-.09A1.7 1.7 0 0 0 8.9 19.3a1.7 1.7 0 0 0-1.87.34l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.7 1.7 0 0 0 4.54 15a1.7 1.7 0 0 0-1.56-1H3a2 2 0 1 1 0-4h.09A1.7 1.7 0 0 0 4.7 8.9a1.7 1.7 0 0 0-.34-1.87l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.7 1.7 0 0 0 9 4.54a1.7 1.7 0 0 0 1-1.56V3a2 2 0 1 1 4 0v.09A1.7 1.7 0 0 0 15.1 4.7a1.7 1.7 0 0 0 1.87-.34l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.7 1.7 0 0 0 19.46 9v.09A1.7 1.7 0 0 0 21 10h.09a2 2 0 1 1 0 4H21a1.7 1.7 0 0 0-1.6 1Z" />
+    </svg>
+  );
+}
+
+function ModuleIcon() {
+  return (
+    <svg viewBox="0 0 24 24" width="19" height="19" aria-hidden="true">
+      <rect x="3.5" y="3.5" width="7" height="7" rx="1.5" />
+      <rect x="13.5" y="3.5" width="7" height="7" rx="1.5" />
+      <rect x="3.5" y="13.5" width="7" height="7" rx="1.5" />
+      <rect x="13.5" y="13.5" width="7" height="7" rx="1.5" />
+    </svg>
+  );
+}
+
+function AdminIcon() {
+  return (
+    <svg viewBox="0 0 24 24" width="19" height="19" aria-hidden="true">
+      <path d="M12 3.5 5 6v5.5c0 4.2 2.8 7.4 7 9 4.2-1.6 7-4.8 7-9V6l-7-2.5Z" />
+      <path d="m9 12 2 2 4-4" />
     </svg>
   );
 }
@@ -115,6 +135,10 @@ function sectionName(pathname: string): string {
 
 export function Layout() {
   const { pathname } = useLocation();
+  const authenticated = isAuthenticated() && getStoredUser() !== null;
+  if (!authenticated) {
+    return <Navigate to="/auth" replace state={{ from: pathname }} />;
+  }
   const diagramsActive = pathname === '/' || (pathname.startsWith('/d/') && pathname !== '/d/new');
   const newDiagramActive = pathname === '/d/new';
   const settingsActive = pathname === '/settings';
@@ -122,7 +146,7 @@ export function Layout() {
   // В локальном режиме без входа бэкенд считает пользователя администратором
   // (анонимный principal), поэтому раздел не скрываем при отсутствии профиля.
   const storedUser = getStoredUser();
-  const isAdmin = storedUser === null || storedUser.is_admin;
+  const isAdmin = storedUser?.is_admin === true;
   // В редакторе рельс скрыт: холсту нужна вся доступная ширина.
   const editorFocus = pathname.startsWith('/d/') && pathname !== '/d/new';
 
@@ -171,7 +195,7 @@ export function Layout() {
                 aria-current={active ? 'page' : undefined}
               >
                 <span className="app-rail__icon" aria-hidden="true">
-                  ◫
+                  <ModuleIcon />
                 </span>
                 <span className="app-rail__label">{module.title}</span>
               </Link>
@@ -184,7 +208,7 @@ export function Layout() {
               aria-current={adminActive ? 'page' : undefined}
             >
               <span className="app-rail__icon" aria-hidden="true">
-                ⛨
+                <AdminIcon />
               </span>
               <span className="app-rail__label">Админка</span>
             </Link>
