@@ -1,0 +1,989 @@
+import BpmnLayouter, {
+  type BpmnLayoutConnectionHints,
+} from 'bpmn-js/lib/features/modeling/BpmnLayouter';
+import RuleProvider from 'diagram-js/lib/features/rules/RuleProvider';
+import {
+  DATA_OBJECT_REFERENCE_OUTLINE_PATH,
+  DATA_OBJECT_REFERENCE_STANDARD_SIZE,
+  DATA_STORE_REFERENCE_OUTLINE_PATH,
+  DATA_STORE_REFERENCE_STANDARD_SIZE,
+} from 'bpmn-js/lib/features/outline/OutlineUtil';
+import { is } from 'bpmn-js/lib/util/ModelUtil';
+import type Modeler from 'bpmn-js/lib/Modeler';
+
+import { orthogonalAssociationWaypoints } from '../../lib/association-route';
+import {
+  DEFAULT_COMPACT_BOUNDARY_EVENTS,
+  DEFAULT_RESIZE_OTHERS,
+  DEFAULT_RESIZE_TASKS,
+} from '../../lib/diagram-settings';
+import { isElementLocked } from '../../lib/lock';
+import { proportionalAnchor, type Bounds, type Point } from '../../lib/resize-anchors';
+import type { StagePool, StageResizeResult } from '../../lib/stages';
+import { readExtendedStyle } from '../../lib/style-extra';
+import type { ReplaceEntry } from '../ReplaceMenu';
+import type { DiagramElement, ElementRegistryLike, SelectionLike } from './editor-types';
+
+export interface LockEventBus {
+  on: (
+    event: string,
+    priority: number,
+    handler: (event: { context?: { shapes?: DiagramElement[] } }) => boolean | undefined,
+  ) => void;
+}
+
+/** Правило движения: закреплённый элемент не сдвигается мышью. */
+export class LockRulesProvider {
+  static $inject = ['eventBus'];
+
+  constructor(eventBus: LockEventBus) {
+    // bpmn-js спрашивает правила через commandStack, поэтому запрет нужен
+    // именно на событии `canExecute`, а не на самом `elements.move`.
+    eventBus.on('commandStack.elements.move.canExecute', 1500, (event) => {
+      if ((event.context?.shapes ?? []).some((shape) => isElementLocked(shape.di))) {
+        return false;
+      }
+      return undefined;
+    });
+  }
+}
+
+export interface DiProperties {
+  get: (name: string) => unknown;
+  set: (name: string, value: unknown) => void;
+}
+
+export interface BulkPropertiesItem {
+  element: DiagramElement;
+  moddleElement: DiProperties;
+  properties: Record<string, unknown>;
+}
+
+export interface BulkPropertiesContext {
+  items: BulkPropertiesItem[];
+  previous?: Record<string, unknown>[];
+}
+
+/**
+ * Одна команда на изменение свойств сразу нескольких DI-элементов
+ * (сейчас — массовое закрепление). В снимок для undo попадают все ключи
+ * из `properties`, а не только `locked`: команда останется корректной,
+ * если набор свойств расширят.
+ */
+export class ModdlePropertiesHandler {
+  execute(context: BulkPropertiesContext): DiagramElement[] {
+    context.previous = context.items.map((item) => {
+      const snapshot: Record<string, unknown> = {};
+      for (const key of Object.keys(item.properties)) {
+        snapshot[key] = item.moddleElement.get(key);
+      }
+      return snapshot;
+    });
+    for (const item of context.items) {
+      for (const [key, value] of Object.entries(item.properties)) {
+        item.moddleElement.set(key, value);
+      }
+    }
+    return context.items.map((item) => item.element);
+  }
+
+  revert(context: BulkPropertiesContext): DiagramElement[] {
+    context.items.forEach((item, index) => {
+      for (const [key, value] of Object.entries(context.previous?.[index] ?? {})) {
+        item.moddleElement.set(key, value);
+      }
+    });
+    return context.items.map((item) => item.element);
+  }
+}
+
+export class BulkPropertiesProvider {
+  static $inject = ['commandStack'];
+
+  constructor(commandStack: CommandStackLike) {
+    commandStack.registerHandler('elements.updateModdleProperties', ModdlePropertiesHandler);
+  }
+}
+
+export const lockModule = {
+  __init__: ['lockRules', 'bulkProperties'],
+  lockRules: ['type', LockRulesProvider],
+  bulkProperties: ['type', BulkPropertiesProvider],
+};
+
+export function shapeBounds(element: DiagramElement | undefined): Bounds | undefined {
+  if (!element?.x && !element?.y && !element?.width && !element?.height) {
+    return undefined;
+  }
+  const x = element.x ?? 0;
+  const y = element.y ?? 0;
+  const width = element.width ?? 0;
+  const height = element.height ?? 0;
+  if (width <= 0 || height <= 0) {
+    return undefined;
+  }
+  return { x, y, width, height };
+}
+
+export interface LayoutPoint {
+  x: number;
+  y: number;
+}
+
+/** Связи-ассоциации идут по сторонам фигур и ортогонально, как потоки. */
+export class OrthogonalAssociationLayouter extends BpmnLayouter {
+  override layoutConnection(
+    connection: never,
+    hints: BpmnLayoutConnectionHints = {},
+  ): LayoutPoint[] {
+    if (is(connection, 'bpmn:Association') || is(connection, 'bpmn:DataAssociation')) {
+      const association = connection as unknown as DiagramElement;
+      const source = (hints.source as unknown as DiagramElement | undefined) ?? association.source;
+      const target = (hints.target as unknown as DiagramElement | undefined) ?? association.target;
+      const sourceBounds = shapeBounds(source);
+      const targetBounds = shapeBounds(target);
+      if (sourceBounds && targetBounds) {
+        return orthogonalAssociationWaypoints(sourceBounds, targetBounds);
+      }
+    }
+    return super.layoutConnection(connection, hints as never);
+  }
+}
+
+export const ALIGN_LINES = {
+  left: [
+    [2, 14],
+    [2, 10],
+    [2, 14],
+    [2, 8],
+  ],
+  center: [
+    [1, 15],
+    [4, 12],
+    [1, 15],
+    [3, 13],
+  ],
+  right: [
+    [2, 14],
+    [6, 14],
+    [2, 14],
+    [8, 14],
+  ],
+} as const;
+
+/** Стандартные значки выравнивания текста (три строки у края/по центру). */
+export function AlignIcon({ align }: { align: 'left' | 'center' | 'right' }) {
+  return (
+    <svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true">
+      {ALIGN_LINES[align].map(([x1, x2], index) => (
+        <line
+          key={index}
+          x1={x1}
+          x2={x2}
+          y1={2.5 + index * 3.5}
+          y2={2.5 + index * 3.5}
+          stroke="currentColor"
+          strokeWidth="1.4"
+          strokeLinecap="round"
+        />
+      ))}
+    </svg>
+  );
+}
+
+/** Стандартные габариты элемента — для сброса размера из ПКМ. */
+export function defaultShapeSize(
+  element: DiagramElement | null | undefined,
+): { width: number; height: number } | null {
+  const type = element?.type ?? '';
+  if (
+    !element ||
+    type === 'label' ||
+    type === 'bpmn:Participant' ||
+    type === 'bpmn:Lane' ||
+    type === 'bpmn:Group'
+  ) {
+    return null;
+  }
+  if (type === 'bpmn:DataObjectReference') {
+    return {
+      width: DATA_OBJECT_REFERENCE_STANDARD_SIZE.width,
+      height: DATA_OBJECT_REFERENCE_STANDARD_SIZE.height,
+    };
+  }
+  if (type === 'bpmn:DataStoreReference') {
+    return {
+      width: DATA_STORE_REFERENCE_STANDARD_SIZE.width,
+      height: DATA_STORE_REFERENCE_STANDARD_SIZE.height,
+    };
+  }
+  if (type.endsWith('Gateway')) {
+    return { width: 50, height: 50 };
+  }
+  if (type.endsWith('Event')) {
+    const size = type === 'bpmn:BoundaryEvent' && boundaryEventSettings.compact ? 18 : 36;
+    return { width: size, height: size };
+  }
+  if (type === 'bpmn:TextAnnotation') {
+    return { width: 100, height: 30 };
+  }
+  return { width: 100, height: 80 };
+}
+
+/** Центр события на правой границе активности. */
+export function boundaryEventPosition(host: DiagramElement): { x: number; y: number } {
+  return {
+    x: (host.x ?? 0) + (host.width ?? 100),
+    y: (host.y ?? 0) + (host.height ?? 80) / 2,
+  };
+}
+
+/** Любое событие BPMN: стартовое, промежуточное, граничное, финиш. */
+export function isEventElement(element: DiagramElement | null | undefined): boolean {
+  return (element?.type ?? '').endsWith('Event');
+}
+
+/** События и шлюзы рисуются кругом/ромбом: держим их рамку квадратной. */
+export function keepsSquareFrame(element: DiagramElement | null | undefined): boolean {
+  const type = element?.type ?? '';
+  return type.endsWith('Event') || type.endsWith('Gateway');
+}
+
+/** Квадратная рамка с якорем на стороне, противоположной перетаскиваемой. */
+export function squareResizeBounds(
+  old: { x: number; y: number; width: number; height: number },
+  next: { x: number; y: number; width: number; height: number },
+  direction: string,
+): { x: number; y: number; width: number; height: number } {
+  const size =
+    direction.includes('e') || direction.includes('w')
+      ? next.width
+      : direction.includes('n') || direction.includes('s')
+        ? next.height
+        : Math.max(next.width, next.height);
+  const centerX = old.x + old.width / 2;
+  const centerY = old.y + old.height / 2;
+  const x = direction.includes('w')
+    ? old.x + old.width - size
+    : direction.includes('e')
+      ? old.x
+      : centerX - size / 2;
+  const y = direction.includes('n')
+    ? old.y + old.height - size
+    : direction.includes('s')
+      ? old.y
+      : centerY - size / 2;
+  return { x, y, width: size, height: size };
+}
+
+/** Сырые рамки последнего превью: CommandStack копирует только свои поля. */
+export const resizeRawBounds = new Map<
+  string,
+  { x: number; y: number; width: number; height: number }
+>();
+
+/**
+ * Сдвигает рамку так, чтобы при повороте вокруг нового центра её
+ * неподвижная сторона осталась на месте в осях холста.
+ */
+export function compensateRotatedBounds(
+  shape: DiagramElement,
+  bounds: { x: number; y: number; width: number; height: number },
+  angle: number,
+): void {
+  if (
+    typeof shape.x !== 'number' ||
+    typeof shape.y !== 'number' ||
+    typeof shape.width !== 'number' ||
+    typeof shape.height !== 'number'
+  ) {
+    return;
+  }
+  const radians = (angle * Math.PI) / 180;
+  const cos = Math.cos(radians);
+  const sin = Math.sin(radians);
+  const shiftX = bounds.x + bounds.width / 2 - (shape.x + shape.width / 2);
+  const shiftY = bounds.y + bounds.height / 2 - (shape.y + shape.height / 2);
+  bounds.x += shiftX * cos - shiftY * sin - shiftX;
+  bounds.y += shiftX * sin + shiftY * cos - shiftY;
+}
+
+/** Поворот контура подписи/аннотации; при angle=0 возвращает штатный вид. */
+export function syncRotatedOutline(
+  element: DiagramElement | null | undefined,
+  gfx: SVGGElement | undefined,
+): void {
+  if (!element) {
+    return;
+  }
+  const rotatesFrame =
+    element.type === 'label' || element.businessObject?.$type === 'bpmn:TextAnnotation';
+  if (!rotatesFrame) {
+    return;
+  }
+  const outline = gfx?.querySelector<SVGGElement>('.djs-outline');
+  if (!outline) {
+    return;
+  }
+  const angle = rotatedFrameAngle(element);
+  outline.style.transformBox = angle ? 'fill-box' : '';
+  outline.style.transformOrigin = angle ? 'center' : '';
+  outline.style.transform = angle ? `rotate(${angle}deg)` : '';
+}
+
+/** Угол поворота фрейма подписи/аннотации; 0 — фрейм не повёрнут. */
+export function rotatedFrameAngle(element: DiagramElement | null | undefined): number {
+  if (!element) {
+    return 0;
+  }
+  const rotatesFrame =
+    element.businessObject.$type === 'bpmn:TextAnnotation' || element.type === 'label';
+  if (!rotatesFrame) {
+    return 0;
+  }
+  const carrier = element.type === 'label' ? element.labelTarget?.di : element.di;
+  const direction = readExtendedStyle(carrier).textDirection;
+  return direction === 'vertical' ? 90 : direction === 'rotate' ? -90 : 0;
+}
+
+/**
+ * Ручки bpmn-js расставляет по неразвёрнутой рамке элемента, а повёрнутый
+ * фрейм живёт только в SVG. Разворачиваем группы ручек вокруг центра, чтобы
+ * они стояли на углах видимой рамки, а сами квадратики держим прямыми.
+ */
+export function syncRotatedResizers(
+  element: DiagramElement | null | undefined,
+  layer: SVGGElement | null | undefined,
+): void {
+  if (!layer) {
+    return;
+  }
+  const angle = rotatedFrameAngle(element);
+  const centerX =
+    typeof element?.x === 'number' && typeof element.width === 'number'
+      ? element.x + element.width / 2
+      : null;
+  const centerY =
+    typeof element?.y === 'number' && typeof element.height === 'number'
+      ? element.y + element.height / 2
+      : null;
+  for (const group of layer.querySelectorAll<SVGGElement>('.djs-resizer')) {
+    const stored = group.dataset['baseTransform'];
+    const base = stored ?? group.getAttribute('transform') ?? '';
+    if (stored === undefined) {
+      group.dataset['baseTransform'] = base;
+    }
+    const children = group.querySelectorAll<SVGGraphicsElement>(
+      '.djs-resizer-visual, .djs-resizer-hit',
+    );
+    if (angle === 0 || centerX === null || centerY === null) {
+      group.setAttribute('transform', base);
+      for (const child of children) {
+        child.removeAttribute('transform');
+      }
+      continue;
+    }
+    group.setAttribute('transform', `rotate(${angle} ${centerX} ${centerY}) ${base}`);
+    for (const child of children) {
+      try {
+        const box = child.getBBox();
+        const x = box.x + box.width / 2;
+        const y = box.y + box.height / 2;
+        child.setAttribute('transform', `rotate(${-angle} ${x} ${y})`);
+      } catch {
+        child.removeAttribute('transform');
+      }
+    }
+  }
+}
+
+/** Стандартный значок заливки — ведро с каплей. */
+export function FillColorIcon() {
+  return (
+    <svg
+      className="editor-toolbar__icon"
+      width="14"
+      height="14"
+      viewBox="0 0 24 24"
+      aria-hidden="true"
+      focusable="false"
+    >
+      <path
+        fill="currentColor"
+        d="M16.56 8.94 7.62 0 6.21 1.41l2.38 2.38-5.15 5.15a1.49 1.49 0 0 0 0 2.12l5.5 5.5c.29.29.68.44 1.06.44s.77-.15 1.06-.44l5.5-5.5a1.49 1.49 0 0 0 0-2.12ZM5.21 10 10 5.21 14.79 10H5.21ZM19 11.5s-2 2.17-2 3.5c0 1.1.9 2 2 2s2-.9 2-2c0-1.33-2-3.5-2-3.5Z"
+      />
+    </svg>
+  );
+}
+
+/** Стандартный значок обводки — квадрат с толстым контуром. */
+export function StrokeColorIcon() {
+  return (
+    <svg
+      className="editor-toolbar__icon"
+      width="14"
+      height="14"
+      viewBox="0 0 24 24"
+      aria-hidden="true"
+      focusable="false"
+    >
+      <rect
+        x="3.5"
+        y="3.5"
+        width="17"
+        height="17"
+        rx="2.5"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="2.4"
+      />
+    </svg>
+  );
+}
+
+/** Значки направления текста: «А» со стрелкой, повёрнутой вместе с текстом. */
+export function DirectionIcon({ value }: { value: '' | 'vertical' | 'rotate' }) {
+  // vertical — начало сверху (+90°), rotate — начало снизу (−90°).
+  const angle = value === 'vertical' ? 90 : value === 'rotate' ? -90 : 0;
+  return (
+    <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true">
+      <g transform={angle ? `rotate(${angle} 8 8)` : undefined}>
+        <text x="1" y="11.2" fontSize="9.5" fontWeight="700" fill="currentColor">
+          А
+        </text>
+        <path
+          d="M9.5 8h5M12 5.5 14.5 8 12 10.5"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="1.4"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        />
+      </g>
+    </svg>
+  );
+}
+
+export interface ReplaceMenuProviderLike {
+  getPopupMenuEntries: (target: DiagramElement) => Record<string, ReplaceEntry>;
+}
+
+export interface BpmnReplaceLike {
+  replaceElement: (
+    element: DiagramElement,
+    target: { type: string; host?: DiagramElement },
+    hints?: { layoutConnection?: boolean },
+  ) => DiagramElement;
+}
+
+export interface ResizeRuleContext {
+  shape?: DiagramElement;
+  newBounds?: { width: number; height: number };
+}
+
+/** Разрешает ресайз всем фигурам BPMN, не только задачам/пулам (1.3.27). */
+/** Текущие разрешения на ресайз: их читают ручки и правило изменения размера. */
+export const resizePermissions = {
+  tasks: DEFAULT_RESIZE_TASKS,
+  others: DEFAULT_RESIZE_OTHERS,
+};
+
+/**
+ * Компактные граничные события: 18×18 вместо стандартных 36×36. Пункт 1.5.12
+ * отложен: переключатель и портальный дефолт скрыты, но поддержка атрибута
+ * схемы сохранена для продолжения разработки.
+ */
+export const boundaryEventSettings = {
+  compact: DEFAULT_COMPACT_BOUNDARY_EVENTS,
+};
+
+export function isTaskShape(type: string): boolean {
+  return (
+    type.endsWith('Task') ||
+    type === 'bpmn:SubProcess' ||
+    type === 'bpmn:CallActivity' ||
+    type === 'bpmn:Transaction'
+  );
+}
+
+export function isOtherResizableShape(type: string): boolean {
+  return (
+    type.endsWith('Event') ||
+    type.endsWith('Gateway') ||
+    type === 'bpmn:DataObjectReference' ||
+    type === 'bpmn:DataStoreReference'
+  );
+}
+
+/** Дорожки и пулы — структура схемы, их размеры не прячем за настройкой. */
+export function mayResizeShape(type: string | undefined): boolean {
+  if (!type || !type.startsWith('bpmn:')) {
+    return true;
+  }
+  // Комментарии (аннотации) меняют размер вместе с задачами: общая настройка.
+  if (isTaskShape(type) || type === 'bpmn:TextAnnotation') {
+    return resizePermissions.tasks;
+  }
+  if (isOtherResizableShape(type)) {
+    return resizePermissions.others;
+  }
+  return true;
+}
+
+export class ResizeAllShapesRules extends RuleProvider {
+  static override $inject = ['eventBus'];
+
+  override init(): void {
+    // Выше BpmnRules: иначе его запрет для событий/задач сработает раньше.
+    this.addRule('shape.resize', 1500, (context: ResizeRuleContext) => {
+      const shape = context.shape;
+      if (!shape || shape.type === 'label') {
+        return undefined;
+      }
+      if (!mayResizeShape(shape.type)) {
+        return false;
+      }
+      if (context.newBounds && (context.newBounds.width < 12 || context.newBounds.height < 12)) {
+        return false;
+      }
+      return shape.type?.startsWith('bpmn:') ? true : undefined;
+    });
+  }
+}
+
+/** Пересоздаёт ручки выбранного элемента после смены настроек ресайза. */
+export function refreshResizeHandles(modeler: Modeler): void {
+  const selection = modeler.get<SelectionLike>('selection');
+  const current = selection.get();
+  selection.select([]);
+  if (current.length > 0) {
+    selection.select(current);
+  }
+}
+
+export const associationRoutingModule = {
+  bpmnLayouter: ['type', OrthogonalAssociationLayouter],
+};
+
+export interface CommandEventLike {
+  context?: {
+    connection?: DiagramElement;
+    shape?: DiagramElement;
+    shapes?: DiagramElement[];
+  };
+}
+
+export interface GraphicsFactoryLike {
+  update: (type: string, element: DiagramElement, gfx: unknown) => void;
+}
+
+export interface BpmnUpdaterLike {
+  updateConnectionWaypoints: (connection: DiagramElement) => void;
+}
+
+/**
+ * Держит ассоциации ортогональными после создания, переноса и ресайза:
+ * правит waypoints на месте, без лишних шагов undo.
+ */
+export class AssociationRoutingProvider {
+  static $inject = ['eventBus', 'elementRegistry', 'graphicsFactory', 'bpmnUpdater'];
+
+  constructor(
+    eventBus: {
+      on: (
+        events: string | string[],
+        priority: number,
+        handler: (event: CommandEventLike) => void,
+      ) => void;
+    },
+    registry: ElementRegistryLike,
+    graphicsFactory: GraphicsFactoryLike,
+    bpmnUpdater: BpmnUpdaterLike,
+  ) {
+    const apply = (connection: DiagramElement) => {
+      const sourceBounds = shapeBounds(connection.source);
+      const targetBounds = shapeBounds(connection.target);
+      if (!sourceBounds || !targetBounds) {
+        return;
+      }
+      const next = orthogonalAssociationWaypoints(sourceBounds, targetBounds);
+      const current = (connection.waypoints ?? []) as LayoutPoint[];
+      if (
+        current.length === next.length &&
+        current.every(
+          (point, index) =>
+            Math.abs(point.x - next[index]!.x) < 0.5 && Math.abs(point.y - next[index]!.y) < 0.5,
+        )
+      ) {
+        return;
+      }
+      connection.waypoints = next;
+      bpmnUpdater.updateConnectionWaypoints(connection);
+      const gfx = registry.getGraphics(connection);
+      if (gfx) {
+        graphicsFactory.update('connection', connection, gfx);
+      }
+    };
+
+    const reroute = (event: CommandEventLike) => {
+      const context = event.context ?? {};
+      const changedIds = new Set(
+        [context.shape, ...(context.shapes ?? [])]
+          .filter((shape): shape is DiagramElement => Boolean(shape))
+          .map((shape) => shape.id),
+      );
+      for (const element of registry.getAll()) {
+        if (!element.type.endsWith('Association')) {
+          continue;
+        }
+        const affected =
+          element === context.connection ||
+          (element.source ? changedIds.has(element.source.id) : false) ||
+          (element.target ? changedIds.has(element.target.id) : false);
+        if (affected) {
+          apply(element);
+        }
+      }
+    };
+
+    eventBus.on(
+      [
+        'commandStack.connection.create.postExecuted',
+        'commandStack.connection.reconnect.postExecuted',
+        'commandStack.shape.move.postExecuted',
+        'commandStack.shape.resize.postExecuted',
+        'commandStack.elements.move.postExecuted',
+      ],
+      1500,
+      reroute,
+    );
+  }
+}
+
+export const associationRoutingBehaviorModule = {
+  __init__: ['associationRoutingBehavior'],
+  associationRoutingBehavior: ['type', AssociationRoutingProvider],
+};
+
+export interface ShapeLike extends Bounds {
+  id: string;
+  type?: string;
+}
+
+export interface LayoutHintsLike {
+  connectionStart?: Point;
+  connectionEnd?: Point;
+}
+
+export interface LayoutContextLike {
+  shape?: ShapeLike;
+  element?: { type?: string; businessObject?: { $type?: string } };
+  newBounds?: Bounds | false;
+  connection?: DiagramElement & {
+    waypoints?: Point[];
+    source?: DiagramElement;
+    target?: DiagramElement;
+  };
+  hints?: LayoutHintsLike;
+}
+
+/**
+ * При ресайзе bpmn-js оставляет старую точку примыкания, если она попала
+ * внутрь новой рамки (при сжатии снизу стрелка «съезжает» вниз).
+ * Пересчитываем конец связи пропорционально старой рамке.
+ */
+export class ResizeAnchorProvider {
+  static $inject = ['eventBus'];
+
+  constructor(eventBus: {
+    on: (
+      events: string,
+      priority: number,
+      handler: (event: { context?: LayoutContextLike }) => void,
+    ) => void;
+  }) {
+    const oldBounds = new Map<string, Bounds>();
+    const annotationBounds = new Map<string, Bounds>();
+
+    // Заметка тянется свободно по высоте: bpmn-js подгоняет её под текст
+    // (TextAnnotationBehavior), поэтому вниз её не растянуть. Запоминаем
+    // рамку до подгонки и возвращаем её после всех behavior'ов.
+    eventBus.on('commandStack.shape.resize.preExecute', 1500, (event) => {
+      const shape = event.context?.shape;
+      const newBounds = event.context?.newBounds;
+      if (shape?.type === 'bpmn:TextAnnotation' && newBounds) {
+        annotationBounds.set(shape.id, { ...newBounds });
+      }
+    });
+
+    eventBus.on('commandStack.shape.resize.preExecute', 999, (event) => {
+      const shape = event.context?.shape;
+      const newBounds = event.context?.newBounds;
+      const requested = shape ? annotationBounds.get(shape.id) : undefined;
+      if (!shape || shape.type !== 'bpmn:TextAnnotation' || !newBounds || !requested) {
+        return;
+      }
+      Object.assign(newBounds, requested);
+      annotationBounds.delete(shape.id);
+    });
+
+    eventBus.on('commandStack.shape.resize.preExecute', 1500, (event) => {
+      const shape = event.context?.shape;
+      if (shape) {
+        oldBounds.set(shape.id, {
+          x: shape.x,
+          y: shape.y,
+          width: shape.width,
+          height: shape.height,
+        });
+      }
+    });
+    eventBus.on('commandStack.shape.resize.postExecuted', 100, () => annotationBounds.clear());
+    eventBus.on('commandStack.shape.resize.reverted', 100, () => annotationBounds.clear());
+
+    // Правка текста заметки не должна менять её высоту: LabelBehavior
+    // пересчитывает рамку под число строк и передаёт её в updateLabel.
+    // `newBounds = false` отключает этот шаг у UpdateLabelHandler.
+    eventBus.on('commandStack.element.updateLabel.preExecute', 1500, (event) => {
+      const context = event.context;
+      const element = context?.element;
+      const type = element?.businessObject?.$type ?? element?.type;
+      if (context && type === 'bpmn:TextAnnotation') {
+        context.newBounds = false;
+      }
+    });
+
+    eventBus.on('commandStack.connection.layout.preExecute', 1500, (event) => {
+      const context = event.context;
+      const connection = context?.connection;
+      const hints = context?.hints;
+      if (!connection || !hints) {
+        return;
+      }
+      const waypoints = connection.waypoints ?? [];
+      const sourceNew = shapeBounds(connection.source);
+      const sourceOld = connection.source ? oldBounds.get(connection.source.id) : undefined;
+      if (hints.connectionStart && sourceOld && sourceNew && waypoints[0]) {
+        hints.connectionStart = proportionalAnchor(waypoints[0], sourceOld, sourceNew);
+      }
+      const targetNew = shapeBounds(connection.target);
+      const targetOld = connection.target ? oldBounds.get(connection.target.id) : undefined;
+      const last = waypoints[waypoints.length - 1];
+      if (hints.connectionEnd && targetOld && targetNew && last) {
+        hints.connectionEnd = proportionalAnchor(last, targetOld, targetNew);
+      }
+    });
+
+    // Чистим после завершения команды: вложенные connection.layout уже отработали.
+    eventBus.on('commandStack.shape.resize.postExecuted', 100, () => oldBounds.clear());
+    eventBus.on('commandStack.shape.resize.reverted', 100, () => oldBounds.clear());
+  }
+}
+
+export const resizeAnchorModule = {
+  __init__: ['resizeAnchorBehavior'],
+  resizeAnchorBehavior: ['type', ResizeAnchorProvider],
+};
+
+export interface OutlineStylesLike {
+  cls: (className: string, classes: string[]) => Record<string, string>;
+}
+
+export interface OutlineLike {
+  registerProvider: (priority: number, provider: ResizableOutlineProvider) => void;
+}
+
+/** Дорисовывает контур выделения под изменённые события, шлюзы и данные. */
+export class ResizableOutlineProvider {
+  static $inject = ['outline', 'styles'];
+
+  private readonly styles: Record<string, string>;
+
+  constructor(outline: OutlineLike, styles: OutlineStylesLike) {
+    this.styles = styles.cls('djs-outline', ['no-fill']);
+    outline.registerProvider(1500, this);
+  }
+
+  private create(tag: 'circle' | 'rect' | 'path'): SVGElement {
+    const node = document.createElementNS('http://www.w3.org/2000/svg', tag);
+    for (const [name, value] of Object.entries(this.styles)) {
+      node.setAttribute(name, value);
+    }
+    return node;
+  }
+
+  getOutline(element: DiagramElement): SVGElement | undefined {
+    if (isEventElement(element)) {
+      const outline = this.create('circle');
+      this.updateEventOutline(outline, element);
+      return outline;
+    }
+    if (element.type === 'bpmn:Gateway') {
+      const outline = this.create('rect');
+      this.updateGatewayOutline(outline, element);
+      return outline;
+    }
+    if (element.type === 'bpmn:DataObjectReference' || element.type === 'bpmn:DataStoreReference') {
+      const outline = this.create('path');
+      const standard =
+        element.type === 'bpmn:DataObjectReference'
+          ? DATA_OBJECT_REFERENCE_STANDARD_SIZE
+          : DATA_STORE_REFERENCE_STANDARD_SIZE;
+      outline.setAttribute(
+        'd',
+        element.type === 'bpmn:DataObjectReference'
+          ? DATA_OBJECT_REFERENCE_OUTLINE_PATH
+          : DATA_STORE_REFERENCE_OUTLINE_PATH,
+      );
+      outline.setAttribute('stroke-width', '2');
+      this.updateDataOutline(outline, element, standard);
+      return outline;
+    }
+    return undefined;
+  }
+
+  updateOutline(element: DiagramElement, outline: SVGElement): boolean {
+    if (isEventElement(element)) {
+      this.updateEventOutline(outline, element);
+      return true;
+    }
+    if (element.type === 'bpmn:Gateway') {
+      this.updateGatewayOutline(outline, element);
+      return true;
+    }
+    if (element.type === 'bpmn:DataObjectReference' || element.type === 'bpmn:DataStoreReference') {
+      this.updateDataOutline(
+        outline,
+        element,
+        element.type === 'bpmn:DataObjectReference'
+          ? DATA_OBJECT_REFERENCE_STANDARD_SIZE
+          : DATA_STORE_REFERENCE_STANDARD_SIZE,
+      );
+      return true;
+    }
+    return false;
+  }
+
+  private updateEventOutline(outline: SVGElement, element: DiagramElement): void {
+    const width = element.width ?? 0;
+    const height = element.height ?? 0;
+    outline.setAttribute('cx', String(width / 2));
+    outline.setAttribute('cy', String(height / 2));
+    // bpmn-js рисует событие кругом с r = (width + height) / 4: при ресайзе
+    // одной стороны контур должен повторять именно эту окружность.
+    outline.setAttribute(
+      'r',
+      String((width + height) / 4 + 6 + (element.type === 'bpmn:EndEvent' ? 1 : 0)),
+    );
+  }
+
+  private updateGatewayOutline(outline: SVGElement, element: DiagramElement): void {
+    outline.setAttribute('x', '2');
+    outline.setAttribute('y', '2');
+    outline.setAttribute('rx', '4');
+    outline.setAttribute('width', String(Math.max(0, (element.width ?? 0) - 4)));
+    outline.setAttribute('height', String(Math.max(0, (element.height ?? 0) - 4)));
+    outline.style.transformBox = 'fill-box';
+    outline.style.transform = 'rotate(45deg)';
+    outline.style.transformOrigin = 'center';
+  }
+
+  private updateDataOutline(
+    outline: SVGElement,
+    element: DiagramElement,
+    standard: { width: number; height: number },
+  ): void {
+    const scaleX = (element.width ?? standard.width) / standard.width;
+    const scaleY = (element.height ?? standard.height) / standard.height;
+    outline.setAttribute(
+      'transform',
+      `translate(${-6 * scaleX} ${-6 * scaleY}) scale(${scaleX} ${scaleY})`,
+    );
+  }
+}
+
+export const resizableOutlineModule = {
+  __init__: ['resizableOutlineProvider'],
+  resizableOutlineProvider: ['type', ResizableOutlineProvider],
+};
+
+export const resizeModule = {
+  __init__: ['resizeAllRules'],
+  resizeAllRules: ['type', ResizeAllShapesRules],
+};
+
+export interface ModdleLike {
+  create: (type: string, attrs: Record<string, unknown>) => unknown;
+}
+
+export interface StageDragState {
+  stageId: string;
+  pool: StagePool;
+  minWidth: number;
+  movingElements: DiagramElement[];
+  previewElements: { gfx: SVGGElement; transform: string }[];
+  poolRects: { rect: SVGRectElement; width: number }[];
+  preview: StageResizeResult;
+}
+
+export interface CommandStackLike {
+  undo: () => void;
+  redo: () => void;
+  canUndo: () => boolean;
+  canRedo: () => boolean;
+  execute: (event: string, context: Record<string, unknown>) => void;
+  registerHandler: (
+    event: string,
+    handler: new () => {
+      execute: (context: BulkPropertiesContext) => DiagramElement[];
+      revert: (context: BulkPropertiesContext) => DiagramElement[];
+    },
+  ) => void;
+}
+
+export interface EditorActionsLike {
+  trigger: (action: string, options?: Record<string, unknown>) => void;
+}
+
+export interface CopyPasteLike {
+  paste: (context?: { element?: DiagramElement; point?: { x: number; y: number } }) => void;
+  duplicate: (
+    elements: DiagramElement[],
+    context?: { element?: DiagramElement; point?: { x: number; y: number } },
+  ) => void;
+}
+
+export interface ClipboardLike {
+  isEmpty: () => boolean;
+  get?: () => Record<string, { type?: string; businessObject?: { $type?: string } }[]> | undefined;
+}
+
+export interface DirectEditingLike {
+  activate: (element: DiagramElement) => void;
+  isActive: () => boolean;
+  cancel: () => void;
+}
+
+export interface MinimapLike {
+  toggle: (open?: boolean) => void;
+  isOpen: () => boolean;
+}
+
+export interface OverlaysLike {
+  add: (
+    element: string | DiagramElement,
+    type: string,
+    options: {
+      position?: { top?: number; right?: number; bottom?: number; left?: number };
+      html: HTMLElement | string;
+    },
+  ) => string;
+  remove: (options?: { type?: string }) => void;
+}
+
+export type SaveState =
+  { kind: 'saved' } | { kind: 'dirty' } | { kind: 'saving' } | { kind: 'error'; message: string };
+
+export const AUTOSAVE_DEBOUNCE_MS = 1500;
+export const LOCAL_DRAFT_DEBOUNCE_MS = 400;
+export const LINK_OVERLAY_TYPE = 'bs-link';

@@ -47,33 +47,65 @@ UI на `http://127.0.0.1:8080`; наружу его публикует ваш r
 
 ## Установка и обновление
 
-Анонимный доступ закрыт: после установки откройте http://localhost и
-зарегистрируйте первый аккаунт — он становится администратором.
+Анонимный доступ закрыт. Нужна чистая машина с Docker, Docker Compose v2, curl
+и python3 (или openssl).
 
-Чистая машина с Docker и Docker Compose v2:
+Установка последнего релиза GitHub одной командой:
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/sichkarenkomax/bpmn_builder/main/scripts/install.sh | bash
-# или в выбранный каталог:
-curl -fsSL https://raw.githubusercontent.com/sichkarenkomax/bpmn_builder/main/scripts/install.sh | FLOC_DIR="$HOME/floc" bash -s -- latest
 ```
 
-Скрипт скачивает последний релиз GitHub, создаёт `.env` из примера, собирает и
-запускает контейнеры. Данные хранятся в томах Docker и переживают обновление.
-
-Обновление из каталога установки:
+Можно задать параметры переменными окружения:
 
 ```bash
-./scripts/update.sh latest      # или конкретный тег: ./scripts/update.sh v0.4
+curl -fsSL https://raw.githubusercontent.com/sichkarenkomax/bpmn_builder/main/scripts/install.sh \
+  | FLOC_DIR="$HOME/floc" FLOC_ORIGIN="https://bpmn.example.com" \
+    FLOC_REGISTRATION=closed FLOC_ADMIN_EMAIL="admin@example.com" \
+    FLOC_ADMIN_PASSWORD="длинный-пароль" bash -s -- latest
+```
+
+Что делает скрипт:
+
+- скачивает релиз (по умолчанию `latest`, можно указать тег `v0.4`);
+- спрашивает публичный адрес сайта и режим регистрации (`y/N`, по умолчанию закрыт);
+- генерирует длинные пароли Postgres и Redis в `.env.production`;
+- собирает production-профиль и запускает контейнеры на `127.0.0.1:8080`;
+- при закрытой регистрации создаёт администратора;
+- при открытой регистрации первый зарегистрированный пользователь становится администратором.
+
+Переменные: `FLOC_DIR` (каталог установки, по умолчанию `~/floc`),
+`FLOC_ORIGIN` (публичный адрес для CORS), `FLOC_PORT` (по умолчанию 8080),
+`FLOC_BIND_ADDRESS` (по умолчанию 127.0.0.1), `FLOC_REGISTRATION` (`true`/`false`),
+`FLOC_ADMIN_EMAIL`, `FLOC_ADMIN_PASSWORD`, `FLOC_POSTGRES_PASSWORD`, `FLOC_REDIS_PASSWORD`.
+
+Наружу сервис публикует ваш reverse proxy с TLS.
+
+Обновление одной командой (работает из любого каталога):
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/sichkarenkomax/bpmn_builder/main/scripts/update.sh | bash
+# или из каталога установки:
+./scripts/update.sh latest      # конкретный тег: ./scripts/update.sh v0.4
 ./scripts/update.sh --rollback  # вернуть предыдущий код из .floc-backup.tar.gz
 ```
 
+Перед обновлением скрипт сохраняет текущий код в `.floc-backup.tar.gz`. Файлы
+`.env` и `.env.production` не перезаписываются, данные в томах Docker сохраняются.
+Каталог установки берётся из `FLOC_DIR` или `~/floc`.
+
 В интерфейсе появляется баннер «Доступна версия» со сводкой изменений релиза;
-его можно скрыть до следующего тега. Резервная копия кода создаётся перед
-каждым обновлением, `.env` не перезаписывается; откат не трогает данные в томах.
+его можно скрыть до следующего тега.
 
 Страница «О программе» (`/about`) доступна без входа и перечисляет открытые
 зависимости, лицензии и совместимость с Bizagi и StormBPMN.
+
+## Лицензия
+
+Код проекта распространяется по лицензии MIT (файл [LICENSE](LICENSE)).
+Зависимости распространяются по своим лицензиям: MIT, BSD, Apache-2.0, ISC,
+MPL-2.0 (сборка) и LGPL-3.0-or-later (`svglib`). Условия лицензии `bpmn-js`
+требуют оставлять видимой ссылку bpmn.io на полотне редактора.
 
 ## Без Docker
 
