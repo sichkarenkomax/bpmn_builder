@@ -73,10 +73,10 @@ const browser = await chromium.launch();
 const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
 await page.addInitScript(
   ({ value, profile }) => {
-    window.localStorage.setItem('bpmn-studio.token', value);
-    window.localStorage.setItem('bpmn-studio.user', JSON.stringify(profile));
-    window.localStorage.setItem('bpmn-studio.locale', 'ru');
-    window.localStorage.setItem('bpmn-studio.theme', 'light');
+    globalThis.localStorage.setItem('bpmn-studio.token', value);
+    globalThis.localStorage.setItem('bpmn-studio.user', JSON.stringify(profile));
+    globalThis.localStorage.setItem('bpmn-studio.locale', 'ru');
+    globalThis.localStorage.setItem('bpmn-studio.theme', 'light');
   },
   { value: token, profile: user },
 );
