@@ -50,7 +50,7 @@ class Settings(BaseSettings):
     registration_enabled: bool = True
     #: 6.6: проверка релизов GitHub и ссылка на обновление.
     update_check_enabled: bool = True
-    update_repository: str = "sichkarenkomax/bpmn_builder"
+    update_repository: str = "sichkarenkomax/floc_bpmn"
 
     rate_limit_enabled: bool = True
     rate_limit_per_minute: int = 600

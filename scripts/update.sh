@@ -4,7 +4,7 @@
 # Или одной командой: curl -fsSL .../scripts/update.sh | bash
 set -euo pipefail
 
-REPOSITORY="${FLOC_REPOSITORY:-sichkarenkomax/bpmn_builder}"
+REPOSITORY="${FLOC_REPOSITORY:-sichkarenkomax/floc_bpmn}"
 ACTION="${1:-latest}"
 
 ROOT=""

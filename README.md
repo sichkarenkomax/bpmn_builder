@@ -60,13 +60,13 @@ Compose as a plugin from GitHub. In non-interactive mode it installs nothing; se
 One-command installation of the latest GitHub release:
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/sichkarenkomax/bpmn_builder/main/scripts/install.sh | bash
+curl -fsSL https://raw.githubusercontent.com/sichkarenkomax/floc_bpmn/main/scripts/install.sh | bash
 ```
 
 Options can be passed as environment variables:
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/sichkarenkomax/bpmn_builder/main/scripts/install.sh \
+curl -fsSL https://raw.githubusercontent.com/sichkarenkomax/floc_bpmn/main/scripts/install.sh \
   | FLOC_DIR="$HOME/floc" FLOC_ORIGIN="https://bpmn.example.com" \
     FLOC_REGISTRATION=closed FLOC_ADMIN_EMAIL="admin@example.com" \
     FLOC_ADMIN_PASSWORD="long-password" bash -s -- latest
@@ -92,7 +92,7 @@ Publish the service externally through your reverse proxy with TLS.
 One-command update (works from any directory):
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/sichkarenkomax/bpmn_builder/main/scripts/update.sh | bash
+curl -fsSL https://raw.githubusercontent.com/sichkarenkomax/floc_bpmn/main/scripts/update.sh | bash
 # or from the install directory:
 ./scripts/update.sh latest      # specific tag: ./scripts/update.sh v0.4
 ./scripts/update.sh --rollback  # restore previous code from .floc-backup.tar.gz
@@ -114,7 +114,7 @@ The uninstall script removes containers, data volumes, compose images and the in
 directory (after a confirmation):
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/sichkarenkomax/bpmn_builder/main/scripts/uninstall.sh | bash
+curl -fsSL https://raw.githubusercontent.com/sichkarenkomax/floc_bpmn/main/scripts/uninstall.sh | bash
 # or from the install directory:
 ./scripts/uninstall.sh
 ./scripts/uninstall.sh --yes             # no questions
@@ -355,13 +355,13 @@ UI на `http://127.0.0.1:8080`; наружу его публикует ваш r
 Установка последнего релиза GitHub одной командой:
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/sichkarenkomax/bpmn_builder/main/scripts/install.sh | bash
+curl -fsSL https://raw.githubusercontent.com/sichkarenkomax/floc_bpmn/main/scripts/install.sh | bash
 ```
 
 Можно задать параметры переменными окружения:
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/sichkarenkomax/bpmn_builder/main/scripts/install.sh \
+curl -fsSL https://raw.githubusercontent.com/sichkarenkomax/floc_bpmn/main/scripts/install.sh \
   | FLOC_DIR="$HOME/floc" FLOC_ORIGIN="https://bpmn.example.com" \
     FLOC_REGISTRATION=closed FLOC_ADMIN_EMAIL="admin@example.com" \
     FLOC_ADMIN_PASSWORD="длинный-пароль" bash -s -- latest
@@ -387,7 +387,7 @@ curl -fsSL https://raw.githubusercontent.com/sichkarenkomax/bpmn_builder/main/sc
 Обновление одной командой (работает из любого каталога):
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/sichkarenkomax/bpmn_builder/main/scripts/update.sh | bash
+curl -fsSL https://raw.githubusercontent.com/sichkarenkomax/floc_bpmn/main/scripts/update.sh | bash
 # или из каталога установки:
 ./scripts/update.sh latest      # конкретный тег: ./scripts/update.sh v0.4
 ./scripts/update.sh --rollback  # вернуть предыдущий код из .floc-backup.tar.gz
@@ -409,7 +409,7 @@ curl -fsSL https://raw.githubusercontent.com/sichkarenkomax/bpmn_builder/main/sc
 установки (после подтверждения):
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/sichkarenkomax/bpmn_builder/main/scripts/uninstall.sh | bash
+curl -fsSL https://raw.githubusercontent.com/sichkarenkomax/floc_bpmn/main/scripts/uninstall.sh | bash
 # или из каталога установки:
 ./scripts/uninstall.sh
 ./scripts/uninstall.sh --yes             # без вопросов
