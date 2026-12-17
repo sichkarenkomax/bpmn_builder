@@ -11,12 +11,13 @@ and real-time collaboration like StormBPM. FLOC stands for **Flow Composer**.
 The project was built with Freebuff and OpenCode. Plan and statuses are in
 [docs/ROADMAP.md](docs/ROADMAP.md).
 
-Current state: **v0.3** — executable token simulation. Besides the editor with
-styling, documentation and comments, export to 8 formats and diagram validation
-(`v0.2`), there is a run over saved XML with a step and variable log, subprocesses
-and boundary timers, a heat map, manual branch selection, saved runs and test cases
-with pass/fail. The `v0.3` tag is applied after acceptance on a live stack — see
-[docs/ROADMAP.md](docs/ROADMAP.md).
+Current state: **v0.4** — collaboration and platform. On top of the editor,
+validation and token simulation (`v0.2`–`v0.3`), FLOC has accounts and roles, ACL,
+access groups, real-time co-editing (CRDT), presence and cursors, comments with
+mentions and notifications, version diff and restore, public read-only links,
+attachments via S3/MinIO, folders and trash in the diagram library, a module
+foundation, a bilingual ru/en UI, and one-command install, update and uninstall.
+Details are in [docs/releases/v0.4.md](docs/releases/v0.4.md).
 
 ![FLOC demo: library, editor and export dialog](docs/assets/demo.gif)
 
@@ -35,17 +36,18 @@ Stop: `make down`. Postgres/Redis/MinIO data lives in named volumes.
 Demo data: `make seed`.
 
 The production profile builds a static frontend behind nginx, runs the backend without
-`--reload`, disables Swagger and listens on loopback only:
+`--reload`, starts MinIO for attachments, disables Swagger and listens on loopback only:
 
 ```bash
 cp .env.production.example .env.production
-# set passwords, PUBLIC_ORIGIN and, if needed, BIND_ADDRESS/FRONTEND_PORT
+# set Postgres, Redis and S3/MinIO passwords, PUBLIC_ORIGIN, optionally BIND_ADDRESS/FRONTEND_PORT
 docker compose --env-file .env.production -f docker-compose.production.yml up -d --build
 ```
 
 The UI is served at `http://127.0.0.1:8080`; publish it externally through your reverse
 proxy with TLS. In production, CSP/security headers, rate limiting, timeouts and
-disabled `/docs`/`/openapi.json` are enabled.
+disabled `/docs`/`/openapi.json` are enabled. Attachments live in MinIO (`miniodata`
+volume); the MinIO console is not published.
 
 ## Install and update
 
@@ -76,7 +78,7 @@ What the script does:
 
 - downloads the release (default `latest`, or a tag such as `v0.4`);
 - asks for the public site URL and registration mode (`y/N`, closed by default);
-- generates long Postgres and Redis passwords in `.env.production`;
+- generates long Postgres, Redis and S3/MinIO passwords in `.env.production`;
 - builds the production profile and starts containers on `127.0.0.1:8080`;
 - creates an administrator when registration is closed;
 - with open registration, the first registered user becomes the administrator.
@@ -84,8 +86,9 @@ What the script does:
 Variables: `FLOC_DIR` (install directory, default `~/floc`), `FLOC_ORIGIN` (public CORS
 origin), `FLOC_PORT` (default 8080), `FLOC_BIND_ADDRESS` (default 127.0.0.1),
 `FLOC_REGISTRATION` (`true`/`false`), `FLOC_ADMIN_EMAIL`, `FLOC_ADMIN_PASSWORD`,
-`FLOC_POSTGRES_PASSWORD`, `FLOC_REDIS_PASSWORD`, `FLOC_INSTALL_DEPS` (`yes` — install
-and update dependencies without questions, `no` — do not touch them).
+`FLOC_POSTGRES_PASSWORD`, `FLOC_REDIS_PASSWORD`, `FLOC_S3_ACCESS_KEY`,
+`FLOC_S3_SECRET_KEY`, `FLOC_INSTALL_DEPS` (`yes` — install and update dependencies
+without questions, `no` — do not touch them).
 
 Publish the service externally through your reverse proxy with TLS.
 
@@ -306,12 +309,13 @@ python3 scripts/tasks.py --stage 1 --status todo
 компоновщик потоков. Программа собрана с помощью Freebuff и OpenCode.
 План и статусы — в [docs/ROADMAP.md](docs/ROADMAP.md).
 
-Текущее состояние: **v0.3** — исполняемая симуляция токена. Помимо редактора с
-оформлением, документацией и комментариями, экспорта в 8 форматов и проверки схемы
-(`v0.2`) появились прогон по сохранённому XML с журналом шагов и переменных,
-подпроцессы и граничные таймеры, тепловая карта, ручной выбор ветки, сохранение
-прогонов и тест-кейсы с pass/fail. Тег `v0.3` ставится после приёмки на живом стеке —
-статус в [docs/ROADMAP.md](docs/ROADMAP.md).
+Текущее состояние: **v0.4** — командный режим и платформа. Помимо редактора,
+проверки схемы и симуляции токена (`v0.2`–`v0.3`), в FLOC есть учётные записи и
+роли, ACL, группы доступа, совместное редактирование (CRDT), присутствие и курсоры,
+комментарии с упоминаниями и уведомлениями, дифф и восстановление версий,
+публичные read-only ссылки, вложения через S3/MinIO, папки и корзина в библиотеке
+схем, модульный фундамент, интерфейс ru/en и установка, обновление и удаление
+одной командой. Подробности — в [docs/releases/v0.4.md](docs/releases/v0.4.md).
 
 ![Демо FLOC: библиотека, редактор и диалог экспорта](docs/assets/demo.gif)
 
@@ -330,17 +334,18 @@ make up          # docker compose up -d --build
 Демо-данные: `make seed`.
 
 Production-профиль собирает статический frontend за nginx, запускает backend без
-`--reload`, закрывает Swagger и слушает только loopback:
+`--reload`, поднимает MinIO для вложений, закрывает Swagger и слушает только loopback:
 
 ```bash
 cp .env.production.example .env.production
-# задайте пароли, PUBLIC_ORIGIN и при необходимости BIND_ADDRESS/FRONTEND_PORT
+# задайте пароли Postgres, Redis и S3/MinIO, PUBLIC_ORIGIN и при необходимости BIND_ADDRESS/FRONTEND_PORT
 docker compose --env-file .env.production -f docker-compose.production.yml up -d --build
 ```
 
 UI на `http://127.0.0.1:8080`; наружу его публикует ваш reverse proxy с TLS.
 В production включаются CSP/security headers, rate limiting, таймауты и отключённые
-`/docs`/`/openapi.json`.
+`/docs`/`/openapi.json`. Вложения хранятся в MinIO (том `miniodata`); консоль MinIO
+наружу не публикуется.
 
 ### Установка и обновление
 
@@ -371,7 +376,7 @@ curl -fsSL https://raw.githubusercontent.com/sichkarenkomax/floc_bpmn/main/scrip
 
 - скачивает релиз (по умолчанию `latest`, можно указать тег `v0.4`);
 - спрашивает публичный адрес сайта и режим регистрации (`y/N`, по умолчанию закрыт);
-- генерирует длинные пароли Postgres и Redis в `.env.production`;
+- генерирует длинные пароли Postgres, Redis и S3/MinIO в `.env.production`;
 - собирает production-профиль и запускает контейнеры на `127.0.0.1:8080`;
 - при закрытой регистрации создаёт администратора;
 - при открытой регистрации первый зарегистрированный пользователь становится администратором.
@@ -380,6 +385,7 @@ curl -fsSL https://raw.githubusercontent.com/sichkarenkomax/floc_bpmn/main/scrip
 `FLOC_ORIGIN` (публичный адрес для CORS), `FLOC_PORT` (по умолчанию 8080),
 `FLOC_BIND_ADDRESS` (по умолчанию 127.0.0.1), `FLOC_REGISTRATION` (`true`/`false`),
 `FLOC_ADMIN_EMAIL`, `FLOC_ADMIN_PASSWORD`, `FLOC_POSTGRES_PASSWORD`, `FLOC_REDIS_PASSWORD`,
+`FLOC_S3_ACCESS_KEY`, `FLOC_S3_SECRET_KEY`,
 `FLOC_INSTALL_DEPS` (`yes` — ставить/обновлять зависимости без вопросов, `no` — не трогать).
 
 Наружу сервис публикует ваш reverse proxy с TLS.
