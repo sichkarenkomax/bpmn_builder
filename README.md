@@ -48,7 +48,12 @@ UI на `http://127.0.0.1:8080`; наружу его публикует ваш r
 ## Установка и обновление
 
 Анонимный доступ закрыт. Нужна чистая машина с Docker, Docker Compose v2, curl
-и python3 (или openssl).
+и python3 (или openssl). Скрипт установки проверяет наличие зависимостей и
+сверяет версии Docker Engine и Docker Compose с последними релизами GitHub:
+недостающие пакеты предлагает поставить через штатный пакетный менеджер
+(`apt`, `dnf`, `apk`, `pacman`, `brew`), Docker — официальным скриптом
+`get.docker.com`, Compose — плагином из GitHub. В неинтерактивном режиме
+ничего не ставит; поведение задаёт `FLOC_INSTALL_DEPS=yes|no`.
 
 Установка последнего релиза GitHub одной командой:
 
@@ -77,7 +82,8 @@ curl -fsSL https://raw.githubusercontent.com/sichkarenkomax/bpmn_builder/main/sc
 Переменные: `FLOC_DIR` (каталог установки, по умолчанию `~/floc`),
 `FLOC_ORIGIN` (публичный адрес для CORS), `FLOC_PORT` (по умолчанию 8080),
 `FLOC_BIND_ADDRESS` (по умолчанию 127.0.0.1), `FLOC_REGISTRATION` (`true`/`false`),
-`FLOC_ADMIN_EMAIL`, `FLOC_ADMIN_PASSWORD`, `FLOC_POSTGRES_PASSWORD`, `FLOC_REDIS_PASSWORD`.
+`FLOC_ADMIN_EMAIL`, `FLOC_ADMIN_PASSWORD`, `FLOC_POSTGRES_PASSWORD`, `FLOC_REDIS_PASSWORD`,
+`FLOC_INSTALL_DEPS` (`yes` — ставить/обновлять зависимости без вопросов, `no` — не трогать).
 
 Наружу сервис публикует ваш reverse proxy с TLS.
 

@@ -6944,6 +6944,13 @@ input[type='checkbox']:disabled {
   color: var(--text-muted);
 }
 
+/* Админка, как и остальные карточки/диалоги платформы, без скруглений:
+   включая вкладки, поля, кнопки, дерево групп и аватар. */
+.admin-page,
+.admin-page * {
+  border-radius: 0 !important;
+}
+
 @media (max-width: 860px) {
   .admin-groups {
     grid-template-columns: 1fr;
