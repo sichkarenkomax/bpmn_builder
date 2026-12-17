@@ -26,9 +26,43 @@ function assertLocalApi(value) {
 const API_LOCAL = assertLocalApi(API);
 const xml = readFileSync(resolve(root, 'frontend/e2e/fixtures/pool.bpmn'), 'utf8');
 
+async function session() {
+  const email = process.env.FLOC_EMAIL;
+  const password = process.env.FLOC_PASSWORD;
+  if (email && password) {
+    const response = await fetch(`${API_LOCAL}/auth/login`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ email, password }),
+    });
+    if (!response.ok) {
+      throw new Error(`Не удалось войти: ${response.status}`);
+    }
+    return response.json();
+  }
+  const suffix = `${Date.now()}-${Math.floor(Math.random() * 1000)}`;
+  const response = await fetch(`${API_LOCAL}/auth/register`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({
+      email: `demo-gif-${suffix}@example.com`,
+      password: 'demo-gif-password',
+      display_name: 'Демо FLOC',
+    }),
+  });
+  if (!response.ok) {
+    throw new Error(
+      'Не удалось создать демо-пользователя (регистрация закрыта?). Задайте FLOC_EMAIL и FLOC_PASSWORD.',
+    );
+  }
+  return response.json();
+}
+
+const { token, user } = await session();
+const auth = { authorization: `Bearer ${token}` };
 const created = await fetch(`${API_LOCAL}/diagrams`, {
   method: 'POST',
-  headers: { 'content-type': 'application/json' },
+  headers: { ...auth, 'content-type': 'application/json' },
   body: JSON.stringify({ title: 'Демо: обработка заявки', bpmn_xml: xml }),
 });
 if (!created.ok) {
@@ -37,6 +71,15 @@ if (!created.ok) {
 const diagram = await created.json();
 const browser = await chromium.launch();
 const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
+await page.addInitScript(
+  ({ value, profile }) => {
+    globalThis.localStorage.setItem('bpmn-studio.token', value);
+    globalThis.localStorage.setItem('bpmn-studio.user', JSON.stringify(profile));
+    globalThis.localStorage.setItem('bpmn-studio.locale', 'ru');
+    globalThis.localStorage.setItem('bpmn-studio.theme', 'light');
+  },
+  { value: token, profile: user },
+);
 
 let shot = 0;
 const capture = async () => {
@@ -45,30 +88,30 @@ const capture = async () => {
 };
 
 try {
+  await page.goto(`${APP}/`);
+  await page.locator('.diagram-card__title').first().waitFor({ state: 'visible' });
+  await capture();
+
   await page.goto(`${APP}/d/${diagram.id}`);
-  await page.locator('[data-element-id="Task_Review"]').waitFor({ state: 'visible' });
+  const task = page.locator('[data-element-id="Task_Review"]').first();
+  await task.waitFor({ state: 'visible' });
+  await page.waitForTimeout(600);
   await capture();
 
-  await page.getByRole('button', { name: 'Этапы' }).click();
-  const dialog = page.getByRole('dialog', { name: 'Этапы схемы' });
-  await dialog.waitFor({ state: 'visible' });
-  await dialog.getByRole('button', { name: 'Добавить этап' }).click();
-  await dialog.getByLabel('Название этапа 1').fill('Согласование');
-  await dialog.getByLabel('Ширина этапа 1').fill('180');
-  await dialog.getByRole('button', { name: 'Добавить этап' }).click();
-  await dialog.getByLabel('Название этапа 2').fill('Исполнение');
+  await task.click();
+  await page.waitForTimeout(500);
   await capture();
 
-  await dialog.getByRole('button', { name: 'Применить' }).click();
-  await page.locator('.stage-band').first().waitFor({ state: 'visible' });
-  await capture();
-
-  await page.getByRole('button', { name: 'Экспорт' }).click();
+  await page.getByRole('button', { name: 'Экспорт', exact: true }).click();
   await page.getByRole('dialog', { name: 'Экспорт диаграммы' }).waitFor({ state: 'visible' });
+  await page.waitForTimeout(300);
   await capture();
 } finally {
   await browser.close();
-  await fetch(`${API_LOCAL}/diagrams/${diagram.id}`, { method: 'DELETE' });
+  await fetch(`${API_LOCAL}/diagrams/${diagram.id}`, {
+    method: 'DELETE',
+    headers: auth,
+  });
 }
 
 execFileSync(

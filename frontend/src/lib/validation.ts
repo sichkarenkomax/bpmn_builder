@@ -1,4 +1,5 @@
 import type { ValidationFinding, ValidationReport } from './api';
+import { t } from './i18n';
 
 export const VALIDATION_OVERLAY_TYPE = 'bs-validation';
 
@@ -52,10 +53,10 @@ export function validationBadgeText(severity: ValidationSeverity): string {
 export function validationBadgeTitle(summary: ElementValidationSummary): string {
   const noun =
     summary.severity === 'error'
-      ? 'ошибка'
+      ? t('ошибка')
       : summary.severity === 'warning'
-        ? 'предупреждение'
-        : 'информация';
+        ? t('предупреждение')
+        : t('информация');
   return `${summary.count} ${noun}: ${summary.messages.join('; ')}`;
 }
 

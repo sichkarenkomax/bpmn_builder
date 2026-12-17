@@ -2,28 +2,29 @@ import { useEffect, useState } from 'react';
 
 import { fetchExportJobs, type ExportJobSummary } from '../lib/api';
 import { Select } from './Select';
+import { t } from '../lib/i18n';
 
 export type ExportKind =
   'svg' | 'png1x' | 'png2x' | 'png4x' | 'bpmn' | 'json' | 'csv' | 'xlsx' | 'docx' | 'pdf';
 
 const OPTIONS: { kind: ExportKind; label: string; hint: string }[] = [
-  { kind: 'svg', label: 'SVG', hint: 'вектор для вставки в документы' },
-  { kind: 'png1x', label: 'PNG 1×', hint: 'экранное качество, прозрачный фон' },
-  { kind: 'png2x', label: 'PNG 2×', hint: 'для презентаций' },
-  { kind: 'png4x', label: 'PNG 4×', hint: 'для печати' },
-  { kind: 'bpmn', label: 'BPMN XML', hint: 'для Camunda Modeler и bpmn-js' },
-  { kind: 'json', label: 'JSON', hint: 'модель для интеграций' },
-  { kind: 'csv', label: 'CSV', hint: 'реестр элементов для Excel' },
-  { kind: 'xlsx', label: 'XLSX', hint: 'реестр с фильтрами' },
-  { kind: 'docx', label: 'DOCX', hint: 'паспорт процесса' },
-  { kind: 'pdf', label: 'PDF', hint: 'печать A4/A3, многократно' },
+  { kind: 'svg', label: 'SVG', hint: t('вектор для вставки в документы') },
+  { kind: 'png1x', label: 'PNG 1×', hint: t('экранное качество, прозрачный фон') },
+  { kind: 'png2x', label: 'PNG 2×', hint: t('для презентаций') },
+  { kind: 'png4x', label: 'PNG 4×', hint: t('для печати') },
+  { kind: 'bpmn', label: 'BPMN XML', hint: t('для Camunda Modeler и bpmn-js') },
+  { kind: 'json', label: 'JSON', hint: t('модель для интеграций') },
+  { kind: 'csv', label: 'CSV', hint: t('реестр элементов для Excel') },
+  { kind: 'xlsx', label: 'XLSX', hint: t('реестр с фильтрами') },
+  { kind: 'docx', label: 'DOCX', hint: t('паспорт процесса') },
+  { kind: 'pdf', label: 'PDF', hint: t('печать A4/A3, многократно') },
 ];
 
 const STATUS_LABELS: Record<ExportJobSummary['status'], string> = {
-  queued: 'в очереди',
-  running: 'формируется',
-  done: 'готово',
-  failed: 'ошибка',
+  queued: t('в очереди'),
+  running: t('формируется'),
+  done: t('готово'),
+  failed: t('ошибка'),
 };
 
 export function ExportDialog({
@@ -99,20 +100,20 @@ export function ExportDialog({
         className="dialog dialog--export"
         role="dialog"
         aria-modal="true"
-        aria-label="Экспорт диаграммы"
+        aria-label={t('Экспорт диаграммы')}
         onMouseDown={(event) => event.stopPropagation()}
       >
         <header className="dialog__header">
-          <h2 className="dialog__title">Экспорт диаграммы</h2>
+          <h2 className="dialog__title">{t('Экспорт диаграммы')}</h2>
           <button type="button" className="ghost-button" onClick={onClose} disabled={busy}>
-            Закрыть
+            {t('Закрыть')}{' '}
           </button>
         </header>
 
         <p className="dialog__hint">
-          SVG, PNG и BPMN собираются из текущего холста, включая несохранённые правки. JSON, CSV,
-          XLSX, DOCX и PDF формирует серверная очередь: задание можно закрыть и вернуться к нему из
-          истории.
+          {t(
+            'SVG, PNG и BPMN собираются из текущего холста, включая несохранённые правки. JSON, CSV, XLSX, DOCX и PDF формирует серверная очередь: задание можно закрыть и вернуться к нему из истории.',
+          )}{' '}
         </p>
 
         <div className="export-grid">
@@ -132,20 +133,20 @@ export function ExportDialog({
 
         <div className="dialog-form dialog-form--inline">
           <label>
-            <span>Формат PDF</span>
+            <span>{t('Формат PDF')}</span>
             <Select value={page} onChange={(event) => setPage(event.target.value as 'A4' | 'A3')}>
               <option value="A4">A4</option>
               <option value="A3">A3</option>
             </Select>
           </label>
           <label>
-            <span>Ориентация</span>
+            <span>{t('Ориентация')}</span>
             <Select
               value={orientation}
               onChange={(event) => setOrientation(event.target.value as 'portrait' | 'landscape')}
             >
-              <option value="landscape">Альбомная</option>
-              <option value="portrait">Портретная</option>
+              <option value="landscape">{t('Альбомная')}</option>
+              <option value="portrait">{t('Портретная')}</option>
             </Select>
           </label>
         </div>
@@ -153,7 +154,7 @@ export function ExportDialog({
         {busy ? (
           <div className="export-progress" role="status" aria-live="polite">
             <div className="export-progress__row">
-              <span>{job ? STATUS_LABELS[job.status] : 'Готовлю файл…'}</span>
+              <span>{job ? STATUS_LABELS[job.status] : t('Готовлю файл…')}</span>
               <span>{progress}%</span>
             </div>
             <progress max={100} value={progress} />
@@ -162,8 +163,8 @@ export function ExportDialog({
         {error ? <p className="dialog__error">{error}</p> : null}
 
         {history.length > 0 ? (
-          <section className="export-history" aria-label="История экспорта">
-            <h3 className="export-history__title">История выгрузок</h3>
+          <section className="export-history" aria-label={t('История экспорта')}>
+            <h3 className="export-history__title">{t('История выгрузок')}</h3>
             <ul>
               {history.slice(0, 8).map((item) => (
                 <li key={item.id} className="export-history__item">
@@ -183,7 +184,9 @@ export function ExportDialog({
                     })}
                   </span>
                   <span className="export-history__size">
-                    {item.size > 0 ? `${Math.max(1, Math.round(item.size / 1024))} КБ` : '—'}
+                    {item.size > 0
+                      ? t('{0} КБ', { 0: Math.max(1, Math.round(item.size / 1024)) })
+                      : '—'}
                   </span>
                   <button
                     type="button"
@@ -191,7 +194,7 @@ export function ExportDialog({
                     disabled={item.status !== 'done'}
                     onClick={() => onDownloadJob(item)}
                   >
-                    Скачать
+                    {t('Скачать')}{' '}
                   </button>
                 </li>
               ))}

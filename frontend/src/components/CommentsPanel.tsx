@@ -6,6 +6,7 @@ import { canModifyComment, commentAuthorLabel, formatCommentTime } from '../lib/
 import { MARKDOWN_TOOLS } from '../lib/markdown-tools';
 import { applyFormat, type FormatKind, type TextSelection } from '../lib/markdown-toolbar';
 import { MarkdownView } from './MarkdownView';
+import { t } from '../lib/i18n';
 
 /** Панель обсуждения выбранного элемента (1.3.8). */
 export function CommentsPanel({
@@ -111,20 +112,20 @@ export function CommentsPanel({
       ref={drag.panelRef}
       className="comments-panel"
       style={drag.panelStyle}
-      aria-label="Комментарии"
+      aria-label={t('Комментарии')}
     >
       <header className="comments-panel__header" {...drag.handleProps}>
         <div>
-          <h2 className="comments-panel__title">Комментарии</h2>
+          <h2 className="comments-panel__title">{t('Комментарии')}</h2>
           <p className="comments-panel__element">
-            {elementName ? <code>{elementName}</code> : 'элемент не выбран'}
+            {elementName ? <code>{elementName}</code> : t('элемент не выбран')}
           </p>
         </div>
         <button
           type="button"
           className="ghost-button ghost-button--small"
-          title="Закрыть"
-          aria-label="Закрыть"
+          title={t('Закрыть')}
+          aria-label={t('Закрыть')}
           onClick={onClose}
         >
           <span aria-hidden="true">×</span>
@@ -133,17 +134,23 @@ export function CommentsPanel({
 
       {elementName ? null : (
         <p className="comments-panel__hint">
-          Выберите элемент на холсте или нажмите на маркер с цифрой, чтобы открыть его обсуждение.
+          {t(
+            'Выберите элемент на холсте или нажмите на маркер с цифрой, чтобы открыть его обсуждение.',
+          )}{' '}
         </p>
       )}
 
       {elementName ? (
-        <div className="comments-panel__filters" role="group" aria-label="Фильтры комментариев">
+        <div
+          className="comments-panel__filters"
+          role="group"
+          aria-label={t('Фильтры комментариев')}
+        >
           {(
             [
-              ['all', 'Все'],
-              ['open', 'Открытые'],
-              ['resolved', 'Решённые'],
+              ['all', t('Все')],
+              ['open', t('Открытые')],
+              ['resolved', t('Решённые')],
             ] as const
           ).map(([value, label]) => (
             <button
@@ -167,20 +174,20 @@ export function CommentsPanel({
               disabled={!currentUserId}
               onChange={(event) => onOnlyMineChange(event.target.checked)}
             />
-            Мои
+            {t('Мои')}{' '}
           </label>
           <button
             type="button"
             className="ghost-button ghost-button--small comments-panel__subscribe"
             disabled={busy || subscribed === null}
-            title="Уведомлять об ответах в этой ветке"
+            title={t('Уведомлять об ответах в этой ветке')}
             aria-pressed={subscribed === true}
             onClick={onToggleSubscription}
           >
-            {subscribed ? 'Вы подписаны' : 'Подписаться'}
+            {subscribed ? t('Вы подписаны') : t('Подписаться')}
           </button>
           <span className="comments-panel__count">
-            {comments.length} из {total}
+            {comments.length} {t('из')} {total}
           </span>
         </div>
       ) : null}
@@ -190,8 +197,8 @@ export function CommentsPanel({
           {comments.length === 0 ? (
             <p className="comments-panel__hint">
               {status === 'all' && !onlyMine
-                ? 'Пока нет сообщений — начните обсуждение.'
-                : 'Нет комментариев по выбранному фильтру.'}
+                ? t('Пока нет сообщений — начните обсуждение.')
+                : t('Нет комментариев по выбранному фильтру.')}
             </p>
           ) : (
             comments.map((comment) => (
@@ -206,7 +213,9 @@ export function CommentsPanel({
                     {commentAuthorLabel(comment.author_id, currentUserId)}
                   </span>
                   <span className="comment__time">{formatCommentTime(comment.created_at)}</span>
-                  {comment.resolved_at ? <span className="comment__badge">решено</span> : null}
+                  {comment.resolved_at ? (
+                    <span className="comment__badge">{t('решено')}</span>
+                  ) : null}
                 </header>
                 <div className="comment__body">
                   <MarkdownView text={comment.body} />
@@ -218,7 +227,7 @@ export function CommentsPanel({
                     disabled={busy}
                     onClick={() => onToggleResolved(comment)}
                   >
-                    {comment.resolved_at ? 'Вернуть' : 'Решить'}
+                    {comment.resolved_at ? t('Вернуть') : t('Решить')}
                   </button>
                   {canModifyComment(comment, currentUserId, diagramOwnerId, isAdmin) ? (
                     <button
@@ -227,7 +236,7 @@ export function CommentsPanel({
                       disabled={busy}
                       onClick={() => onDelete(comment)}
                     >
-                      Удалить
+                      {t('Удалить')}{' '}
                     </button>
                   ) : null}
                 </div>
@@ -241,7 +250,7 @@ export function CommentsPanel({
               disabled={loadingMore}
               onClick={onLoadMore}
             >
-              {loadingMore ? 'Загружаю…' : 'Показать ещё'}
+              {loadingMore ? t('Загружаю…') : t('Показать ещё')}
             </button>
           ) : null}
         </div>
@@ -253,7 +262,7 @@ export function CommentsPanel({
         <span
           className="comments-panel__resize"
           aria-hidden="true"
-          title="Изменить размер"
+          title={t('Изменить размер')}
           {...drag.resizeHandleProps}
         />
       )}
@@ -263,14 +272,14 @@ export function CommentsPanel({
           <div
             className="comments-panel__tools"
             role="group"
-            aria-label="Форматирование комментария"
+            aria-label={t('Форматирование комментария')}
           >
             <button
               type="button"
               className="docs-editor__tool"
               disabled={busy || preview}
-              title="Упомянуть коллегу: @email — он получит уведомление"
-              aria-label="Упомянуть коллегу"
+              title={t('Упомянуть коллегу: @email — он получит уведомление')}
+              aria-label={t('Упомянуть коллегу')}
               onClick={insertMention}
             >
               @
@@ -298,7 +307,7 @@ export function CommentsPanel({
               aria-pressed={preview}
               onClick={() => setPreview((current) => !current)}
             >
-              {preview ? 'Редактирование' : 'Предпросмотр'}
+              {preview ? t('Редактирование') : t('Предпросмотр')}
             </button>
           </div>
           {preview ? (
@@ -309,8 +318,8 @@ export function CommentsPanel({
             <textarea
               ref={textareaRef}
               className="comments-panel__input"
-              aria-label="Новый комментарий"
-              placeholder="Markdown: **важно**, `код`, [ссылка](https://…)"
+              aria-label={t('Новый комментарий')}
+              placeholder={t('Markdown: **важно**, `код`, [ссылка](https://…)')}
               rows={3}
               value={body}
               disabled={busy}
@@ -325,7 +334,7 @@ export function CommentsPanel({
           )}
           <div className="comments-panel__send">
             <span className="comments-panel__hint">
-              Markdown · @email — уведомление · Ctrl+Enter — отправить
+              {t('Markdown · @email — уведомление · Ctrl+Enter — отправить')}{' '}
             </span>
             <button
               type="button"
@@ -333,7 +342,7 @@ export function CommentsPanel({
               disabled={busy || body.trim() === ''}
               onClick={submit}
             >
-              Отправить
+              {t('Отправить')}{' '}
             </button>
           </div>
         </div>

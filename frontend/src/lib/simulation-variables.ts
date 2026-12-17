@@ -1,4 +1,4 @@
-/** Разбор переменных симуляции из текста «имя = значение» (этап 3). */
+import { t } from './i18n'; /** Разбор переменных симуляции из текста «имя = значение» (этап 3). */
 
 export interface ParsedVariables {
   variables: Record<string, boolean | number | string>;
@@ -44,18 +44,24 @@ export function parseSimulationVariables(text: string): ParsedVariables {
     }
     const separator = entry.indexOf('=');
     if (separator === -1) {
-      return { variables, error: `Строка ${offset + 1}: ожидается «имя = значение»` };
+      return { variables, error: t('Строка {0}: ожидается «имя = значение»', { 0: offset + 1 }) };
     }
     const name = entry.slice(0, separator).trim();
     if (!NAME_RE.test(name)) {
       return {
         variables,
-        error: `Строка ${offset + 1}: имя «${name}» должно быть латиницей, цифрами и «_»`,
+        error: t('Строка {0}: имя «{1}» должно быть латиницей, цифрами и «_»', {
+          0: offset + 1,
+          1: name,
+        }),
       };
     }
     const rawValue = entry.slice(separator + 1).trim();
     if (rawValue === '') {
-      return { variables, error: `Строка ${offset + 1}: у переменной «${name}» нет значения` };
+      return {
+        variables,
+        error: t('Строка {0}: у переменной «{1}» нет значения', { 0: offset + 1, 1: name }),
+      };
     }
     variables[name] = parseValue(rawValue);
   }

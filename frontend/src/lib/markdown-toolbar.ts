@@ -1,4 +1,4 @@
-// Форматирование Markdown в textarea документации (задача 1.3.12).
+import { t } from './i18n'; // Форматирование Markdown в textarea документации (задача 1.3.12).
 // Чистые функции: получают значение и границы выделения, возвращают новое
 // значение и выделение, которое нужно восстановить после обновления value.
 
@@ -123,11 +123,11 @@ export function applyFormat(
 ): FormatResult {
   switch (kind) {
     case 'bold':
-      return wrapInline(value, start, end, '**', 'текст');
+      return wrapInline(value, start, end, '**', t('текст'));
     case 'italic':
-      return wrapInline(value, start, end, '*', 'текст');
+      return wrapInline(value, start, end, '*', t('текст'));
     case 'code':
-      return wrapInline(value, start, end, '`', 'код');
+      return wrapInline(value, start, end, '`', t('код'));
     case 'heading':
       return prefixLines(value, start, end, {
         pattern: /^##+\s+/,
@@ -154,7 +154,7 @@ export function applyFormat(
         build: () => '- [ ] ',
       });
     case 'codeBlock': {
-      const selected = value.slice(start, end) || 'код';
+      const selected = value.slice(start, end) || t('код');
       const fence = '```';
       const before = `${value.slice(0, start)}${fence}\n`;
       const after = `\n${fence}${value.slice(end)}`;
@@ -165,7 +165,7 @@ export function applyFormat(
       };
     }
     case 'table': {
-      const inserted = '\n| Колонка 1 | Колонка 2 |\n| --- | --- |\n|  |  |\n';
+      const inserted = t('\n| Колонка 1 | Колонка 2 |\n| --- | --- |\n|  |  |\n');
       return {
         value: `${value.slice(0, start)}${inserted}${value.slice(end)}`,
         start: start + 3,
@@ -181,7 +181,7 @@ export function applyFormat(
       };
     }
     case 'image': {
-      const selected = value.slice(start, end) || 'описание';
+      const selected = value.slice(start, end) || t('описание');
       const inserted = `![${selected}](https://…)`;
       const urlStart = start + selected.length + 4;
       return {
@@ -193,7 +193,7 @@ export function applyFormat(
     case 'link': {
       const selected = value.slice(start, end);
       if (selected === '') {
-        const inserted = '[текст](url)';
+        const inserted = t('[текст](url)');
         return {
           value: `${value.slice(0, start)}${inserted}${value.slice(end)}`,
           start: start + 1,

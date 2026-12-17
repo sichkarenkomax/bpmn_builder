@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 
 import { fetchAbout, type AboutInfo } from '../lib/api';
+import { t } from '../lib/i18n';
 
 /** 6.5: публичная страница о стеке, лицензиях и совместимости. */
 export function AboutPage() {
@@ -14,14 +15,14 @@ export function AboutPage() {
       .then(setAbout)
       .catch(() => {
         if (!controller.signal.aborted) {
-          setError('Не удалось загрузить сведения о программе');
+          setError(t('Не удалось загрузить сведения о программе'));
         }
       });
     return () => controller.abort();
   }, []);
 
   useEffect(() => {
-    document.title = 'О программе — FLOC';
+    document.title = t('О программе — FLOC');
     return () => {
       document.title = 'FLOC — Flow Composer';
     };
@@ -33,11 +34,15 @@ export function AboutPage() {
         <Link className="app-topbar__root" to="/">
           FLOC
         </Link>
-        <h1 className="page-head__title">О программе</h1>
+        <h1 className="page-head__title">{t('О программе')}</h1>
         <p className="page-head__subtitle">
-          {about?.tagline ?? 'Редактор BPMN 2.0 с совместной работой и проверками'}
+          {about?.tagline ?? t('Редактор BPMN 2.0 с совместной работой и проверками')}
         </p>
-        {about ? <span className="about-page__version">Версия {about.version}</span> : null}
+        {about ? (
+          <span className="about-page__version">
+            {t('Версия')} {about.version}
+          </span>
+        ) : null}
       </header>
 
       {error ? <p className="dialog__error">{error}</p> : null}
@@ -45,7 +50,7 @@ export function AboutPage() {
       {about ? (
         <>
           <section className="about-page__section">
-            <h2>Открытые проекты</h2>
+            <h2>{t('Открытые проекты')}</h2>
             <div className="about-page__groups">
               {about.groups.map((group) => (
                 <div key={group.title} className="about-page__group">
@@ -67,7 +72,7 @@ export function AboutPage() {
           </section>
 
           <section className="about-page__section">
-            <h2>Совместимость</h2>
+            <h2>{t('Совместимость')}</h2>
             <ul className="about-page__compat">
               {about.compatibility.map((item) => (
                 <li key={item}>{item}</li>
@@ -77,13 +82,13 @@ export function AboutPage() {
 
           <footer className="about-page__footer">
             <p>
-              Программа собрана с помощью <strong>{about.built_with.join(' и ')}</strong>.
+              {t('Программа собрана с помощью')} <strong>{about.built_with.join(t(' и '))}</strong>.
             </p>
             <p>{about.notes}</p>
             <a href={about.repository} target="_blank" rel="noreferrer">
-              Исходный код на GitHub
+              {t('Исходный код на GitHub')}{' '}
             </a>
-            <Link to="/auth">Ко входу</Link>
+            <Link to="/auth">{t('Ко входу')}</Link>
           </footer>
         </>
       ) : null}

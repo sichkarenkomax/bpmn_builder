@@ -4,6 +4,7 @@
 // с сохранием инлайн-стилей; HTML и `innerHTML` не используются.
 
 import { parseMarkdown, type MdBlock, type MdInline } from './markdown';
+import { t } from './i18n';
 
 export const ANNOTATION_MARKDOWN_ATTR = 'bs:markdown';
 
@@ -128,7 +129,7 @@ function inlineRuns(inlines: MdInline[]): AnnotationRun[] {
       case 'link':
         return { text: token.value, link: true };
       case 'image':
-        return { text: token.value || 'изображение', italic: true };
+        return { text: token.value || t('изображение'), italic: true };
       case 'text':
         return { text: token.value };
     }

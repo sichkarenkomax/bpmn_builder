@@ -12,11 +12,12 @@ import {
 } from '../lib/api';
 
 import { getStoredUser } from '../lib/auth';
+import { t } from '../lib/i18n';
 
 const ROLE_LABELS: Record<AccessRole, string> = {
-  viewer: 'Чтение',
-  commenter: 'Комментарии',
-  editor: 'Изменение',
+  viewer: t('Чтение'),
+  commenter: t('Комментарии'),
+  editor: t('Изменение'),
 };
 
 function errorMessage(reason: unknown): string {
@@ -30,7 +31,7 @@ function errorMessage(reason: unknown): string {
       return detail.message;
     }
   }
-  return reason instanceof Error ? reason.message : 'не удалось изменить доступ';
+  return reason instanceof Error ? reason.message : t('не удалось изменить доступ');
 }
 
 /** 4.17: права группе (через папки) или отдельному пользователю (прямой ACL). */
@@ -98,7 +99,7 @@ export function BulkAccessDialog({
 
   const apply = async (nextRole: AccessRole | null) => {
     if (!selected) {
-      setError(target === 'group' ? 'выберите группу доступа' : 'выберите пользователя');
+      setError(target === 'group' ? t('выберите группу доступа') : t('выберите пользователя'));
       return;
     }
     setBusy(true);
@@ -134,39 +135,41 @@ export function BulkAccessDialog({
         className="dialog access-dialog"
         role="dialog"
         aria-modal="true"
-        aria-label="Доступ к схемам"
+        aria-label={t('Доступ к схемам')}
         onMouseDown={(event) => event.stopPropagation()}
       >
         <header className="dialog__header">
-          <h2 className="dialog__title">Доступ к схемам</h2>
+          <h2 className="dialog__title">{t('Доступ к схемам')}</h2>
           <button type="button" className="ghost-button" onClick={onClose}>
-            Закрыть
+            {t('Закрыть')}{' '}
           </button>
         </header>
 
         <div className="dialog__body access-dialog__body">
           <p className="dialog__hint">
-            Выбрано схем: {diagramIds.length}. Группе права выдаются на папку схемы и наследуются
-            вложенными папками; пользователю — напрямую на каждую схему.
+            {t('Выбрано схем:')} {diagramIds.length}
+            {t(
+              '. Группе права выдаются на папку схемы и наследуются вложенными папками; пользователю — напрямую на каждую схему.',
+            )}{' '}
           </p>
           {error ? <p className="dialog__error">{error}</p> : null}
 
           <label className="settings-field">
-            <span>Кому</span>
+            <span>{t('Кому')}</span>
             <select
               value={target}
               onChange={(event) => setTarget(event.target.value as 'group' | 'user')}
             >
-              <option value="group">Группе</option>
-              <option value="user">Пользователю</option>
+              <option value="group">{t('Группе')}</option>
+              <option value="user">{t('Пользователю')}</option>
             </select>
           </label>
 
           {target === 'group' ? (
             <label className="settings-field">
-              <span>Группа доступа</span>
+              <span>{t('Группа доступа')}</span>
               <select value={groupId} onChange={(event) => setGroupId(event.target.value)}>
-                {groups.length === 0 ? <option value="">Нет доступных групп</option> : null}
+                {groups.length === 0 ? <option value="">{t('Нет доступных групп')}</option> : null}
                 {groups.map((group) => (
                   <option key={group.id} value={group.id}>
                     {group.name}
@@ -176,9 +179,11 @@ export function BulkAccessDialog({
             </label>
           ) : (
             <label className="settings-field">
-              <span>Пользователь</span>
+              <span>{t('Пользователь')}</span>
               <select value={userId} onChange={(event) => setUserId(event.target.value)}>
-                {users.length === 0 ? <option value="">Нет доступных пользователей</option> : null}
+                {users.length === 0 ? (
+                  <option value="">{t('Нет доступных пользователей')}</option>
+                ) : null}
                 {users.map((user) => (
                   <option key={user.id} value={user.id}>
                     {user.display_name || user.email} ({user.email})
@@ -190,7 +195,7 @@ export function BulkAccessDialog({
 
           <div className="access-dialog__role">
             <label className="settings-field">
-              <span>Роль</span>
+              <span>{t('Роль')}</span>
               <select value={role} onChange={(event) => setRole(event.target.value as AccessRole)}>
                 {(Object.keys(ROLE_LABELS) as AccessRole[]).map((value) => (
                   <option key={value} value={value}>
@@ -205,7 +210,7 @@ export function BulkAccessDialog({
               disabled={busy || !selected}
               onClick={() => void apply(role)}
             >
-              {busy ? 'Применяю…' : 'Выдать доступ'}
+              {busy ? t('Применяю…') : t('Выдать доступ')}
             </button>
             <button
               type="button"
@@ -213,7 +218,7 @@ export function BulkAccessDialog({
               disabled={busy || !selected}
               onClick={() => void apply(null)}
             >
-              Отозвать
+              {t('Отозвать')}{' '}
             </button>
           </div>
 
@@ -221,8 +226,8 @@ export function BulkAccessDialog({
             <div className={`access-dialog__result${result.applied ? ' is-applied' : ''}`}>
               <p>
                 {result.applied
-                  ? `Готово: изменено схем — ${result.items.length}.`
-                  : 'Изменений нет: исправьте ошибки и повторите.'}
+                  ? t('Готово: изменено схем — {0}.', { 0: result.items.length })
+                  : t('Изменений нет: исправьте ошибки и повторите.')}
               </p>
               <ul className="access-dialog__items">
                 {result.items.map((item) => (

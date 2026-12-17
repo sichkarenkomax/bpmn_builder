@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 
 import { ANCHOR_SIDES, type AnchorSide } from '../lib/connection-anchors';
+import { t } from '../lib/i18n';
 
 /** Выбор точки примыкания начала и конца связи (четыре стороны). */
 export function ConnectionAnchors({
@@ -54,23 +55,26 @@ export function ConnectionAnchors({
         className="dialog"
         role="dialog"
         aria-modal="true"
-        aria-label="Точки примыкания связи"
+        aria-label={t('Точки примыкания связи')}
         onMouseDown={(event) => event.stopPropagation()}
       >
         <header className="dialog__header">
-          <h2 className="dialog__title">Точки примыкания</h2>
+          <h2 className="dialog__title">{t('Точки примыкания')}</h2>
           <button type="button" className="ghost-button" onClick={onClose}>
-            Закрыть
+            {t('Закрыть')}{' '}
           </button>
         </header>
 
         <p className="dialog__hint">
-          Для шлюзов и событий связь примыкает к середине выбранной стороны. Сторону можно поменять
-          в любой момент — линия перестроится.
+          {t(
+            'Для шлюзов и событий связь примыкает к середине выбранной стороны. Сторону можно поменять в любой момент — линия перестроится.',
+          )}{' '}
         </p>
 
         <fieldset className="settings-section">
-          <legend className="settings-section__title">Начало: {sourceName}</legend>
+          <legend className="settings-section__title">
+            {t('Начало:')} {sourceName}
+          </legend>
           <div className="anchor-options">
             {ANCHOR_SIDES.map((side) => (
               <label key={side.id} className="settings-field settings-field--checkbox">
@@ -88,7 +92,9 @@ export function ConnectionAnchors({
         </fieldset>
 
         <fieldset className="settings-section">
-          <legend className="settings-section__title">Конец: {targetName}</legend>
+          <legend className="settings-section__title">
+            {t('Конец:')} {targetName}
+          </legend>
           <div className="anchor-options">
             {ANCHOR_SIDES.map((side) => (
               <label key={side.id} className="settings-field settings-field--checkbox">
@@ -107,14 +113,14 @@ export function ConnectionAnchors({
 
         <footer className="dialog__footer">
           <button type="button" className="ghost-button" onClick={onClose}>
-            Отмена
+            {t('Отмена')}{' '}
           </button>
           <button
             type="button"
             className="ghost-button ghost-button--primary"
             onClick={() => onApply(sourceSide, targetSide)}
           >
-            Применить
+            {t('Применить')}{' '}
           </button>
         </footer>
       </section>

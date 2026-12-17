@@ -1,4 +1,5 @@
 import { clearSession, getToken } from './auth';
+import { t } from './i18n';
 
 export interface HealthResponse {
   status: 'ok';
@@ -11,7 +12,7 @@ export type DiagramType = 'process' | 'choreography';
 
 /** Старые ответы API типа не содержали: считаем их процессом (1.8.1). */
 export function diagramTypeLabel(value: DiagramType | string | undefined): string {
-  return value === 'choreography' ? 'Хореография' : 'Процесс';
+  return value === 'choreography' ? t('Хореография') : t('Процесс');
 }
 
 export interface DiagramSummary {
@@ -193,7 +194,11 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
     } catch {
       detail = await response.text();
     }
-    throw new ApiError(response.status, `Запрос ${path} вернул ${response.status}`, detail);
+    throw new ApiError(
+      response.status,
+      t('Запрос {0} вернул {1}', { 0: path, 1: response.status }),
+      detail,
+    );
   }
   return (await response.json()) as T;
 }
@@ -217,7 +222,11 @@ async function requestNoContent(path: string, init?: RequestInit): Promise<void>
     } catch {
       detail = await response.text();
     }
-    throw new ApiError(response.status, `Запрос ${path} вернул ${response.status}`, detail);
+    throw new ApiError(
+      response.status,
+      t('Запрос {0} вернул {1}', { 0: path, 1: response.status }),
+      detail,
+    );
   }
 }
 
@@ -330,7 +339,7 @@ export async function fetchDiagramXml(id: string, signal?: AbortSignal): Promise
   const response = await fetch(`${API_BASE}/diagrams/${id}/bpmn`, withAuth({ signal }));
   if (!response.ok) {
     handleUnauthorized(`/diagrams/${id}/bpmn`, response.status);
-    throw new ApiError(response.status, `Не удалось загрузить XML: ${response.status}`);
+    throw new ApiError(response.status, t('Не удалось загрузить XML: {0}', { 0: response.status }));
   }
   return response.text();
 }
@@ -349,7 +358,10 @@ export async function fetchVersionXml(
   });
   if (!response.ok) {
     handleUnauthorized(`/diagrams/${id}/versions/${versionId}/xml`, response.status);
-    throw new ApiError(response.status, `Не удалось загрузить версию: ${response.status}`);
+    throw new ApiError(
+      response.status,
+      t('Не удалось загрузить версию: {0}', { 0: response.status }),
+    );
   }
   return response.text();
 }
@@ -429,7 +441,10 @@ export async function fetchAttachmentBlob(id: string, attachmentId: string): Pro
   const response = await fetch(`${API_BASE}${path}`, withAuth());
   if (!response.ok) {
     handleUnauthorized(path, response.status);
-    throw new ApiError(response.status, `Не удалось открыть вложение: ${response.status}`);
+    throw new ApiError(
+      response.status,
+      t('Не удалось открыть вложение: {0}', { 0: response.status }),
+    );
   }
   return response.blob();
 }
@@ -668,7 +683,7 @@ export function runSimulationTestCase(
 export async function downloadValidationReport(id: string): Promise<Blob> {
   const response = await fetch(`${API_BASE}/diagrams/${id}/validation/report.docx`);
   if (!response.ok) {
-    throw new ApiError(response.status, `Отчёт вернул ${response.status}`);
+    throw new ApiError(response.status, t('Отчёт вернул {0}', { 0: response.status }));
   }
   return response.blob();
 }
@@ -696,7 +711,11 @@ export async function saveDiagramXml(
     } catch {
       detail = await response.text();
     }
-    throw new ApiError(response.status, `Сохранение вернуло ${response.status}`, detail);
+    throw new ApiError(
+      response.status,
+      t('Сохранение вернуло {0}', { 0: response.status }),
+      detail,
+    );
   }
   return (await response.json()) as { etag: string; version_id: string };
 }
@@ -750,7 +769,7 @@ export function fetchExportJob(id: string, jobId: string): Promise<ExportJobSumm
 export async function downloadExportJob(id: string, jobId: string): Promise<Blob> {
   const response = await fetch(`${API_BASE}/diagrams/${id}/exports/jobs/${jobId}/download`);
   if (!response.ok) {
-    throw new ApiError(response.status, `Скачивание вернуло ${response.status}`);
+    throw new ApiError(response.status, t('Скачивание вернуло {0}', { 0: response.status }));
   }
   return response.blob();
 }
@@ -784,7 +803,7 @@ export async function exportServerDocument(
     } catch {
       detail = await response.text();
     }
-    throw new ApiError(response.status, `Экспорт вернул ${response.status}`, detail);
+    throw new ApiError(response.status, t('Экспорт вернул {0}', { 0: response.status }), detail);
   }
   return response.blob();
 }
@@ -1142,7 +1161,11 @@ async function publicRequest<T>(
     } catch {
       detail = null;
     }
-    throw new ApiError(response.status, `Запрос ${path} вернул ${response.status}`, detail);
+    throw new ApiError(
+      response.status,
+      t('Запрос {0} вернул {1}', { 0: path, 1: response.status }),
+      detail,
+    );
   }
   return (await response.json()) as T;
 }

@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 
 import type { DiagramStage } from '../lib/stages';
 import { DocumentationEditor } from './DocumentationEditor';
+import { t } from '../lib/i18n';
 
 /**
  * Документация этапа (1.5.7): Markdown хранится в `bs:stages`, пустое
@@ -47,22 +48,30 @@ export function StageDocumentationDialog({
         className="dialog"
         role="dialog"
         aria-modal="true"
-        aria-label={`Документация этапа «${stage.name}»`}
+        aria-label={t('Документация этапа «{0}»', { 0: stage.name })}
         onMouseDown={(event) => event.stopPropagation()}
       >
         <header className="dialog__header">
-          <h2 className="dialog__title">Документация этапа «{stage.name}»</h2>
+          <h2 className="dialog__title">
+            {t('Документация этапа «')}
+            {stage.name}»
+          </h2>
           <button type="button" className="ghost-button" onClick={onClose}>
-            Закрыть
+            {t('Закрыть')}{' '}
           </button>
         </header>
 
         <p className="dialog__hint">
-          Markdown хранится в схеме вместе с этапом и виден в подсказке кнопки ⓘ. Пустое поле
-          удаляет документацию.
+          {t(
+            'Markdown хранится в схеме вместе с этапом и виден в подсказке кнопки ⓘ. Пустое поле удаляет документацию.',
+          )}{' '}
         </p>
 
-        <DocumentationEditor value={draft} title={`этап «${stage.name}»`} onChange={setDraft} />
+        <DocumentationEditor
+          value={draft}
+          title={t('этап «{0}»', { 0: stage.name })}
+          onChange={setDraft}
+        />
 
         <footer className="dialog__footer">
           <button
@@ -73,7 +82,7 @@ export function StageDocumentationDialog({
               onClose();
             }}
           >
-            Сохранить
+            {t('Сохранить')}{' '}
           </button>
         </footer>
       </section>

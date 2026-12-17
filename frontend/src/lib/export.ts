@@ -1,3 +1,4 @@
+import { t } from './i18n';
 export type RasterScale = 1 | 2 | 4;
 
 interface SvgModeler {
@@ -63,7 +64,7 @@ export async function modelerSvg(modeler: SvgModeler): Promise<string> {
   try {
     const result = await modeler.saveSVG();
     if (!result.svg) {
-      throw new Error('bpmn-js вернул пустой SVG');
+      throw new Error(t('bpmn-js вернул пустой SVG'));
     }
     return result.svg;
   } finally {
@@ -108,7 +109,7 @@ export async function svgToPng(svg: string, scale: RasterScale): Promise<Blob> {
     canvas.height = height;
     const context = canvas.getContext('2d');
     if (!context) {
-      throw new Error('браузер не дал canvas для PNG');
+      throw new Error(t('браузер не дал canvas для PNG'));
     }
     context.drawImage(image, 0, 0, width, height);
     return await canvasToBlob(canvas);
@@ -141,7 +142,7 @@ function loadImage(url: string): Promise<HTMLImageElement> {
   return new Promise((resolve, reject) => {
     const image = new Image();
     image.onload = () => resolve(image);
-    image.onerror = () => reject(new Error('не удалось отрисовать SVG'));
+    image.onerror = () => reject(new Error(t('не удалось отрисовать SVG')));
     image.src = url;
   });
 }
@@ -152,7 +153,7 @@ function canvasToBlob(canvas: HTMLCanvasElement): Promise<Blob> {
       if (blob) {
         resolve(blob);
       } else {
-        reject(new Error('браузер не смог собрать PNG'));
+        reject(new Error(t('браузер не смог собрать PNG')));
       }
     }, 'image/png');
   });

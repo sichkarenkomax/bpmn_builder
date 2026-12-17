@@ -33,14 +33,15 @@ import {
 } from '../lib/library-view';
 import { getStoredUser } from '../lib/auth';
 import { syncPreferencesToAccount } from '../lib/preferences';
+import { t } from '../lib/i18n';
 
 const MAX_IMPORT_BYTES = 5 * 1024 * 1024;
 const TRASH_RETENTION_DAYS = 30;
 
 const STATUS_LABELS: Record<string, string> = {
-  draft: 'Черновик',
-  approved: 'Утверждена',
-  archived: 'В архиве',
+  draft: t('Черновик'),
+  approved: t('Утверждена'),
+  archived: t('В архиве'),
 };
 
 function statusClass(value: string): string {
@@ -63,7 +64,7 @@ function trashDeadline(deletedAt: string): string {
 
 function importTitle(fileName: string): string {
   const base = fileName.replace(/\.(bpmn|xml)$/i, '').trim();
-  return (base || 'Импортированный процесс').slice(0, 255);
+  return (base || t('Импортированный процесс')).slice(0, 255);
 }
 
 function importErrorMessage(reason: unknown): string {
@@ -81,15 +82,18 @@ function importErrorMessage(reason: unknown): string {
     const detail = payload?.detail;
     if (detail?.message) {
       const position = detail.line
-        ? ` (строка ${detail.line}${detail.column ? `, колонка ${detail.column}` : ''})`
+        ? t(' (строка {0}{1})', {
+            0: detail.line,
+            1: detail.column ? `, колонка ${detail.column}` : '',
+          })
         : '';
       return `${detail.message}${position}`;
     }
     if (detail?.code) {
-      return `Импорт отклонён: ${detail.code}`;
+      return t('Импорт отклонён: {0}', { 0: detail.code });
     }
   }
-  return reason instanceof Error ? reason.message : 'не удалось импортировать BPMN';
+  return reason instanceof Error ? reason.message : t('не удалось импортировать BPMN');
 }
 
 function errorMessage(reason: unknown): string {
@@ -103,7 +107,7 @@ function errorMessage(reason: unknown): string {
       return detail.message;
     }
   }
-  return reason instanceof Error ? reason.message : 'не удалось выполнить действие';
+  return reason instanceof Error ? reason.message : t('не удалось выполнить действие');
 }
 
 export function DiagramListPage() {
@@ -198,7 +202,7 @@ export function DiagramListPage() {
     if (!file) return;
 
     if (file.size > MAX_IMPORT_BYTES) {
-      setError('Файл больше 5 МиБ');
+      setError(t('Файл больше 5 МиБ'));
       return;
     }
 
@@ -238,7 +242,10 @@ export function DiagramListPage() {
     if (
       action === 'delete' &&
       !window.confirm(
-        `Удалить выбранные схемы (${selected.size})? Они попадут в корзину на ${TRASH_RETENTION_DAYS} дней.`,
+        t('Удалить выбранные схемы ({0})? Они попадут в корзину на {1} дней.', {
+          0: selected.size,
+          1: TRASH_RETENTION_DAYS,
+        }),
       )
     ) {
       return;
@@ -277,7 +284,9 @@ export function DiagramListPage() {
 
   const removeFolder = async (folder: FolderSummary) => {
     if (
-      !window.confirm(`Удалить папку «${folder.name}»? Схемы останутся в библиотеке, но без папки.`)
+      !window.confirm(
+        t('Удалить папку «{0}»? Схемы останутся в библиотеке, но без папки.', { 0: folder.name }),
+      )
     ) {
       return;
     }
@@ -312,7 +321,7 @@ export function DiagramListPage() {
       return;
     }
     if (parentId && folderSubtreeIds(folders, id).has(parentId)) {
-      setError('Нельзя вложить папку в саму себя или в её подпапку.');
+      setError(t('Нельзя вложить папку в саму себя или в её подпапку.'));
       return;
     }
     setError(null);
@@ -403,12 +412,14 @@ export function DiagramListPage() {
     <section className="page page--list">
       <header className="page-head">
         <div className="page-head__text">
-          <span className="page-head__eyebrow">Библиотека схем</span>
-          <h1 className="page-head__title">{trashed ? 'Корзина' : 'Диаграммы'}</h1>
+          <span className="page-head__eyebrow">{t('Библиотека схем')}</span>
+          <h1 className="page-head__title">{trashed ? t('Корзина') : t('Диаграммы')}</h1>
           <p className="page-head__subtitle">
             {trashed
-              ? `Удалённые схемы хранятся ${TRASH_RETENTION_DAYS} дней, затем удаляются окончательно`
-              : 'Модели, версии и прогоны в одном рабочем пространстве'}
+              ? t('Удалённые схемы хранятся {0} дней, затем удаляются окончательно', {
+                  0: TRASH_RETENTION_DAYS,
+                })
+              : t('Модели, версии и прогоны в одном рабочем пространстве')}
           </p>
         </div>
         <div className="page-head__actions">
@@ -422,7 +433,7 @@ export function DiagramListPage() {
                 setFolderDialog({ mode: 'create' });
               }}
             >
-              + Папка
+              {t('+ Папка')}{' '}
             </button>
           )}
           <button
@@ -431,27 +442,27 @@ export function DiagramListPage() {
             onClick={() => importInput.current?.click()}
             disabled={importing}
           >
-            {importing ? 'Импортирую…' : 'Импорт BPMN'}
+            {importing ? t('Импортирую…') : t('Импорт BPMN')}
           </button>
           <input
             ref={importInput}
             type="file"
             accept=".bpmn,.xml,application/xml,text/xml"
-            aria-label="Импортировать BPMN-файл"
+            aria-label={t('Импортировать BPMN-файл')}
             hidden
             onChange={importBpmn}
           />
         </div>
       </header>
 
-      <div className="library-crumbs" role="navigation" aria-label="Папки библиотеки">
+      <div className="library-crumbs" role="navigation" aria-label={t('Папки библиотеки')}>
         {trashed ? (
           <button
             type="button"
             className="library-crumbs__link library-crumbs__link--active"
             onClick={() => setTrashed(false)}
           >
-            ← К схемам
+            {t('← К схемам')}{' '}
           </button>
         ) : (
           <>
@@ -467,8 +478,7 @@ export function DiagramListPage() {
               onDragLeave={() => setDropTarget(null)}
               onDrop={dropOnRoot}
             >
-              Все схемы
-              <span className="library-crumbs__count">{items.length}</span>
+              {t('Все схемы')} <span className="library-crumbs__count">{items.length}</span>
             </button>
             {currentPath.map((folder) => (
               <span className="library-crumbs__part" key={folder.id}>
@@ -496,8 +506,7 @@ export function DiagramListPage() {
                   /
                 </span>
                 <span className="library-crumbs__link library-crumbs__link--active">
-                  Без папки
-                  <span className="library-crumbs__count">{unfiledCount}</span>
+                  {t('Без папки')} <span className="library-crumbs__count">{unfiledCount}</span>
                 </span>
               </span>
             ) : null}
@@ -506,7 +515,7 @@ export function DiagramListPage() {
               className="library-crumbs__trash"
               onClick={() => setTrashed(true)}
             >
-              Корзина
+              {t('Корзина')}{' '}
             </button>
           </>
         )}
@@ -515,11 +524,13 @@ export function DiagramListPage() {
       {error ? <p className="page-error">{error}</p> : null}
       {loadable.state === 'loading' ? (
         <div className="empty-state">
-          <p className="empty-state__text">Загружаю диаграммы…</p>
+          <p className="empty-state__text">{t('Загружаю диаграммы…')}</p>
         </div>
       ) : null}
       {loadable.state === 'error' ? (
-        <p className="page-error">API недоступен: {loadable.message}</p>
+        <p className="page-error">
+          {t('API недоступен:')} {loadable.message}
+        </p>
       ) : null}
 
       {loadable.state === 'ready' && (items.length > 0 || folders.length > 0) ? (
@@ -528,38 +539,38 @@ export function DiagramListPage() {
             <span className="library-toolbar__search-icon" aria-hidden="true"></span>
             <input
               type="search"
-              aria-label="Поиск по схемам"
-              placeholder="Поиск по названию, описанию или папке"
+              aria-label={t('Поиск по схемам')}
+              placeholder={t('Поиск по названию, описанию или папке')}
               value={query}
               onChange={(event) => setQuery(event.target.value)}
             />
           </label>
           {trashed ? null : (
-            <div className="library-toolbar__view" role="group" aria-label="Чьи схемы">
+            <div className="library-toolbar__view" role="group" aria-label={t('Чьи схемы')}>
               <button
                 type="button"
                 className={mine ? 'segmented' : 'segmented segmented--active'}
                 aria-pressed={!mine}
                 onClick={() => setMine(false)}
-                title="Все схемы"
+                title={t('Все схемы')}
               >
-                Все
+                {t('Все')}{' '}
               </button>
               <button
                 type="button"
                 className={mine ? 'segmented segmented--active' : 'segmented'}
                 aria-pressed={mine}
                 onClick={() => setMine(true)}
-                title="Только мои схемы"
+                title={t('Только мои схемы')}
               >
-                Мои
+                {t('Мои')}{' '}
               </button>
             </div>
           )}
           <div className="library-toolbar__sort">
-            <span>Сортировка</span>
+            <span>{t('Сортировка')}</span>
             <SelectMenu
-              ariaLabel="Сортировка"
+              ariaLabel={t('Сортировка')}
               value={prefs.sort}
               options={(Object.keys(LIBRARY_SORT_LABELS) as LibrarySort[]).map((sort) => ({
                 value: sort,
@@ -575,17 +586,17 @@ export function DiagramListPage() {
               aria-pressed={multiSelect}
               onClick={() => setMultiSelect((value) => !value)}
             >
-              {multiSelect ? 'Готово' : 'Выбрать несколько'}
+              {multiSelect ? t('Готово') : t('Выбрать несколько')}
             </button>
           )}
-          <div className="library-toolbar__view" role="group" aria-label="Вид списка">
+          <div className="library-toolbar__view" role="group" aria-label={t('Вид списка')}>
             <button
               type="button"
               className={prefs.view === 'grid' ? 'segmented segmented--active' : 'segmented'}
               aria-pressed={prefs.view === 'grid'}
               onClick={() => updatePrefs({ view: 'grid' })}
             >
-              Плитка
+              {t('Плитка')}{' '}
             </button>
             <button
               type="button"
@@ -593,15 +604,17 @@ export function DiagramListPage() {
               aria-pressed={prefs.view === 'table'}
               onClick={() => updatePrefs({ view: 'table' })}
             >
-              Таблица
+              {t('Таблица')}{' '}
             </button>
           </div>
         </div>
       ) : null}
 
       {selected.size > 0 ? (
-        <div className="library-bulk" role="region" aria-label="Действия с выбранными схемами">
-          <span className="library-bulk__count">Выбрано: {selected.size}</span>
+        <div className="library-bulk" role="region" aria-label={t('Действия с выбранными схемами')}>
+          <span className="library-bulk__count">
+            {t('Выбрано:')} {selected.size}
+          </span>
           {trashed ? (
             <button
               type="button"
@@ -609,15 +622,15 @@ export function DiagramListPage() {
               disabled={bulkBusy}
               onClick={() => void runBulk('restore')}
             >
-              Восстановить
+              {t('Восстановить')}{' '}
             </button>
           ) : (
             <>
               <SelectMenu
-                ariaLabel="Папка назначения"
+                ariaLabel={t('Папка назначения')}
                 value={moveTarget}
                 options={[
-                  { value: '', label: 'Без папки' },
+                  { value: '', label: t('Без папки') },
                   ...folders.map((folder) => ({ value: folder.id, label: folder.name })),
                 ]}
                 onChange={setMoveTarget}
@@ -628,7 +641,7 @@ export function DiagramListPage() {
                 disabled={bulkBusy}
                 onClick={() => void runBulk('move', moveTarget || null)}
               >
-                Перенести
+                {t('Перенести')}{' '}
               </button>
               {canManageAccess ? (
                 <button
@@ -637,7 +650,7 @@ export function DiagramListPage() {
                   disabled={bulkBusy}
                   onClick={() => setAccessIds([...selected])}
                 >
-                  Доступ
+                  {t('Доступ')}{' '}
                 </button>
               ) : null}
               <button
@@ -646,7 +659,7 @@ export function DiagramListPage() {
                 disabled={bulkBusy}
                 onClick={() => void runBulk('delete')}
               >
-                Удалить
+                {t('Удалить')}{' '}
               </button>
             </>
           )}
@@ -656,7 +669,7 @@ export function DiagramListPage() {
             onClick={() => setSelected(new Set())}
             disabled={bulkBusy}
           >
-            Снять выделение
+            {t('Снять выделение')}{' '}
           </button>
         </div>
       ) : null}
@@ -666,18 +679,20 @@ export function DiagramListPage() {
       levelFolders.length === 0 &&
       (items.length > 0 || folders.length > 0) ? (
         <div className="empty-state">
-          <h2 className="empty-state__title">Ничего не найдено</h2>
-          <p className="empty-state__text">Измените запрос, папку или очистите поиск.</p>
+          <h2 className="empty-state__title">{t('Ничего не найдено')}</h2>
+          <p className="empty-state__text">{t('Измените запрос, папку или очистите поиск.')}</p>
         </div>
       ) : null}
 
       {loadable.state === 'ready' && items.length === 0 && folders.length === 0 ? (
         <div className="empty-state">
-          <h2 className="empty-state__title">{trashed ? 'Корзина пуста' : 'Пока пусто'}</h2>
+          <h2 className="empty-state__title">{trashed ? t('Корзина пуста') : t('Пока пусто')}</h2>
           <p className="empty-state__text">
             {trashed
-              ? 'Удалённые схемы будут появляться здесь и храниться 30 дней.'
-              : 'Создайте процесс или хореографию либо импортируйте BPMN — диаграмма сохранится в API с историей версий.'}
+              ? t('Удалённые схемы будут появляться здесь и храниться 30 дней.')
+              : t(
+                  'Создайте процесс или хореографию либо импортируйте BPMN — диаграмма сохранится в API с историей версий.',
+                )}
           </p>
         </div>
       ) : null}
@@ -693,19 +708,19 @@ export function DiagramListPage() {
                   <th scope="col" className="diagram-table__check">
                     <input
                       type="checkbox"
-                      aria-label="Выбрать все схемы"
+                      aria-label={t('Выбрать все схемы')}
                       checked={allSelected}
                       onChange={(event) => toggleAll(event.target.checked)}
                     />
                   </th>
                 ) : null}
-                <th scope="col">Название</th>
-                <th scope="col">Тип</th>
-                <th scope="col">Нотация</th>
-                <th scope="col">Папка</th>
-                <th scope="col">{trashed ? 'Удалена' : 'Изменена'}</th>
-                <th scope="col">Владелец</th>
-                <th scope="col">Доступ</th>
+                <th scope="col">{t('Название')}</th>
+                <th scope="col">{t('Тип')}</th>
+                <th scope="col">{t('Нотация')}</th>
+                <th scope="col">{t('Папка')}</th>
+                <th scope="col">{trashed ? t('Удалена') : t('Изменена')}</th>
+                <th scope="col">{t('Владелец')}</th>
+                <th scope="col">{t('Доступ')}</th>
               </tr>
             </thead>
             <tbody>
@@ -732,15 +747,15 @@ export function DiagramListPage() {
                         <span className="folder-icon" aria-hidden="true" />
                         <span className="diagram-table__folder-name">{folder.name}</span>
                         <span className="folder-count">
-                          {folderCounts.get(folder.id) ?? 0} схем
+                          {folderCounts.get(folder.id) ?? 0} {t('схем')}{' '}
                         </span>
                       </button>
                       <span className="folder-actions">
                         <button
                           type="button"
                           className="folder-action"
-                          aria-label={`Переименовать папку ${folder.name}`}
-                          title="Переименовать папку"
+                          aria-label={t('Переименовать папку {0}', { 0: folder.name })}
+                          title={t('Переименовать папку')}
                           onClick={() => {
                             setFolderError(null);
                             setFolderDialog({ mode: 'rename', folder });
@@ -751,8 +766,8 @@ export function DiagramListPage() {
                         <button
                           type="button"
                           className="folder-action"
-                          aria-label={`Удалить папку ${folder.name}`}
-                          title="Удалить папку"
+                          aria-label={t('Удалить папку {0}', { 0: folder.name })}
+                          title={t('Удалить папку')}
                           onClick={() => void removeFolder(folder)}
                         >
                           ×
@@ -781,7 +796,7 @@ export function DiagramListPage() {
                     <td className="diagram-table__check">
                       <input
                         type="checkbox"
-                        aria-label={`Выбрать ${diagram.title}`}
+                        aria-label={t('Выбрать {0}', { 0: diagram.title })}
                         checked={selected.has(diagram.id)}
                         onClick={(event) => event.stopPropagation()}
                         onChange={(event) => toggleSelected(diagram.id, event.target.checked)}
@@ -804,11 +819,13 @@ export function DiagramListPage() {
                   <td>{diagramTypeLabel(diagram.diagram_type)}</td>
                   <td>BPMN 2.0</td>
                   <td>
-                    {diagram.folder_id ? (folderNames.get(diagram.folder_id) ?? '—') : 'Без папки'}
+                    {diagram.folder_id
+                      ? (folderNames.get(diagram.folder_id) ?? '—')
+                      : t('Без папки')}
                   </td>
                   <td>
                     {trashed && diagram.deleted_at
-                      ? `до ${trashDeadline(diagram.deleted_at)}`
+                      ? t('до {0}', { 0: trashDeadline(diagram.deleted_at) })
                       : formatDate(diagram.updated_at)}
                   </td>
                   <td>
@@ -823,7 +840,7 @@ export function DiagramListPage() {
                         className="ghost-button ghost-button--tiny"
                         onClick={() => setAccessIds([diagram.id])}
                       >
-                        Доступ
+                        {t('Доступ')}{' '}
                       </button>
                     )}
                   </td>
@@ -862,7 +879,7 @@ export function DiagramListPage() {
                     {folder.name}
                   </span>
                   <span className="folder-card__meta">
-                    {folderCounts.get(folder.id) ?? 0} схем · перетащите сюда схему
+                    {folderCounts.get(folder.id) ?? 0} {t('схем · перетащите сюда схему')}{' '}
                   </span>
                 </span>
               </button>
@@ -870,8 +887,8 @@ export function DiagramListPage() {
                 <button
                   type="button"
                   className="folder-action"
-                  aria-label={`Переименовать папку ${folder.name}`}
-                  title="Переименовать папку"
+                  aria-label={t('Переименовать папку {0}', { 0: folder.name })}
+                  title={t('Переименовать папку')}
                   onClick={() => {
                     setFolderError(null);
                     setFolderDialog({ mode: 'rename', folder });
@@ -882,8 +899,8 @@ export function DiagramListPage() {
                 <button
                   type="button"
                   className="folder-action"
-                  aria-label={`Удалить папку ${folder.name}`}
-                  title="Удалить папку"
+                  aria-label={t('Удалить папку {0}', { 0: folder.name })}
+                  title={t('Удалить папку')}
                   onClick={() => void removeFolder(folder)}
                 >
                   ×
@@ -917,13 +934,13 @@ export function DiagramListPage() {
                 <footer className="diagram-card__footer">
                   <span>
                     {trashed && diagram.deleted_at
-                      ? `в корзине до ${trashDeadline(diagram.deleted_at)}`
-                      : `обновлено ${formatDate(diagram.updated_at)}`}
+                      ? t('в корзине до {0}', { 0: trashDeadline(diagram.deleted_at) })
+                      : t('обновлено {0}', { 0: formatDate(diagram.updated_at) })}
                   </span>
                   <span className="diagram-card__id">
                     {diagram.folder_id
-                      ? (folderNames.get(diagram.folder_id) ?? 'Без папки')
-                      : 'Без папки'}
+                      ? (folderNames.get(diagram.folder_id) ?? t('Без папки'))
+                      : t('Без папки')}
                   </span>
                 </footer>
                 <footer className="diagram-card__owner">
@@ -948,7 +965,7 @@ export function DiagramListPage() {
                   >
                     <input
                       type="checkbox"
-                      aria-label={`Выбрать ${diagram.title}`}
+                      aria-label={t('Выбрать {0}', { 0: diagram.title })}
                       checked={selected.has(diagram.id)}
                       onChange={(event) => toggleSelected(diagram.id, event.target.checked)}
                     />
@@ -970,7 +987,7 @@ export function DiagramListPage() {
                   <button
                     type="button"
                     className="diagram-card__access"
-                    title="Выдать доступ группе"
+                    title={t('Выдать доступ группе')}
                     onClick={(event) => {
                       event.preventDefault();
                       event.stopPropagation();
@@ -978,7 +995,7 @@ export function DiagramListPage() {
                     }}
                     draggable={false}
                   >
-                    Доступ
+                    {t('Доступ')}{' '}
                   </button>
                 ) : null}
               </li>
@@ -996,7 +1013,7 @@ export function DiagramListPage() {
 
       <FolderDialog
         open={folderDialog !== null}
-        title={folderDialog?.mode === 'rename' ? 'Переименовать папку' : 'Новая папка'}
+        title={folderDialog?.mode === 'rename' ? t('Переименовать папку') : t('Новая папка')}
         initialName={folderDialog?.mode === 'rename' ? folderDialog.folder.name : ''}
         busy={folderBusy}
         error={folderError}

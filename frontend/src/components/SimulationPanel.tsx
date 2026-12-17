@@ -21,6 +21,7 @@ import {
   type SimulationVariable,
 } from '../lib/api';
 import { formatSimulationVariable, parseSimulationVariables } from '../lib/simulation-variables';
+import { t } from '../lib/i18n';
 
 const SPEEDS = [0.5, 1, 1.5, 2] as const;
 
@@ -96,15 +97,15 @@ export function SimulationPanel({
       ref={drag.panelRef}
       className="comments-panel simulation-panel"
       style={drag.panelStyle}
-      aria-label="Симуляция процесса"
+      aria-label={t('Симуляция процесса')}
     >
       <header className="simulation-panel__header" {...drag.handleProps}>
-        <h2 className="simulation-panel__title">Симуляция</h2>
+        <h2 className="simulation-panel__title">{t('Симуляция')}</h2>
         <button
           type="button"
           className="ghost-button ghost-button--small"
-          title="Закрыть"
-          aria-label="Закрыть"
+          title={t('Закрыть')}
+          aria-label={t('Закрыть')}
           onClick={onClose}
         >
           <span aria-hidden="true">×</span>
@@ -118,13 +119,13 @@ export function SimulationPanel({
           disabled={busy || Boolean(variablesError)}
           onClick={onRun}
         >
-          {report ? 'Перезапустить' : 'Запустить'}
+          {report ? t('Перезапустить') : t('Запустить')}
         </button>
         <button
           type="button"
           className="ghost-button ghost-button--small"
-          title="Предыдущий шаг"
-          aria-label="Предыдущий шаг"
+          title={t('Предыдущий шаг')}
+          aria-label={t('Предыдущий шаг')}
           disabled={current === 0 || !report}
           onClick={() => onStep(current - 1)}
         >
@@ -133,8 +134,8 @@ export function SimulationPanel({
         <button
           type="button"
           className="ghost-button ghost-button--small"
-          title={playing ? 'Пауза' : 'Играть'}
-          aria-label={playing ? 'Пауза' : 'Играть'}
+          title={playing ? t('Пауза') : t('Играть')}
+          aria-label={playing ? t('Пауза') : t('Играть')}
           disabled={!report || atEnd}
           onClick={onTogglePlay}
         >
@@ -143,8 +144,8 @@ export function SimulationPanel({
         <button
           type="button"
           className="ghost-button ghost-button--small"
-          title="Следующий шаг"
-          aria-label="Следующий шаг"
+          title={t('Следующий шаг')}
+          aria-label={t('Следующий шаг')}
           disabled={!report || atEnd}
           onClick={() => onStep(current + 1)}
         >
@@ -156,31 +157,33 @@ export function SimulationPanel({
             checked={heatmap}
             onChange={(event) => onHeatmapChange(event.currentTarget.checked)}
           />
-          <span>Тепловая карта</span>
+          <span>{t('Тепловая карта')}</span>
         </label>
         <label
           className="simulation-panel__heatmap"
-          title="На каждом шлюзе с несколькими выходами прогон ждёт ваш выбор"
+          title={t('На каждом шлюзе с несколькими выходами прогон ждёт ваш выбор')}
         >
           <input
             type="checkbox"
             checked={manual}
             onChange={(event) => onManualChange(event.currentTarget.checked)}
           />
-          <span>Выбирать ветку вручную</span>
+          <span>{t('Выбирать ветку вручную')}</span>
         </label>
         <label
           className="simulation-panel__cycles"
-          title="Сколько раз подряд провести токен по выбранной ветке, прежде чем снова спросить"
+          title={t(
+            'Сколько раз подряд провести токен по выбранной ветке, прежде чем снова спросить',
+          )}
         >
-          <span>Циклов</span>
+          <span>{t('Циклов')}</span>
           <input
             type="number"
             min={1}
             max={100}
             value={manualCycles}
             disabled={!manual}
-            aria-label="Циклов до нового выбора ветки"
+            aria-label={t('Циклов до нового выбора ветки')}
             onChange={(event) =>
               onManualCyclesChange(
                 Math.min(100, Math.max(1, Math.trunc(Number(event.currentTarget.value) || 1))),
@@ -189,7 +192,7 @@ export function SimulationPanel({
           />
         </label>
         <label className="simulation-panel__speed">
-          <span>Скорость</span>
+          <span>{t('Скорость')}</span>
           <Select value={speed} onChange={(event) => onSpeedChange(Number(event.target.value))}>
             {SPEEDS.map((value) => (
               <option key={value} value={value}>
@@ -201,12 +204,12 @@ export function SimulationPanel({
       </div>
 
       <details className="simulation-panel__variables">
-        <summary>Переменные</summary>
+        <summary>{t('Переменные')}</summary>
         <textarea
           value={variablesText}
           rows={3}
           spellCheck={false}
-          aria-label="Переменные симуляции"
+          aria-label={t('Переменные симуляции')}
           placeholder={'approved = true\namount = 1200'}
           onChange={(event) => onVariablesChange(event.currentTarget.value)}
         />
@@ -216,13 +219,14 @@ export function SimulationPanel({
           </p>
         ) : (
           <p className="simulation-panel__hint">
-            По строке на переменную: <code>имя = значение</code>. Числа, <code>true</code>/
-            <code>false</code> и строки; условия веток считаются по ним при запуске.
+            {t('По строке на переменную:')} <code>{t('имя = значение')}</code>
+            {t('. Числа,')} <code>true</code>/<code>false</code>{' '}
+            {t('и строки; условия веток считаются по ним при запуске.')}{' '}
           </p>
         )}
       </details>
 
-      {busy ? <p className="simulation-panel__hint">Считаем прогон…</p> : null}
+      {busy ? <p className="simulation-panel__hint">{t('Считаем прогон…')}</p> : null}
       {error ? (
         <p className="simulation-panel__error" role="alert">
           {error}
@@ -230,17 +234,23 @@ export function SimulationPanel({
       ) : null}
 
       {report?.decision ? (
-        <div className="simulation-panel__decision" role="group" aria-label="Выбор ветки симуляции">
+        <div
+          className="simulation-panel__decision"
+          role="group"
+          aria-label={t('Выбор ветки симуляции')}
+        >
           <p className="simulation-panel__hint">
             {report.decision.reason === 'manual'
-              ? 'Включён ручной выбор ветки.'
+              ? t('Включён ручной выбор ветки.')
               : report.decision.reason === 'variables_missing'
-                ? 'Условие ссылается на переменные, которых нет в прогоне.'
+                ? t('Условие ссылается на переменные, которых нет в прогоне.')
                 : report.decision.reason === 'no_match'
-                  ? 'Ни одно условие не выполнилось.'
-                  : 'У ветвей не заданы условия.'}{' '}
-            {report.decision.multiple ? 'Можно выбрать несколько веток у' : 'Выберите ветку у'} «
-            {report.decision.node_name || report.decision.node_id}»:
+                  ? t('Ни одно условие не выполнилось.')
+                  : t('У ветвей не заданы условия.')}{' '}
+            {report.decision.multiple
+              ? t('Можно выбрать несколько веток у')
+              : t('Выберите ветку у')}{' '}
+            «{report.decision.node_name || report.decision.node_id}»:
           </p>
           {report.decision.multiple ? (
             <MultiBranchChoice
@@ -267,12 +277,16 @@ export function SimulationPanel({
                     {branch.target_name && branch.flow_name ? (
                       <small> → {branch.target_name}</small>
                     ) : null}
-                    <small>{branch.condition ? ` · ${branch.condition}` : ' · без условия'}</small>
+                    <small>
+                      {branch.condition ? ` · ${branch.condition}` : t(' · без условия')}
+                    </small>
                   </button>
                 ))}
               </div>
               <p className="simulation-panel__hint">
-                ↑/↓ — выбрать ветку, Enter — подтвердить. Пробел — пуск/пауза, ←/→ — шаг по журналу.
+                {t(
+                  '↑/↓ — выбрать ветку, Enter — подтвердить. Пробел — пуск/пауза, ←/→ — шаг по журналу.',
+                )}{' '}
               </p>
             </>
           )}
@@ -282,8 +296,9 @@ export function SimulationPanel({
       {report?.cycle ? (
         <div className="simulation-panel__cycle" role="status" aria-live="polite">
           <p>
-            <strong>Похоже на цикл.</strong> Прогон остановлен на лимите {report.max_steps} шагов,
-            но журнал сохранён. Повторяется участок ({report.cycle.occurrences} раза):
+            <strong>{t('Похоже на цикл.')}</strong> {t('Прогон остановлен на лимите')}{' '}
+            {report.max_steps} {t('шагов, но журнал сохранён. Повторяется участок (')}
+            {report.cycle.occurrences} {t('раза):')}{' '}
           </p>
           <div className="simulation-panel__cycle-path">
             {report.cycle.labels.map((label, cycleIndex) => {
@@ -293,7 +308,7 @@ export function SimulationPanel({
                   key={`${label}-${cycleIndex}`}
                   type="button"
                   className="ghost-button ghost-button--small"
-                  title={`Перейти к шагу ${stepIndex + 1}`}
+                  title={t('Перейти к шагу {0}', { 0: stepIndex + 1 })}
                   onClick={() => onStep(Math.min(stepIndex, total - 1))}
                 >
                   {label}
@@ -302,14 +317,17 @@ export function SimulationPanel({
             })}
           </div>
           <p className="simulation-panel__hint">
-            Цикл может быть задуман. Проверьте условия и поток по умолчанию на шлюзе перед
-            повторяющимся участком; если цикл ожидаем — увеличьте лимит шагов в запросе.
+            {t(
+              'Цикл может быть задуман. Проверьте условия и поток по умолчанию на шлюзе перед повторяющимся участком; если цикл ожидаем — увеличьте лимит шагов в запросе.',
+            )}{' '}
           </p>
         </div>
       ) : report?.truncated ? (
         <p className="simulation-panel__error" role="status">
-          Прогон остановлен на лимите {report.max_steps} шагов. Повторяющийся участок не найден —
-          возможно, ветвление создало слишком много параллельных токенов.
+          {t('Прогон остановлен на лимите')} {report.max_steps}{' '}
+          {t(
+            'шагов. Повторяющийся участок не найден — возможно, ветвление создало слишком много параллельных токенов.',
+          )}{' '}
         </p>
       ) : null}
 
@@ -317,28 +335,40 @@ export function SimulationPanel({
         <>
           <p className="simulation-panel__summary" role="status" aria-live="polite">
             {report.truncated
-              ? `Остановлено на лимите: ${total} шагов, токенов ${report.tokens_completed}/${report.tokens_started}`
+              ? t('Остановлено на лимите: {0} шагов, токенов {1}/{2}', {
+                  0: total,
+                  1: report.tokens_completed,
+                  2: report.tokens_started,
+                })
               : report.completed
-                ? `Завершено: ${total} шагов, токенов ${report.tokens_completed}/${report.tokens_started}`
-                : `Не завершено: ${total} шагов, токенов ${report.tokens_completed}/${report.tokens_started}`}
+                ? t('Завершено: {0} шагов, токенов {1}/{2}', {
+                    0: total,
+                    1: report.tokens_completed,
+                    2: report.tokens_started,
+                  })
+                : t('Не завершено: {0} шагов, токенов {1}/{2}', {
+                    0: total,
+                    1: report.tokens_completed,
+                    2: report.tokens_started,
+                  })}
           </p>
 
           {currentStep ? (
             <p className="simulation-panel__current">
-              Шаг {currentStep.index}/{total}:{' '}
+              {t('Шаг')} {currentStep.index}/{total}:{' '}
               <strong>{currentStep.node_name || currentStep.node_id}</strong>
               {currentStep.action === 'waiting'
-                ? ` · ${currentStep.message ?? 'ожидание веток'}`
+                ? ` · ${currentStep.message ?? t('ожидание веток')}`
                 : ''}
             </p>
           ) : null}
 
           <div className="simulation-panel__state">
-            <h3 className="simulation-panel__subtitle">Переменные на шаге</h3>
+            <h3 className="simulation-panel__subtitle">{t('Переменные на шаге')}</h3>
             {stepVariables.length === 0 ? (
-              <p className="simulation-panel__hint">На этом шаге переменных нет.</p>
+              <p className="simulation-panel__hint">{t('На этом шаге переменных нет.')}</p>
             ) : (
-              <ul aria-label="Переменные на шаге">
+              <ul aria-label={t('Переменные на шаге')}>
                 {stepVariables.map(([name, value]) => (
                   <li
                     key={name}
@@ -347,7 +377,7 @@ export function SimulationPanel({
                         ? 'simulation-panel__state-item simulation-panel__state-item--changed'
                         : 'simulation-panel__state-item'
                     }
-                    title={changedNames.has(name) ? 'Изменено на этом шаге' : undefined}
+                    title={changedNames.has(name) ? t('Изменено на этом шаге') : undefined}
                   >
                     <span className="simulation-panel__state-name">{name}</span>
                     <span className="simulation-panel__state-value">
@@ -359,7 +389,7 @@ export function SimulationPanel({
             )}
           </div>
 
-          <ol className="simulation-panel__log" aria-label="Журнал симуляции">
+          <ol className="simulation-panel__log" aria-label={t('Журнал симуляции')}>
             {steps.map((step, stepIndex) => (
               <li key={`${step.index}-${step.token}-${step.node_id}`}>
                 <button
@@ -379,7 +409,7 @@ export function SimulationPanel({
                     {step.node_name || step.node_id}
                   </span>
                   <span className="simulation-panel__step-meta">
-                    {step.node_type.replace(/^bpmn:/, '')} · токен {step.token}
+                    {step.node_type.replace(/^bpmn:/, '')} {t('· токен')} {step.token}
                   </span>
                 </button>
               </li>
@@ -387,9 +417,9 @@ export function SimulationPanel({
           </ol>
 
           <div className="simulation-panel__counts">
-            <h3 className="simulation-panel__subtitle">Прохождения</h3>
+            <h3 className="simulation-panel__subtitle">{t('Прохождения')}</h3>
             {counts.length === 0 ? (
-              <p className="simulation-panel__hint">Пока нет пройденных элементов.</p>
+              <p className="simulation-panel__hint">{t('Пока нет пройденных элементов.')}</p>
             ) : (
               <ul>
                 {counts.map(([nodeId, count]) => {
@@ -414,8 +444,9 @@ export function SimulationPanel({
         </>
       ) : (
         <p className="simulation-panel__hint">
-          Запустите прогон: токен пройдёт по сохранённой версии схемы. Подсветка покажет путь и
-          текущий элемент, журнал — шаги и ожидания шлюзов.
+          {t(
+            'Запустите прогон: токен пройдёт по сохранённой версии схемы. Подсветка покажет путь и текущий элемент, журнал — шаги и ожидания шлюзов.',
+          )}{' '}
         </p>
       )}
 
@@ -432,7 +463,7 @@ export function SimulationPanel({
         <span
           className="comments-panel__resize"
           aria-hidden="true"
-          title="Изменить размер"
+          title={t('Изменить размер')}
           {...drag.resizeHandleProps}
         />
       )}
@@ -488,7 +519,7 @@ function MultiBranchChoice({
               {branch.target_name && branch.flow_name ? (
                 <small> → {branch.target_name}</small>
               ) : null}
-              <small>{branch.condition ? ` · ${branch.condition}` : ' · без условия'}</small>
+              <small>{branch.condition ? ` · ${branch.condition}` : t(' · без условия')}</small>
             </button>
           );
         })}
@@ -499,10 +530,13 @@ function MultiBranchChoice({
         disabled={selected.length === 0 || busy}
         onClick={() => onChoose(selected)}
       >
-        Продолжить{selected.length > 1 ? ` (${selected.length})` : ''}
+        {t('Продолжить')}
+        {selected.length > 1 ? ` (${selected.length})` : ''}
       </button>
       <p className="simulation-panel__hint">
-        Отметьте нужные ветки и нажмите «Продолжить». Пробел — пуск/пауза, ←/→ — шаг по журналу.
+        {t(
+          'Отметьте нужные ветки и нажмите «Продолжить». Пробел — пуск/пауза, ←/→ — шаг по журналу.',
+        )}{' '}
       </p>
     </>
   );
@@ -547,7 +581,7 @@ function SimulationLibrary({
       setRuns(nextRuns);
       setCases(nextCases);
     } catch (loadError) {
-      setError(loadError instanceof Error ? loadError.message : 'не удалось загрузить прогоны');
+      setError(loadError instanceof Error ? loadError.message : t('не удалось загрузить прогоны'));
     }
   }, [diagramId]);
 
@@ -561,7 +595,7 @@ function SimulationLibrary({
     try {
       await action();
     } catch (actionError) {
-      setError(actionError instanceof Error ? actionError.message : 'операция не удалась');
+      setError(actionError instanceof Error ? actionError.message : t('операция не удалась'));
     } finally {
       setBusy(false);
     }
@@ -584,7 +618,7 @@ function SimulationLibrary({
       const lastStep = report.steps[report.steps.length - 1];
       const finalVariables = lastStep?.variables ?? {};
       await createSimulationTestCase(diagramId, {
-        name: caseName.trim() || 'Тест-кейс',
+        name: caseName.trim() || t('Тест-кейс'),
         variables,
         choices,
         expected_steps: report.steps.map((step) => step.node_id),
@@ -654,7 +688,10 @@ function SimulationLibrary({
     });
 
   return (
-    <section className="simulation-panel__library" aria-label="Сохранённые прогоны и тест-кейсы">
+    <section
+      className="simulation-panel__library"
+      aria-label={t('Сохранённые прогоны и тест-кейсы')}
+    >
       <div className="simulation-panel__library-actions">
         <button
           type="button"
@@ -662,12 +699,12 @@ function SimulationLibrary({
           disabled={busy || !report}
           onClick={() => void saveRun()}
         >
-          Сохранить прогон
+          {t('Сохранить прогон')}{' '}
         </button>
         <input
           className="simulation-panel__case-name"
-          aria-label="Название тест-кейса"
-          placeholder="Название тест-кейса"
+          aria-label={t('Название тест-кейса')}
+          placeholder={t('Название тест-кейса')}
           value={caseName}
           maxLength={255}
           onChange={(event) => setCaseName(event.currentTarget.value)}
@@ -678,7 +715,7 @@ function SimulationLibrary({
           disabled={busy || !report}
           onClick={() => void saveCase()}
         >
-          Сохранить как тест-кейс
+          {t('Сохранить как тест-кейс')}{' '}
         </button>
       </div>
 
@@ -688,9 +725,9 @@ function SimulationLibrary({
         </p>
       ) : null}
 
-      <h3 className="simulation-panel__subtitle">Сохранённые прогоны</h3>
+      <h3 className="simulation-panel__subtitle">{t('Сохранённые прогоны')}</h3>
       {runs.length === 0 ? (
-        <p className="simulation-panel__hint">Прогонов пока нет.</p>
+        <p className="simulation-panel__hint">{t('Прогонов пока нет.')}</p>
       ) : (
         <ul className="simulation-panel__library-list">
           {runs.map((run) => (
@@ -698,13 +735,13 @@ function SimulationLibrary({
               <span>{formatRunTime(run.created_at)}</span>
               <span className="simulation-panel__hint">
                 {' '}
-                · {run.report.steps.length} шагов
-                {run.report.completed ? '' : ' · не завершён'}
+                · {run.report.steps.length} {t('шагов')}{' '}
+                {run.report.completed ? '' : t(' · не завершён')}
               </span>
               <button
                 type="button"
                 className="ghost-button ghost-button--small"
-                aria-label="Удалить прогон"
+                aria-label={t('Удалить прогон')}
                 disabled={busy}
                 onClick={() =>
                   void perform(async () => {
@@ -720,9 +757,9 @@ function SimulationLibrary({
         </ul>
       )}
 
-      <h3 className="simulation-panel__subtitle">Тест-кейсы</h3>
+      <h3 className="simulation-panel__subtitle">{t('Тест-кейсы')}</h3>
       {cases.length === 0 ? (
-        <p className="simulation-panel__hint">Тест-кейсов пока нет.</p>
+        <p className="simulation-panel__hint">{t('Тест-кейсов пока нет.')}</p>
       ) : (
         <ul className="simulation-panel__library-list">
           {cases.map((item) => (
@@ -731,21 +768,21 @@ function SimulationLibrary({
                 <div className="simulation-panel__case-edit">
                   <input
                     className="simulation-panel__case-name"
-                    aria-label="Имя тест-кейса"
+                    aria-label={t('Имя тест-кейса')}
                     value={draftName}
                     maxLength={255}
                     onChange={(event) => setDraftName(event.currentTarget.value)}
                   />
                   <input
                     className="simulation-panel__case-name"
-                    aria-label="Ожидаемые шаги"
-                    placeholder="id шагов через запятую"
+                    aria-label={t('Ожидаемые шаги')}
+                    placeholder={t('id шагов через запятую')}
                     value={draftSteps}
                     onChange={(event) => setDraftSteps(event.currentTarget.value)}
                   />
                   <textarea
                     className="simulation-panel__case-name"
-                    aria-label="Ожидаемые переменные"
+                    aria-label={t('Ожидаемые переменные')}
                     rows={2}
                     spellCheck={false}
                     value={draftExpected}
@@ -757,7 +794,7 @@ function SimulationLibrary({
                       checked={repin}
                       onChange={(event) => setRepin(event.currentTarget.checked)}
                     />
-                    <span>Привязать к текущей версии</span>
+                    <span>{t('Привязать к текущей версии')}</span>
                   </label>
                   <div className="simulation-panel__library-actions">
                     <button
@@ -766,7 +803,7 @@ function SimulationLibrary({
                       disabled={busy || !report}
                       onClick={fillFromRun}
                     >
-                      Из прогона
+                      {t('Из прогона')}{' '}
                     </button>
                     <button
                       type="button"
@@ -774,14 +811,14 @@ function SimulationLibrary({
                       disabled={busy}
                       onClick={() => void saveEdit(item)}
                     >
-                      Сохранить
+                      {t('Сохранить')}{' '}
                     </button>
                     <button
                       type="button"
                       className="ghost-button ghost-button--small"
                       onClick={() => setEditing(null)}
                     >
-                      Отмена
+                      {t('Отмена')}{' '}
                     </button>
                   </div>
                 </div>
@@ -791,25 +828,25 @@ function SimulationLibrary({
                   <button
                     type="button"
                     className="ghost-button ghost-button--small"
-                    aria-label={`Запустить тест-кейс ${item.name}`}
+                    aria-label={t('Запустить тест-кейс {0}', { 0: item.name })}
                     disabled={busy}
                     onClick={() => void runCase(item.id)}
                   >
-                    Запустить
+                    {t('Запустить')}{' '}
                   </button>
                   <button
                     type="button"
                     className="ghost-button ghost-button--small"
-                    aria-label={`Изменить тест-кейс ${item.name}`}
+                    aria-label={t('Изменить тест-кейс {0}', { 0: item.name })}
                     disabled={busy}
                     onClick={() => startEdit(item)}
                   >
-                    Изменить
+                    {t('Изменить')}{' '}
                   </button>
                   <button
                     type="button"
                     className="ghost-button ghost-button--small"
-                    aria-label={`Удалить тест-кейс ${item.name}`}
+                    aria-label={t('Удалить тест-кейс {0}', { 0: item.name })}
                     disabled={busy}
                     onClick={() => void removeCase(item.id)}
                   >
@@ -823,18 +860,21 @@ function SimulationLibrary({
                   role="status"
                   data-testid="sim-case-result"
                 >
-                  <strong>{result.value.passed ? 'Пройден' : 'Не пройден'}</strong>
+                  <strong>{result.value.passed ? t('Пройден') : t('Не пройден')}</strong>
                   {result.value.step_diffs.map((diff) => (
                     <span key={`step-${diff.index}`}>
-                      шаг {diff.index + 1}: ожидалось {diff.expected ?? '—'}, получено{' '}
-                      {diff.actual ?? '—'}
+                      {t('шаг')} {diff.index + 1}
+                      {t(': ожидалось')} {diff.expected ?? '—'}
+                      {t(', получено')} {diff.actual ?? '—'}
                     </span>
                   ))}
                   {result.value.variable_diffs.map((diff) => (
                     <span key={`variable-${diff.name}`}>
-                      {diff.name}: ожидалось{' '}
-                      {diff.expected === null ? '—' : formatSimulationVariable(diff.expected)},
-                      получено {diff.actual === null ? '—' : formatSimulationVariable(diff.actual)}
+                      {diff.name}
+                      {t(': ожидалось')}{' '}
+                      {diff.expected === null ? '—' : formatSimulationVariable(diff.expected)}
+                      {t(', получено')}{' '}
+                      {diff.actual === null ? '—' : formatSimulationVariable(diff.actual)}
                     </span>
                   ))}
                 </div>

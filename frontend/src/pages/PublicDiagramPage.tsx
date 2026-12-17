@@ -11,6 +11,7 @@ import { ApiError, fetchPublicDiagram, unlockPublicDiagram, type PublicDiagram }
 import { applyThemeToGfx, normalizeThemeId, themeById, type ThemeId } from '../lib/diagram-theme';
 import { applyTheme, loadTheme, nextTheme, saveTheme, type Theme } from '../lib/theme';
 import { fitDiagramIntoViewport } from '../lib/viewport';
+import { t } from '../lib/i18n';
 
 function passwordRequired(reason: unknown): boolean {
   if (!(reason instanceof ApiError) || reason.status !== 401) {
@@ -89,8 +90,8 @@ export function PublicDiagramPage() {
         }
         setError(
           reason instanceof ApiError && reason.status === 404
-            ? 'Ссылка не найдена, отозвана или истекла'
-            : 'Не удалось загрузить схему',
+            ? t('Ссылка не найдена, отозвана или истекла')
+            : t('Не удалось загрузить схему'),
         );
       })
       .finally(() => {
@@ -133,7 +134,7 @@ export function PublicDiagramPage() {
       })
       .catch(() => {
         if (!cancelled) {
-          setError('Не удалось отобразить схему');
+          setError(t('Не удалось отобразить схему'));
         }
       });
     return () => {
@@ -155,7 +156,7 @@ export function PublicDiagramPage() {
 
   const unlock = async () => {
     if (!password.trim()) {
-      setPasswordError('введите пароль');
+      setPasswordError(t('введите пароль'));
       return;
     }
     setUnlocking(true);
@@ -169,8 +170,8 @@ export function PublicDiagramPage() {
     } catch (reason) {
       setPasswordError(
         reason instanceof ApiError && reason.status === 403
-          ? 'Неверный пароль'
-          : 'Не удалось открыть ссылку',
+          ? t('Неверный пароль')
+          : t('Не удалось открыть ссылку'),
       );
     } finally {
       setUnlocking(false);
@@ -191,7 +192,7 @@ export function PublicDiagramPage() {
 
   // Во вкладке публичной страницы тоже показываем название схемы.
   useEffect(() => {
-    document.title = diagram?.title ? `${diagram.title} — FLOC` : 'Публичный просмотр — FLOC';
+    document.title = diagram?.title ? `${diagram.title} — FLOC` : t('Публичный просмотр — FLOC');
     return () => {
       document.title = 'FLOC — Flow Composer';
     };
@@ -211,13 +212,13 @@ export function PublicDiagramPage() {
             FLOC
           </Link>
           <span className="app-topbar__separator">/</span>
-          <span>Публичный просмотр</span>
+          <span>{t('Публичный просмотр')}</span>
         </div>
         <div className="public-view__actions">
           {diagram ? (
             <div className="public-view__title">
               <h1>{diagram.title}</h1>
-              <span>Только чтение</span>
+              <span>{t('Только чтение')}</span>
             </div>
           ) : null}
           {diagram ? (
@@ -225,33 +226,33 @@ export function PublicDiagramPage() {
               type="button"
               className="ghost-button"
               onClick={toggleSchemeTheme}
-              title="Цветная или чёрно-белая схема"
+              title={t('Цветная или чёрно-белая схема')}
             >
-              {schemeTheme === 'mono' ? 'Цветная схема' : 'Ч/Б схема'}
+              {schemeTheme === 'mono' ? t('Цветная схема') : t('Ч/Б схема')}
             </button>
           ) : null}
           <button
             type="button"
             className="ghost-button"
             onClick={fitViewport}
-            title="Показать схему целиком"
+            title={t('Показать схему целиком')}
           >
-            Вписать
+            {t('Вписать')}{' '}
           </button>
           <button
             type="button"
             className="ghost-button"
             onClick={toggleTheme}
-            aria-label={theme === 'light' ? 'Включить тёмную тему' : 'Включить светлую тему'}
-            title={theme === 'light' ? 'Включить тёмную тему' : 'Включить светлую тему'}
+            aria-label={theme === 'light' ? t('Включить тёмную тему') : t('Включить светлую тему')}
+            title={theme === 'light' ? t('Включить тёмную тему') : t('Включить светлую тему')}
           >
-            {theme === 'light' ? 'Тёмная тема' : 'Светлая тема'}
+            {theme === 'light' ? t('Тёмная тема') : t('Светлая тема')}
           </button>
         </div>
       </header>
 
       <main className="public-view__body">
-        {loading ? <p className="empty-state__text">Загружаю схему…</p> : null}
+        {loading ? <p className="empty-state__text">{t('Загружаю схему…')}</p> : null}
         {locked && !loading ? (
           <form
             className="empty-state public-view__password"
@@ -260,10 +261,12 @@ export function PublicDiagramPage() {
               void unlock();
             }}
           >
-            <h2 className="page-head__title">Ссылка защищена паролем</h2>
-            <p className="empty-state__text">Введите пароль, который выдал владелец схемы.</p>
+            <h2 className="page-head__title">{t('Ссылка защищена паролем')}</h2>
+            <p className="empty-state__text">
+              {t('Введите пароль, который выдал владелец схемы.')}
+            </p>
             <label className="settings-field">
-              <span>Пароль</span>
+              <span>{t('Пароль')}</span>
               <input
                 type="password"
                 value={password}
@@ -274,14 +277,16 @@ export function PublicDiagramPage() {
             </label>
             {passwordError ? <p className="dialog__error">{passwordError}</p> : null}
             <button type="submit" className="btn btn--primary" disabled={unlocking}>
-              {unlocking ? 'Проверяю…' : 'Открыть схему'}
+              {unlocking ? t('Проверяю…') : t('Открыть схему')}
             </button>
           </form>
         ) : null}
         {error && !locked ? (
           <div className="empty-state">
             <h2 className="page-head__title">{error}</h2>
-            <p className="empty-state__text">Попросите владельца схемы выдать новую ссылку.</p>
+            <p className="empty-state__text">
+              {t('Попросите владельца схемы выдать новую ссылку.')}
+            </p>
           </div>
         ) : null}
         {!loading && !error && !locked ? (

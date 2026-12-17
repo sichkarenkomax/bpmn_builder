@@ -1,3 +1,5 @@
+import { t } from './i18n';
+
 export const SHORTCUTS_STORAGE_KEY = 'bpmn-studio.shortcuts';
 
 export type ShortcutAction =
@@ -24,7 +26,7 @@ export type ShortcutAction =
   | 'comments'
   | 'settings';
 
-export type ShortcutGroup = 'Файл' | 'Правка' | 'Вид' | 'Элемент';
+export type ShortcutGroup = string;
 
 export interface ShortcutDefinition {
   action: ShortcutAction;
@@ -34,43 +36,43 @@ export interface ShortcutDefinition {
 }
 
 export const SHORTCUT_DEFINITIONS: readonly ShortcutDefinition[] = [
-  { action: 'save', label: 'Сохранить', group: 'Файл', combo: 'mod+s' },
-  { action: 'validate', label: 'Проверить схему', group: 'Файл', combo: 'mod+q' },
-  { action: 'undo', label: 'Отменить', group: 'Правка', combo: 'mod+z' },
-  { action: 'redo', label: 'Повторить', group: 'Правка', combo: 'mod+y' },
-  { action: 'copy', label: 'Копировать', group: 'Правка', combo: 'mod+c' },
-  { action: 'paste', label: 'Вставить', group: 'Правка', combo: 'mod+v' },
-  { action: 'duplicate', label: 'Дублировать', group: 'Правка', combo: 'mod+d' },
-  { action: 'cut', label: 'Вырезать', group: 'Правка', combo: 'mod+x' },
-  { action: 'delete', label: 'Удалить', group: 'Правка', combo: 'delete' },
-  { action: 'selectAll', label: 'Выделить всё', group: 'Правка', combo: 'mod+a' },
-  { action: 'zoomIn', label: 'Приблизить', group: 'Вид', combo: 'mod+=' },
-  { action: 'zoomOut', label: 'Отдалить', group: 'Вид', combo: 'mod+-' },
-  { action: 'fit', label: 'Вписать диаграмму', group: 'Вид', combo: 'mod+0' },
-  { action: 'toggleMinimap', label: 'Мини-карта', group: 'Вид', combo: 'mod+m' },
-  { action: 'editLabel', label: 'Редактировать название', group: 'Элемент', combo: 'f2' },
-  { action: 'changeType', label: 'Сменить тип элемента', group: 'Элемент', combo: 'r' },
+  { action: 'save', label: t('Сохранить'), group: t('Файл'), combo: 'mod+s' },
+  { action: 'validate', label: t('Проверить схему'), group: t('Файл'), combo: 'mod+q' },
+  { action: 'undo', label: t('Отменить'), group: t('Правка'), combo: 'mod+z' },
+  { action: 'redo', label: t('Повторить'), group: t('Правка'), combo: 'mod+y' },
+  { action: 'copy', label: t('Копировать'), group: t('Правка'), combo: 'mod+c' },
+  { action: 'paste', label: t('Вставить'), group: t('Правка'), combo: 'mod+v' },
+  { action: 'duplicate', label: t('Дублировать'), group: t('Правка'), combo: 'mod+d' },
+  { action: 'cut', label: t('Вырезать'), group: t('Правка'), combo: 'mod+x' },
+  { action: 'delete', label: t('Удалить'), group: t('Правка'), combo: 'delete' },
+  { action: 'selectAll', label: t('Выделить всё'), group: t('Правка'), combo: 'mod+a' },
+  { action: 'zoomIn', label: t('Приблизить'), group: t('Вид'), combo: 'mod+=' },
+  { action: 'zoomOut', label: t('Отдалить'), group: t('Вид'), combo: 'mod+-' },
+  { action: 'fit', label: t('Вписать диаграмму'), group: t('Вид'), combo: 'mod+0' },
+  { action: 'toggleMinimap', label: t('Мини-карта'), group: t('Вид'), combo: 'mod+m' },
+  { action: 'editLabel', label: t('Редактировать название'), group: t('Элемент'), combo: 'f2' },
+  { action: 'changeType', label: t('Сменить тип элемента'), group: t('Элемент'), combo: 'r' },
   {
     action: 'toggleDefaultFlow',
-    label: 'Поток по умолчанию',
-    group: 'Элемент',
+    label: t('Поток по умолчанию'),
+    group: t('Элемент'),
     combo: 'f',
   },
-  { action: 'simulation', label: 'Запустить симуляцию', group: 'Вид', combo: 'alt+q' },
+  { action: 'simulation', label: t('Запустить симуляцию'), group: t('Вид'), combo: 'alt+q' },
   {
     action: 'simulationRestart',
-    label: 'Перезапустить симуляцию',
-    group: 'Вид',
+    label: t('Перезапустить симуляцию'),
+    group: t('Вид'),
     combo: 'alt+shift+q',
   },
   {
     action: 'autoLayout',
-    label: 'Автоположение панелей',
-    group: 'Вид',
+    label: t('Автоположение панелей'),
+    group: t('Вид'),
     combo: 'alt+a',
   },
-  { action: 'comments', label: 'Показать комментарии', group: 'Вид', combo: 'alt+c' },
-  { action: 'settings', label: 'Настройки', group: 'Вид', combo: 'mod+/' },
+  { action: 'comments', label: t('Показать комментарии'), group: t('Вид'), combo: 'alt+c' },
+  { action: 'settings', label: t('Настройки'), group: t('Вид'), combo: 'mod+/' },
 ];
 
 export type ShortcutMap = Record<ShortcutAction, string>;
@@ -194,7 +196,7 @@ export function normalizeCombo(input: string): string | null {
 export function validateCombo(combo: string, action?: ShortcutAction): string | null {
   const normalized = normalizeCombo(combo);
   if (!normalized) {
-    return 'Нужна клавиша или комбинация клавиш';
+    return t('Нужна клавиша или комбинация клавиш');
   }
   const parts = normalized.split('+');
   const key = parts[parts.length - 1] ?? '';
@@ -218,7 +220,7 @@ export function validateCombo(combo: string, action?: ShortcutAction): string | 
     if (action === 'toggleDefaultFlow' && /^[a-z]$/.test(key)) {
       return null;
     }
-    return 'Без модификатора можно только F1–F12 и служебные клавиши';
+    return t('Без модификатора можно только F1–F12 и служебные клавиши');
   }
   return null;
 }

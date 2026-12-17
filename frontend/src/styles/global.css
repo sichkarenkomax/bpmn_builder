@@ -6034,6 +6034,17 @@ code {
   cursor: pointer;
 }
 
+.auth-locale {
+  align-self: flex-end;
+  padding: 0;
+  border: none;
+  background: none;
+  color: var(--accent);
+  font: inherit;
+  font-size: var(--text-sm);
+  cursor: pointer;
+}
+
 .app-rail__account {
   display: flex;
   flex-direction: column;
@@ -6942,6 +6953,13 @@ input[type='checkbox']:disabled {
 
 .admin-list small {
   color: var(--text-muted);
+}
+
+/* Админка, как и остальные карточки/диалоги платформы, без скруглений:
+   включая вкладки, поля, кнопки, дерево групп и аватар. */
+.admin-page,
+.admin-page * {
+  border-radius: 0 !important;
 }
 
 @media (max-width: 860px) {

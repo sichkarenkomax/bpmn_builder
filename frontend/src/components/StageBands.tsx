@@ -2,6 +2,7 @@ import { useRef, useState, type PointerEvent as ReactPointerEvent } from 'react'
 
 import { stageBounds, stageForPool, type DiagramStage, type StagePool } from '../lib/stages';
 import { ContextMenu, type ContextMenuState } from './ContextMenu';
+import { t } from '../lib/i18n';
 
 /** Этапы внутри пулов: границы, названия, изменение ширины и сворачивание. */
 export function StageBands({
@@ -96,7 +97,7 @@ export function StageBands({
   };
 
   return (
-    <div className="stage-bands" aria-label="Этапы схемы">
+    <div className="stage-bands" aria-label={t('Этапы схемы')}>
       {stages.map((stage) => {
         const bounds = stageBounds(stage, pools, stages);
         if (!bounds || bounds.width <= 0) {
@@ -129,7 +130,7 @@ export function StageBands({
             data-stage-id={stage.id}
             data-pool-id={stage.poolId}
             data-collapsed={stage.collapsed ? 'true' : 'false'}
-            aria-label={`Этап «${stage.name}»`}
+            aria-label={t('Этап «{0}»', { 0: stage.name })}
           >
             <svg
               className={['stage-band__line', lastInPool ? 'stage-band__line--pool' : '']
@@ -146,8 +147,8 @@ export function StageBands({
               className="stage-band__resizer"
               role="separator"
               aria-orientation="vertical"
-              aria-label={`Изменить ширину этапа «${stage.name}»`}
-              title="Перетащите, чтобы изменить ширину этапа"
+              aria-label={t('Изменить ширину этапа «{0}»', { 0: stage.name })}
+              title={t('Перетащите, чтобы изменить ширину этапа')}
               onPointerDown={(event) => startResize(event, stage)}
               onPointerMove={(event) => moveResize(event, stage)}
               onPointerUp={(event) => finishResize(event, stage)}
@@ -161,7 +162,7 @@ export function StageBands({
                 <input
                   className="stage-band__name-input"
                   value={draftName}
-                  aria-label={`Название этапа «${stage.name}»`}
+                  aria-label={t('Название этапа «{0}»', { 0: stage.name })}
                   autoFocus
                   onFocus={(event) => event.target.select()}
                   onChange={(event) => setDraftName(event.target.value)}
@@ -181,7 +182,7 @@ export function StageBands({
                 <button
                   type="button"
                   className="stage-band__name"
-                  title={`${stage.name} — двойной щелчок, чтобы переименовать`}
+                  title={t('{0} — двойной щелчок, чтобы переименовать', { 0: stage.name })}
                   onDoubleClick={() => {
                     setDraftName(stage.name);
                     setEditingId(stage.id);
@@ -195,13 +196,13 @@ export function StageBands({
                       items: [
                         {
                           id: 'stage-docs',
-                          label: 'Документация этапа…',
+                          label: t('Документация этапа…'),
                           icon: 'ⓘ',
                           onSelect: () => onDocumentation(stage),
                         },
                         {
                           id: 'stage-rename',
-                          label: 'Переименовать',
+                          label: t('Переименовать'),
                           icon: '✎',
                           onSelect: () => {
                             setDraftName(stage.name);
@@ -211,7 +212,7 @@ export function StageBands({
                         { id: 'stage-sep', label: '', separator: true },
                         {
                           id: 'stage-toggle',
-                          label: stage.collapsed ? 'Развернуть этап' : 'Свернуть этап',
+                          label: stage.collapsed ? t('Развернуть этап') : t('Свернуть этап'),
                           icon: stage.collapsed ? '▸' : '▾',
                           onSelect: () => onToggle(stage),
                         },
@@ -219,35 +220,35 @@ export function StageBands({
                     });
                   }}
                 >
-                  {stage.name || 'Без названия'}
+                  {stage.name || t('Без названия')}
                 </button>
               )}
               <button
                 type="button"
                 className="stage-band__docs"
-                aria-label={`Документация этапа «${stage.name}»`}
+                aria-label={t('Документация этапа «{0}»', { 0: stage.name })}
                 aria-haspopup="dialog"
                 title={
                   stage.description
                     ? `${stage.description.slice(0, 400)}${stage.description.length > 400 ? '…' : ''}`
-                    : 'Документация этапа'
+                    : t('Документация этапа')
                 }
                 onClick={() => onDocumentation(stage)}
               >
                 ⓘ
               </button>
               {stage.collapsed ? (
-                <span className="stage-band__collapsed-note">· свёрнут</span>
+                <span className="stage-band__collapsed-note">{t('· свёрнут')}</span>
               ) : null}
               <button
                 type="button"
                 className="stage-band__toggle"
                 aria-label={
                   stage.collapsed
-                    ? `Развернуть этап «${stage.name}»`
-                    : `Свернуть этап «${stage.name}»`
+                    ? t('Развернуть этап «{0}»', { 0: stage.name })
+                    : t('Свернуть этап «{0}»', { 0: stage.name })
                 }
-                title={stage.collapsed ? 'Развернуть этап' : 'Свернуть этап'}
+                title={stage.collapsed ? t('Развернуть этап') : t('Свернуть этап')}
                 onClick={() => onToggle(stage)}
               >
                 {stage.collapsed ? '▸' : '▾'}
@@ -257,8 +258,8 @@ export function StageBands({
               <button
                 type="button"
                 className="stage-band__add"
-                aria-label={`Добавить этап после «${stage.name}»`}
-                title="Добавить этап"
+                aria-label={t('Добавить этап после «{0}»', { 0: stage.name })}
+                title={t('Добавить этап')}
                 onClick={() => onAdd(stage)}
               >
                 +

@@ -10,6 +10,7 @@ import {
   isChoreographyMode,
   type ChoreographyElementKind,
 } from './choreography';
+import { t } from './i18n';
 
 interface PaletteLike {
   registerProvider: (provider: ChoreographyPaletteProvider) => void;
@@ -98,15 +99,15 @@ export class ChoreographyPaletteProvider {
       'create-choreography-task': this.entry({
         kind: 'choreographyTask',
         type: 'bpmn:Task',
-        title: 'Задача хореографии',
-        name: 'Задача хореографии',
+        title: t('Задача хореографии'),
+        name: t('Задача хореографии'),
         icon: TASK_ICON,
       }),
       'create-sub-choreography': this.entry({
         kind: 'subChoreography',
         type: 'bpmn:SubProcess',
-        title: 'Подхореография',
-        name: 'Подхореография',
+        title: t('Подхореография'),
+        name: t('Подхореография'),
         icon: SUB_ICON,
       }),
     };

@@ -3,14 +3,15 @@
 // Строки тип не помечают — отсутствие bs:type означает «строка».
 
 import { isSafeUrl } from './url';
+import { t } from './i18n';
 
 export type AttributeType = 'string' | 'number' | 'date' | 'link';
 
 export const ATTRIBUTE_TYPES: { value: AttributeType; label: string }[] = [
-  { value: 'string', label: 'строка' },
-  { value: 'number', label: 'число' },
-  { value: 'date', label: 'дата' },
-  { value: 'link', label: 'ссылка' },
+  { value: 'string', label: t('строка') },
+  { value: 'number', label: t('число') },
+  { value: 'date', label: t('дата') },
+  { value: 'link', label: t('ссылка') },
 ];
 
 export const BS_ATTR_TYPE = 'bs:type';
@@ -44,7 +45,7 @@ export function attributeValuePlaceholder(type: AttributeType): string {
     case 'link':
       return 'https://example.com';
     default:
-      return 'значение';
+      return t('значение');
   }
 }
 
@@ -59,19 +60,19 @@ export function validateAttributeValue(type: AttributeType, value: string): stri
       if (/^[+-]?(\d+([.,]\d+)?|\.\d+)$/.test(trimmed)) {
         return null;
       }
-      return 'Число: например 42 или 12,5';
+      return t('Число: например 42 или 12,5');
     }
     case 'date': {
       if (/^\d{4}-\d{2}-\d{2}$/.test(trimmed) && isRealDate(trimmed)) {
         return null;
       }
-      return 'Дата в формате ГГГГ-ММ-ДД';
+      return t('Дата в формате ГГГГ-ММ-ДД');
     }
     case 'link': {
       if (isSafeUrl(trimmed)) {
         return null;
       }
-      return 'Ссылка: https://…, mailto:… или относительный путь';
+      return t('Ссылка: https://…, mailto:… или относительный путь');
     }
     default:
       return null;

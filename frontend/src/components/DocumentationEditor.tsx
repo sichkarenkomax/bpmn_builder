@@ -4,6 +4,7 @@ import { applyFormat, type FormatKind, type TextSelection } from '../lib/markdow
 import { MarkdownToolbar } from './MarkdownToolbar';
 import { MarkdownView } from './MarkdownView';
 import { MarkdownWindow } from './MarkdownWindow';
+import { t } from '../lib/i18n';
 
 /** Документация элемента: Markdown с панелью форматирования и предпросмотром. */
 export function DocumentationEditor({
@@ -56,8 +57,8 @@ export function DocumentationEditor({
             preview ? 'docs-editor__preview docs-editor__preview--active' : 'docs-editor__preview'
           }
           aria-pressed={preview}
-          aria-label={preview ? 'Редактирование' : 'Предпросмотр'}
-          title={preview ? 'Вернуться к редактированию' : 'Предпросмотр Markdown'}
+          aria-label={preview ? t('Редактирование') : t('Предпросмотр')}
+          title={preview ? t('Вернуться к редактированию') : t('Предпросмотр Markdown')}
           onClick={() => setPreview((current) => !current)}
         >
           {preview ? '✎' : '👁'}
@@ -65,8 +66,8 @@ export function DocumentationEditor({
         <button
           type="button"
           className="docs-editor__preview"
-          title="Открыть большое окно с предпросмотром"
-          aria-label="Окно"
+          title={t('Открыть большое окно с предпросмотром')}
+          aria-label={t('Окно')}
           onClick={() => setExpanded(true)}
         >
           ⤢
@@ -81,13 +82,13 @@ export function DocumentationEditor({
           ref={textareaRef}
           rows={6}
           value={value}
-          placeholder="Markdown: # заголовок, **жирный**, [ссылка](https://example.com)"
+          placeholder={t('Markdown: # заголовок, **жирный**, [ссылка](https://example.com)')}
           onChange={(event) => onChange(event.target.value)}
         />
       )}
       <MarkdownWindow
         open={expanded}
-        title={title || 'элемент'}
+        title={title || t('элемент')}
         value={value}
         onChange={onChange}
         onClose={() => setExpanded(false)}

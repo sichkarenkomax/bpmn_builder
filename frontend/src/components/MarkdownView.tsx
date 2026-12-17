@@ -3,12 +3,13 @@ import { useMemo } from 'react';
 import { highlightCode } from '../lib/code-highlight';
 import { isSafeUrl, parseMarkdown, type MdBlock, type MdInline } from '../lib/markdown';
 import { isAllowedImageUrl } from '../lib/url';
+import { t } from '../lib/i18n';
 
 /** Отрисовка Markdown-токенов как React-элементов — без innerHTML, поэтому HTML остаётся текстом. */
 export function MarkdownView({ text }: { text: string }) {
   const blocks = useMemo(() => parseMarkdown(text), [text]);
   if (blocks.length === 0) {
-    return <p className="md-doc md-doc--empty">Пока пусто.</p>;
+    return <p className="md-doc md-doc--empty">{t('Пока пусто.')}</p>;
   }
   return <div className="md-doc">{blocks.map((block, index) => renderBlock(block, index))}</div>;
 }
@@ -37,7 +38,7 @@ function renderBlock(block: MdBlock, key: number) {
                     checked={item.checked}
                     readOnly
                     disabled
-                    aria-label={item.checked ? 'выполнено' : 'не выполнено'}
+                    aria-label={item.checked ? t('выполнено') : t('не выполнено')}
                   />
                   <span>{item.inlines.map(renderInline)}</span>
                 </>

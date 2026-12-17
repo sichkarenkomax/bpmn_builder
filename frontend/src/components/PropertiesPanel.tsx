@@ -41,6 +41,7 @@ import { isSafeUrl } from '../lib/url';
 import { DocumentationEditor } from './DocumentationEditor';
 import { Select } from './Select';
 import { attributeValuePlaceholder, validateAttributeValue } from '../lib/attributes';
+import { t } from '../lib/i18n';
 
 function Field({ label, children, hint }: { label: string; children: ReactNode; hint?: string }) {
   return (
@@ -97,8 +98,8 @@ function DragGrip({
       type="button"
       className="inspector__grip"
       draggable
-      title={`Перетащить «${label}», Alt+↑/↓ — изменить порядок`}
-      aria-label={`Перетащить «${label}»`}
+      title={t('Перетащить «{0}», Alt+↑/↓ — изменить порядок', { 0: label })}
+      aria-label={t('Перетащить «{0}»', { 0: label })}
       onDragStart={(event) => {
         event.stopPropagation();
         event.dataTransfer.setData('text/plain', `${scope}:${id}`);
@@ -408,8 +409,8 @@ export function PropertiesPanel({
     <button
       type="button"
       className="inspector__resize inspector__resize--left"
-      aria-label="Изменить ширину панели свойств"
-      title="Потяните левую границу, чтобы изменить ширину"
+      aria-label={t('Изменить ширину панели свойств')}
+      title={t('Потяните левую границу, чтобы изменить ширину')}
       onPointerDown={startResize}
     />
   ) : null;
@@ -423,16 +424,16 @@ export function PropertiesPanel({
     return (
       <aside
         className={inspectorOpen ? 'inspector inspector--open' : 'inspector'}
-        aria-label="Свойства элемента"
+        aria-label={t('Свойства элемента')}
         style={panelStyle}
       >
         <div className="inspector__header">
-          <h2 className="inspector__title">Свойства</h2>
+          <h2 className="inspector__title">{t('Свойства')}</h2>
           <button
             type="button"
             className="inspector__close"
-            aria-label="Закрыть свойства"
-            title="Закрыть свойства"
+            aria-label={t('Закрыть свойства')}
+            title={t('Закрыть свойства')}
             onClick={onClose}
           >
             ×
@@ -440,12 +441,14 @@ export function PropertiesPanel({
         </div>
         <div className="inspector__body">
           <p className="inspector__hint">
-            Выберите элемент на холсте. Перетаскивайте фигуры из палитры, соединяйте их через
-            context pad или правую кнопку мыши.
+            {t(
+              'Выберите элемент на холсте. Перетаскивайте фигуры из палитры, соединяйте их через context pad или правую кнопку мыши.',
+            )}{' '}
           </p>
           <p className="inspector__hint">
-            Правый клик по холсту и по элементу открывает меню действий; комбинации клавиш
-            настраиваются кнопкой «Настройки» на панели.
+            {t(
+              'Правый клик по холсту и по элементу открывает меню действий; комбинации клавиш настраиваются кнопкой «Настройки» на панели.',
+            )}{' '}
           </p>
         </div>
         {resizeHandles}
@@ -456,7 +459,7 @@ export function PropertiesPanel({
   const commitLink = () => {
     const value = linkDraft.trim();
     if (value && !isSafeUrl(value)) {
-      setLinkError('http(s)://, mailto: или относительный путь');
+      setLinkError(t('http(s)://, mailto: или относительный путь'));
       return;
     }
     setLinkError(null);
@@ -480,7 +483,7 @@ export function PropertiesPanel({
 
   const fieldNodes: Record<PropertiesFieldId, ReactNode> = {
     name: (
-      <Field label="Название">
+      <Field label={t('Название')}>
         <input value={element.name} onChange={(event) => onChange({ name: event.target.value })} />
       </Field>
     ),
@@ -499,22 +502,24 @@ export function PropertiesPanel({
       </Field>
     ),
     type: (
-      <Field label="Тип" hint={element.choreography ? undefined : element.type}>
+      <Field label={t('Тип')} hint={element.choreography ? undefined : element.type}>
         <output className="inspector__readonly">
           {element.choreography === 'choreographyTask'
-            ? 'Задача хореографии'
+            ? t('Задача хореографии')
             : element.choreography === 'subChoreography'
-              ? 'Подхореография'
+              ? t('Подхореография')
               : elementTypeLabel(element.type)}
         </output>
       </Field>
     ),
     documentation: (
       <Field
-        label={markdownToolbar ? 'Документация (Markdown)' : 'Документация'}
+        label={markdownToolbar ? t('Документация (Markdown)') : t('Документация')}
         hint={
           markdownToolbar
-            ? 'Поддерживается Markdown: заголовки, списки, **жирный**, ссылки. Справка — «?» на панели.'
+            ? t(
+                'Поддерживается Markdown: заголовки, списки, **жирный**, ссылки. Справка — «?» на панели.',
+              )
             : undefined
         }
       >
@@ -561,7 +566,7 @@ export function PropertiesPanel({
   blocks.element = (
     <InspectorBlock
       id="element"
-      label={SECTION_LABELS.get('element') ?? 'Элемент'}
+      label={SECTION_LABELS.get('element') ?? t('Элемент')}
       handlers={handlers}
       reorder={reorderMode}
     >
@@ -577,11 +582,11 @@ export function PropertiesPanel({
         </InspectorFieldBlock>
       ))}
       <Field
-        label="Ссылка"
-        hint={linkError ?? 'Иконка ↗ на элементе откроет адрес в новой вкладке.'}
+        label={t('Ссылка')}
+        hint={linkError ?? t('Иконка ↗ на элементе откроет адрес в новой вкладке.')}
       >
         <input
-          aria-label="Ссылка"
+          aria-label={t('Ссылка')}
           value={linkDraft}
           placeholder="https://…"
           onChange={(event) => setLinkDraft(event.target.value)}
@@ -596,11 +601,13 @@ export function PropertiesPanel({
       {element.choreography === 'choreographyTask' ? (
         <>
           <Field
-            label="Участник 1"
-            hint="Верхняя дорожка задачи. Список общий для документа — пополнить его можно в «Участниках»."
+            label={t('Участник 1')}
+            hint={t(
+              'Верхняя дорожка задачи. Список общий для документа — пополнить его можно в «Участниках».',
+            )}
           >
             <Select
-              aria-label="Участник 1"
+              aria-label={t('Участник 1')}
               value={element.choreographyTaskParticipants[0]?.id ?? ''}
               onChange={(event) => changeChoreographyTaskParticipant(0, event.target.value)}
             >
@@ -612,11 +619,11 @@ export function PropertiesPanel({
             </Select>
           </Field>
           <Field
-            label="Участник 2"
-            hint="Нижняя дорожка задачи. Выбор того же участника меняет дорожки местами."
+            label={t('Участник 2')}
+            hint={t('Нижняя дорожка задачи. Выбор того же участника меняет дорожки местами.')}
           >
             <Select
-              aria-label="Участник 2"
+              aria-label={t('Участник 2')}
               value={element.choreographyTaskParticipants[1]?.id ?? ''}
               onChange={(event) => changeChoreographyTaskParticipant(1, event.target.value)}
             >
@@ -630,19 +637,22 @@ export function PropertiesPanel({
         </>
       ) : element.choreography ? (
         <Field
-          label="Участники"
-          hint="Участники показаны дорожками; править общий список — в «Участниках» на панели."
+          label={t('Участники')}
+          hint={t('Участники показаны дорожками; править общий список — в «Участниках» на панели.')}
         >
           <output className="inspector__readonly">
-            {element.choreographyParticipants || 'участники не заданы'}
+            {element.choreographyParticipants || t('участники не заданы')}
           </output>
         </Field>
       ) : null}
       {element.choreography === 'choreographyTask' ? (
         <>
-          <Field label="Инициатор" hint="Участник, который отправляет инициирующее сообщение.">
+          <Field
+            label={t('Инициатор')}
+            hint={t('Участник, который отправляет инициирующее сообщение.')}
+          >
             <Select
-              aria-label="Инициатор"
+              aria-label={t('Инициатор')}
               value={element.choreographyInitiator}
               onChange={(event) => onChange({ choreographyInitiator: event.target.value })}
             >
@@ -654,24 +664,28 @@ export function PropertiesPanel({
             </Select>
           </Field>
           <Field
-            label="Инициирующее сообщение"
-            hint="Название сообщения запроса. Хранится в bpmn:message и не теряется при сохранении."
+            label={t('Инициирующее сообщение')}
+            hint={t(
+              'Название сообщения запроса. Хранится в bpmn:message и не теряется при сохранении.',
+            )}
           >
             <input
-              aria-label="Инициирующее сообщение"
+              aria-label={t('Инициирующее сообщение')}
               value={element.choreographyInitiatingMessage}
-              placeholder="например, Заказ"
+              placeholder={t('например, Заказ')}
               onChange={(event) => onChange({ choreographyInitiatingMessage: event.target.value })}
             />
           </Field>
           <Field
-            label="Сообщение-ответ"
-            hint="Необязательный ответ второго участника. Очистите поле, чтобы оставить только запрос."
+            label={t('Сообщение-ответ')}
+            hint={t(
+              'Необязательный ответ второго участника. Очистите поле, чтобы оставить только запрос.',
+            )}
           >
             <input
-              aria-label="Сообщение-ответ"
+              aria-label={t('Сообщение-ответ')}
               value={element.choreographyResponseMessage}
-              placeholder="пусто — без ответа"
+              placeholder={t('пусто — без ответа')}
               onChange={(event) => onChange({ choreographyResponseMessage: event.target.value })}
             />
           </Field>
@@ -679,23 +693,25 @@ export function PropertiesPanel({
       ) : null}
       {element.customType ? (
         <Field
-          label="Свой тип"
+          label={t('Свой тип')}
           hint={
             customTypeById(loadCustomTypes(), element.customType)
-              ? 'Элемент остаётся стандартным BPMN-узлом: тип хранится в bs:custom-type.'
-              : 'Тип не найден в реестре. Элемент сохранён как стандартный BPMN-узел.'
+              ? t('Элемент остаётся стандартным BPMN-узлом: тип хранится в bs:custom-type.')
+              : t('Тип не найден в реестре. Элемент сохранён как стандартный BPMN-узел.')
           }
         >
           <output className="inspector__readonly">
             {customTypeById(loadCustomTypes(), element.customType)?.name ??
-              `${element.customType} (не найден)`}
+              t('{0} (не найден)', { 0: element.customType })}
           </output>
         </Field>
       ) : null}
       {element.type === 'bpmn:TextAnnotation' ? (
         <Field
-          label="Текст заметки (Markdown)"
-          hint="Жирный, курсив, списки, ссылки и код видны на холсте и в экспорте; в других редакторах остаётся обычный текст."
+          label={t('Текст заметки (Markdown)')}
+          hint={t(
+            'Жирный, курсив, списки, ссылки и код видны на холсте и в экспорте; в других редакторах остаётся обычный текст.',
+          )}
         >
           {markdownToolbar ? (
             <DocumentationEditor
@@ -715,12 +731,12 @@ export function PropertiesPanel({
       {isSubProcessType(element.type) ? (
         <>
           <Checkbox
-            label="Развёрнут на холсте"
+            label={t('Развёрнут на холсте')}
             checked={element.isExpanded}
             onChange={(checked) => onChange({ isExpanded: checked })}
           />
           <button type="button" className="ghost-button" onClick={onEnterSubProcess}>
-            Войти внутрь подпроцесса
+            {t('Войти внутрь подпроцесса')}{' '}
           </button>
         </>
       ) : null}
@@ -729,27 +745,29 @@ export function PropertiesPanel({
 
   if (element.type === 'bpmn:Participant') {
     blocks.stages = (
-      <InspectorBlock id="stages" label="Этапы" handlers={handlers} reorder={reorderMode}>
+      <InspectorBlock id="stages" label={t('Этапы')} handlers={handlers} reorder={reorderMode}>
         <Checkbox
-          label={stageCount > 0 ? `Этапы (${stageCount})` : 'Этапы'}
+          label={stageCount > 0 ? t('Этапы ({0})', { 0: stageCount }) : t('Этапы')}
           checked={stageCount > 0}
           onChange={onToggleStages}
         />
         <p className="inspector__hint">
           {stageCount > 0
-            ? 'Первый этап занимает основную часть пула. Следующий добавляется кнопкой «+» у правой границы последнего этапа или через ПКМ по пулу.'
-            : 'Включите, чтобы превратить основную часть пула в первый этап.'}
+            ? t(
+                'Первый этап занимает основную часть пула. Следующий добавляется кнопкой «+» у правой границы последнего этапа или через ПКМ по пулу.',
+              )
+            : t('Включите, чтобы превратить основную часть пула в первый этап.')}
         </p>
       </InspectorBlock>
     );
   }
 
   blocks.style = (
-    <InspectorBlock id="style" label="Стиль" handlers={handlers} reorder={reorderMode}>
+    <InspectorBlock id="style" label={t('Стиль')} handlers={handlers} reorder={reorderMode}>
       <div className="inspector__colors">
         {!isSequenceFlowType(element.type) ? (
           <label className="inspector__color">
-            <span>Заливка</span>
+            <span>{t('Заливка')}</span>
             <input
               type="color"
               value={element.fillColor || '#ffffff'}
@@ -758,7 +776,7 @@ export function PropertiesPanel({
           </label>
         ) : null}
         <label className="inspector__color">
-          <span>Обводка</span>
+          <span>{t('Обводка')}</span>
           <input
             type="color"
             value={element.strokeColor || '#22242a'}
@@ -767,30 +785,30 @@ export function PropertiesPanel({
         </label>
       </div>
       {!isSequenceFlowType(element.type) ? (
-        <div className="inspector__swatches" role="group" aria-label="Готовые цвета заливки">
+        <div className="inspector__swatches" role="group" aria-label={t('Готовые цвета заливки')}>
           {FILL_SWATCHES.map((swatch) => (
             <button
               key={swatch.value}
               type="button"
               className="inspector__swatch"
               style={{ background: swatch.value }}
-              title={`Заливка: ${swatch.name}`}
-              aria-label={`Заливка: ${swatch.name}`}
+              title={t('Заливка: {0}', { 0: swatch.name })}
+              aria-label={t('Заливка: {0}', { 0: swatch.name })}
               onClick={() => onChange({ fillColor: swatch.value })}
             />
           ))}
         </div>
       ) : null}
 
-      <div className="inspector__swatches" role="group" aria-label="Готовые цвета обводки">
+      <div className="inspector__swatches" role="group" aria-label={t('Готовые цвета обводки')}>
         {STROKE_SWATCHES.map((swatch) => (
           <button
             key={swatch.value}
             type="button"
             className="inspector__swatch inspector__swatch--stroke"
             style={{ borderColor: swatch.value }}
-            title={`Обводка: ${swatch.name}`}
-            aria-label={`Обводка: ${swatch.name}`}
+            title={t('Обводка: {0}', { 0: swatch.name })}
+            aria-label={t('Обводка: {0}', { 0: swatch.name })}
             onClick={() => onChange({ strokeColor: swatch.value })}
           />
         ))}
@@ -798,33 +816,33 @@ export function PropertiesPanel({
 
       <div className="inspector__style-grid">
         <label className="inspector__mini">
-          <span>Шрифт</span>
+          <span>{t('Шрифт')}</span>
           <Select
             value={element.fontFamily}
             onChange={(event) => onChange({ fontFamily: event.target.value })}
           >
-            <option value="">по умолчанию</option>
+            <option value="">{t('по умолчанию')}</option>
             <option value="Inter">Inter</option>
             <option value="Arial">Arial</option>
             <option value="Georgia">Georgia</option>
             <option value="Times New Roman">Times New Roman</option>
             <option value="Courier New">Courier New</option>
-            <option value="system-ui">Системный</option>
+            <option value="system-ui">{t('Системный')}</option>
           </Select>
         </label>
         <label className="inspector__mini">
-          <span>Размер</span>
+          <span>{t('Размер')}</span>
           <input
             type="number"
             min={8}
             max={48}
             value={element.fontSize}
-            placeholder="по умолч."
+            placeholder={t('по умолч.')}
             onChange={(event) => onChange({ fontSize: event.target.value })}
           />
         </label>
         <label className="inspector__mini">
-          <span>Цвет текста</span>
+          <span>{t('Цвет текста')}</span>
           <input
             type="color"
             value={element.fontColor || '#22242a'}
@@ -832,30 +850,30 @@ export function PropertiesPanel({
           />
         </label>
         <label className="inspector__mini">
-          <span>Выравнивание текста</span>
+          <span>{t('Выравнивание текста')}</span>
           <Select
             value={element.textAlign || 'center'}
             onChange={(event) => onChange({ textAlign: event.target.value })}
           >
-            <option value="left">слева</option>
-            <option value="center">по центру</option>
-            <option value="right">справа</option>
+            <option value="left">{t('слева')}</option>
+            <option value="center">{t('по центру')}</option>
+            <option value="right">{t('справа')}</option>
           </Select>
         </label>
         <label className="inspector__mini">
-          <span>Направление текста</span>
+          <span>{t('Направление текста')}</span>
           <Select
-            aria-label="Направление текста"
+            aria-label={t('Направление текста')}
             value={element.textDirection || ''}
             onChange={(event) => onChange({ textDirection: event.target.value })}
           >
-            <option value="">горизонтально</option>
-            <option value="vertical">вертикально</option>
-            <option value="rotate">поворот</option>
+            <option value="">{t('горизонтально')}</option>
+            <option value="vertical">{t('вертикально')}</option>
+            <option value="rotate">{t('поворот')}</option>
           </Select>
         </label>
         <label className="inspector__mini">
-          <span>Толщина линии</span>
+          <span>{t('Толщина линии')}</span>
           <input
             type="number"
             min={1}
@@ -866,18 +884,18 @@ export function PropertiesPanel({
           />
         </label>
         <label className="inspector__mini">
-          <span>Линия</span>
+          <span>{t('Линия')}</span>
           <Select
             value={element.strokeStyle}
             onChange={(event) => onChange({ strokeStyle: event.target.value })}
           >
-            <option value="">сплошная</option>
-            <option value="dashed">пунктир</option>
-            <option value="dotted">точки</option>
+            <option value="">{t('сплошная')}</option>
+            <option value="dashed">{t('пунктир')}</option>
+            <option value="dotted">{t('точки')}</option>
           </Select>
         </label>
         <label className="inspector__mini">
-          <span>Прозрачность</span>
+          <span>{t('Прозрачность')}</span>
           <Select
             value={element.opacity || '1'}
             onChange={(event) => onChange({ opacity: event.target.value })}
@@ -893,12 +911,12 @@ export function PropertiesPanel({
 
       <div className="inspector__checkbox-row">
         <Checkbox
-          label="Жирный"
+          label={t('Жирный')}
           checked={element.isBold}
           onChange={(checked) => onChange({ isBold: checked })}
         />
         <Checkbox
-          label="Курсив"
+          label={t('Курсив')}
           checked={element.isItalic}
           onChange={(checked) => onChange({ isItalic: checked })}
         />
@@ -911,16 +929,16 @@ export function PropertiesPanel({
           disabled={!element.fillColor && !element.strokeColor}
           onClick={() => onChange({ fillColor: '', strokeColor: '' })}
         >
-          Сбросить стиль
+          {t('Сбросить стиль')}{' '}
         </button>
         <button
           type="button"
           className="ghost-button ghost-button--small"
           disabled={!element.fillColor && !element.strokeColor}
-          title={`Новые элементы типа ${element.type} получат этот стиль`}
+          title={t('Новые элементы типа {0} получат этот стиль', { 0: element.type })}
           onClick={onSaveDefaultStyle}
         >
-          По умолчанию для типа
+          {t('По умолчанию для типа')}{' '}
         </button>
         {hasDefaultStyle ? (
           <button
@@ -928,7 +946,7 @@ export function PropertiesPanel({
             className="ghost-button ghost-button--small"
             onClick={onClearDefaultStyle}
           >
-            Убрать умолчание
+            {t('Убрать умолчание')}{' '}
           </button>
         ) : null}
       </div>
@@ -937,11 +955,17 @@ export function PropertiesPanel({
 
   if (!element.choreography) {
     blocks.attributes = (
-      <InspectorBlock id="attributes" label="Атрибуты" handlers={handlers} reorder={reorderMode}>
+      <InspectorBlock
+        id="attributes"
+        label={t('Атрибуты')}
+        handlers={handlers}
+        reorder={reorderMode}
+      >
         {element.customProperties.length === 0 ? (
           <p className="inspector__hint">
-            Свои пары «ключ — значение» сохраняются в расширении camunda:properties. Тип значения
-            (строка, число, дата, ссылка) пишется в атрибут bs:type и переживает сохранение.
+            {t(
+              'Свои пары «ключ — значение» сохраняются в расширении camunda:properties. Тип значения (строка, число, дата, ссылка) пишется в атрибут bs:type и переживает сохранение.',
+            )}{' '}
           </p>
         ) : null}
         <div className="attr-list">
@@ -950,9 +974,9 @@ export function PropertiesPanel({
             return (
               <div className="attr-row" key={index}>
                 <input
-                  aria-label="Имя атрибута"
+                  aria-label={t('Имя атрибута')}
                   value={property.name}
-                  placeholder="ключ"
+                  placeholder={t('ключ')}
                   onChange={(event) => {
                     commitAttributes(
                       attrDraft.map((item, itemIndex) =>
@@ -962,9 +986,9 @@ export function PropertiesPanel({
                   }}
                 />
                 <Select
-                  aria-label="Тип атрибута"
+                  aria-label={t('Тип атрибута')}
                   value={property.type}
-                  title="Тип значения"
+                  title={t('Тип значения')}
                   onChange={(event) => {
                     commitAttributes(
                       attrDraft.map((item, itemIndex) =>
@@ -982,7 +1006,7 @@ export function PropertiesPanel({
                   ))}
                 </Select>
                 <input
-                  aria-label="Значение атрибута"
+                  aria-label={t('Значение атрибута')}
                   value={property.value}
                   className={error ? 'attr-row__value--invalid' : undefined}
                   placeholder={attributeValuePlaceholder(property.type)}
@@ -997,8 +1021,8 @@ export function PropertiesPanel({
                 <button
                   type="button"
                   className="ghost-button ghost-button--small"
-                  title="Удалить атрибут"
-                  aria-label="Удалить атрибут"
+                  title={t('Удалить атрибут')}
+                  aria-label={t('Удалить атрибут')}
                   onClick={() =>
                     commitAttributes(attrDraft.filter((_item, itemIndex) => itemIndex !== index))
                   }
@@ -1019,7 +1043,7 @@ export function PropertiesPanel({
           className="ghost-button ghost-button--small"
           onClick={() => setAttrDraft([...attrDraft, { name: '', value: '', type: 'string' }])}
         >
-          Добавить атрибут
+          {t('Добавить атрибут')}{' '}
         </button>
       </InspectorBlock>
     );
@@ -1027,7 +1051,12 @@ export function PropertiesPanel({
 
   if (isUserTaskType(element.type)) {
     blocks.assignee = (
-      <InspectorBlock id="assignee" label="Исполнитель" handlers={handlers} reorder={reorderMode}>
+      <InspectorBlock
+        id="assignee"
+        label={t('Исполнитель')}
+        handlers={handlers}
+        reorder={reorderMode}
+      >
         <Field label="Assignee">
           <input
             value={element.assignee}
@@ -1048,15 +1077,15 @@ export function PropertiesPanel({
 
   if (isScriptTaskType(element.type)) {
     blocks.script = (
-      <InspectorBlock id="script" label="Скрипт" handlers={handlers} reorder={reorderMode}>
-        <Field label="Формат">
+      <InspectorBlock id="script" label={t('Скрипт')} handlers={handlers} reorder={reorderMode}>
+        <Field label={t('Формат')}>
           <input
             value={element.scriptFormat}
             placeholder="javascript"
             onChange={(event) => onChange({ scriptFormat: event.target.value })}
           />
         </Field>
-        <Field label="Тело скрипта">
+        <Field label={t('Тело скрипта')}>
           <textarea
             rows={5}
             value={element.script}
@@ -1069,8 +1098,8 @@ export function PropertiesPanel({
 
   if (isSequenceFlowType(element.type)) {
     blocks.flow = (
-      <InspectorBlock id="flow" label="Поток" handlers={handlers} reorder={reorderMode}>
-        <Field label="Условие (expression)">
+      <InspectorBlock id="flow" label={t('Поток')} handlers={handlers} reorder={reorderMode}>
+        <Field label={t('Условие (expression)')}>
           <textarea
             rows={3}
             value={element.condition}
@@ -1079,7 +1108,7 @@ export function PropertiesPanel({
           />
         </Field>
         <Checkbox
-          label="Поток по умолчанию"
+          label={t('Поток по умолчанию')}
           checked={element.isDefaultFlow}
           onChange={(checked) => onChange({ isDefaultFlow: checked })}
         />
@@ -1089,27 +1118,32 @@ export function PropertiesPanel({
 
   if (isTaskType(element.type) && !element.choreography) {
     blocks.behavior = (
-      <InspectorBlock id="behavior" label="Поведение" handlers={handlers} reorder={reorderMode}>
+      <InspectorBlock
+        id="behavior"
+        label={t('Поведение')}
+        handlers={handlers}
+        reorder={reorderMode}
+      >
         <Checkbox
-          label="Мульти-экземпляр"
+          label={t('Мульти-экземпляр')}
           checked={element.isMultiInstance}
           onChange={(checked) => onChange({ isMultiInstance: checked })}
         />
         {element.isMultiInstance ? (
           <>
             <Checkbox
-              label="Последовательно"
+              label={t('Последовательно')}
               checked={element.isSequential}
               onChange={(checked) => onChange({ isSequential: checked })}
             />
-            <Field label="Коллекция">
+            <Field label={t('Коллекция')}>
               <input
                 value={element.collection}
                 placeholder="orderItems"
                 onChange={(event) => onChange({ collection: event.target.value })}
               />
             </Field>
-            <Field label="Переменная элемента">
+            <Field label={t('Переменная элемента')}>
               <input
                 value={element.elementVariable}
                 placeholder="item"
@@ -1119,7 +1153,7 @@ export function PropertiesPanel({
           </>
         ) : null}
         <Checkbox
-          label="Компенсация (isForCompensation)"
+          label={t('Компенсация (isForCompensation)')}
           checked={element.isForCompensation}
           onChange={(checked) => onChange({ isForCompensation: checked })}
         />
@@ -1130,21 +1164,21 @@ export function PropertiesPanel({
   return (
     <aside
       className={inspectorOpen ? 'inspector inspector--open' : 'inspector'}
-      aria-label="Свойства элемента"
+      aria-label={t('Свойства элемента')}
       style={panelStyle}
     >
       <div className="inspector__header">
-        <h2 className="inspector__title">Свойства</h2>
+        <h2 className="inspector__title">{t('Свойства')}</h2>
         <div className="inspector__header-actions">
           <button
             type="button"
             className={reorderMode ? 'inspector__mode inspector__mode--active' : 'inspector__mode'}
             aria-pressed={reorderMode}
-            aria-label="Режим перестановки"
+            aria-label={t('Режим перестановки')}
             title={
               reorderMode
-                ? 'Выключить перестановку блоков и полей'
-                : 'Включить перестановку блоков и полей'
+                ? t('Выключить перестановку блоков и полей')
+                : t('Включить перестановку блоков и полей')
             }
             onClick={toggleReorderMode}
           >
@@ -1153,8 +1187,8 @@ export function PropertiesPanel({
           <button
             type="button"
             className="inspector__close"
-            aria-label="Закрыть свойства"
-            title="Закрыть свойства"
+            aria-label={t('Закрыть свойства')}
+            title={t('Закрыть свойства')}
             onClick={onClose}
           >
             ×

@@ -23,6 +23,7 @@ import type { StagePool, StageResizeResult } from '../../lib/stages';
 import { readExtendedStyle } from '../../lib/style-extra';
 import type { ReplaceEntry } from '../ReplaceMenu';
 import type { DiagramElement, ElementRegistryLike, SelectionLike } from './editor-types';
+import { t } from '../../lib/i18n';
 
 export interface LockEventBus {
   on: (
@@ -449,7 +450,7 @@ export function DirectionIcon({ value }: { value: '' | 'vertical' | 'rotate' }) 
     <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true">
       <g transform={angle ? `rotate(${angle} 8 8)` : undefined}>
         <text x="1" y="11.2" fontSize="9.5" fontWeight="700" fill="currentColor">
-          А
+          {t('А')}{' '}
         </text>
         <path
           d="M9.5 8h5M12 5.5 14.5 8 12 10.5"

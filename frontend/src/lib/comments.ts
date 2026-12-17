@@ -1,13 +1,14 @@
 /** Комментарии-аннотации (1.3.8): группировка по элементам и подписи автора. */
 
 import type { DiagramComment } from './api';
+import { t } from './i18n';
 
 export const COMMENT_OVERLAY_TYPE = 'bs-comment';
 
 /** Локальный режим без входа пишет автора `local`; свой id тоже показываем как «Вы». */
 export function commentAuthorLabel(authorId: string | null, currentUserId?: string | null): string {
   if (!authorId || authorId === 'local' || authorId === currentUserId) {
-    return 'Вы';
+    return t('Вы');
   }
   return authorId;
 }

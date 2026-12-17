@@ -1,4 +1,5 @@
 import { ATTRIBUTE_TYPES, type AttributeType } from './attributes';
+import { t } from './i18n';
 
 export interface InspectorElement {
   id: string;
@@ -91,7 +92,7 @@ const ID_PATTERN = /^[A-Za-z_][\w.-]*$/;
 /** Возвращает текст ошибки или null, если id допустим. */
 export function validateElementId(id: string): string | null {
   if (!ID_PATTERN.test(id)) {
-    return 'ID: латиница, цифры, «_», «-», «.», начинать с буквы или «_»';
+    return t('ID: латиница, цифры, «_», «-», «.», начинать с буквы или «_»');
   }
   return null;
 }

@@ -8,14 +8,15 @@ import {
   uploadAttachment,
   type AttachmentSummary,
 } from '../lib/api';
+import { t } from '../lib/i18n';
 
 const MAX_BYTES = 10 * 1024 * 1024;
 
 function formatSize(bytes: number): string {
   if (bytes >= 1024 * 1024) {
-    return `${(bytes / (1024 * 1024)).toFixed(1)} МБ`;
+    return t('{0} МБ', { 0: (bytes / (1024 * 1024)).toFixed(1) });
   }
-  return `${Math.max(1, Math.round(bytes / 1024))} КБ`;
+  return t('{0} КБ', { 0: Math.max(1, Math.round(bytes / 1024)) });
 }
 
 function formatDate(value: string): string {
@@ -79,7 +80,7 @@ export function AttachmentsDialog({
       .then(setItems)
       .catch(() => {
         if (!controller.signal.aborted) {
-          setError('не удалось загрузить вложения');
+          setError(t('не удалось загрузить вложения'));
         }
       })
       .finally(() => {
@@ -120,7 +121,7 @@ export function AttachmentsDialog({
 
   const upload = async (file: File) => {
     if (file.size > MAX_BYTES) {
-      setError('файл больше 10 МБ');
+      setError(t('файл больше 10 МБ'));
       return;
     }
     setUploading(true);
@@ -139,7 +140,7 @@ export function AttachmentsDialog({
         'message' in err.detail.detail
           ? String(err.detail.detail.message)
           : null;
-      setError(detail || 'не удалось загрузить файл: проверьте формат и размер');
+      setError(detail || t('не удалось загрузить файл: проверьте формат и размер'));
     } finally {
       setUploading(false);
       if (fileRef.current) {
@@ -170,12 +171,12 @@ export function AttachmentsDialog({
       link.click();
       window.setTimeout(() => URL.revokeObjectURL(url), 1000);
     } catch {
-      setError('не удалось открыть вложение');
+      setError(t('не удалось открыть вложение'));
     }
   };
 
   const remove = async (item: AttachmentSummary) => {
-    if (!window.confirm(`Удалить «${item.filename}»?`)) {
+    if (!window.confirm(t('Удалить «{0}»?', { 0: item.filename }))) {
       return;
     }
     setError(null);
@@ -187,7 +188,7 @@ export function AttachmentsDialog({
       }
       await refresh();
     } catch {
-      setError('не удалось удалить вложение');
+      setError(t('не удалось удалить вложение'));
     }
   };
 
@@ -197,38 +198,39 @@ export function AttachmentsDialog({
         className="dialog dialog--attachments"
         role="dialog"
         aria-modal="true"
-        aria-label="Вложения"
+        aria-label={t('Вложения')}
         onMouseDown={(event) => event.stopPropagation()}
       >
         <header className="dialog__header">
-          <h2 className="dialog__title">Вложения</h2>
+          <h2 className="dialog__title">{t('Вложения')}</h2>
           <button type="button" className="ghost-button" onClick={onClose}>
-            Закрыть
+            {t('Закрыть')}{' '}
           </button>
         </header>
 
-        <div className="attachments__scope" role="group" aria-label="Куда прикрепить файл">
+        <div className="attachments__scope" role="group" aria-label={t('Куда прикрепить файл')}>
           <button
             type="button"
             className={scope === 'diagram' ? 'ghost-button ghost-button--active' : 'ghost-button'}
             onClick={() => setScope('diagram')}
           >
-            К схеме
+            {t('К схеме')}{' '}
           </button>
           <button
             type="button"
             className={scope === 'element' ? 'ghost-button ghost-button--active' : 'ghost-button'}
             disabled={!elementId}
-            title={elementId ? undefined : 'Выберите элемент на холсте'}
+            title={elementId ? undefined : t('Выберите элемент на холсте')}
             onClick={() => setScope('element')}
           >
-            {elementId ? `К элементу: ${elementName || elementId}` : 'К элементу'}
+            {elementId ? t('К элементу: {0}', { 0: elementName || elementId }) : t('К элементу')}
           </button>
         </div>
 
         <p className="dialog__hint">
-          Изображения, PDF, TXT, CSV, DOCX и XLSX до 10 МБ. Файлы хранятся в S3/MinIO и доступны
-          только тем, у кого есть доступ к схеме.
+          {t(
+            'Изображения, PDF, TXT, CSV, DOCX и XLSX до 10 МБ. Файлы хранятся в S3/MinIO и доступны только тем, у кого есть доступ к схеме.',
+          )}{' '}
         </p>
 
         {error ? <p className="dialog__error">{error}</p> : null}
@@ -237,7 +239,7 @@ export function AttachmentsDialog({
           <input
             ref={fileRef}
             type="file"
-            aria-label="Файл вложения"
+            aria-label={t('Файл вложения')}
             accept=".png,.jpg,.jpeg,.gif,.webp,.pdf,.txt,.csv,.docx,.xlsx"
             disabled={uploading}
             onChange={(event) => {
@@ -247,11 +249,13 @@ export function AttachmentsDialog({
               }
             }}
           />
-          {uploading ? <span className="dialog__hint">Загружаю…</span> : null}
+          {uploading ? <span className="dialog__hint">{t('Загружаю…')}</span> : null}
         </div>
 
-        {loading ? <p className="dialog__hint">Загружаю список…</p> : null}
-        {!loading && items.length === 0 ? <p className="dialog__hint">Вложений пока нет.</p> : null}
+        {loading ? <p className="dialog__hint">{t('Загружаю список…')}</p> : null}
+        {!loading && items.length === 0 ? (
+          <p className="dialog__hint">{t('Вложений пока нет.')}</p>
+        ) : null}
 
         <div className="attachments__list">
           {items.map((item) => (
@@ -260,7 +264,7 @@ export function AttachmentsDialog({
                 <strong className="attachment__name">{item.filename}</strong>
                 <span className="attachment__meta">
                   {formatSize(item.size)} · {formatDate(item.created_at)}
-                  {item.element_id ? ` · ${item.element_id}` : ' · вся схема'}
+                  {item.element_id ? ` · ${item.element_id}` : t(' · вся схема')}
                 </span>
               </div>
               <div className="attachment__actions">
@@ -269,14 +273,14 @@ export function AttachmentsDialog({
                   className="ghost-button ghost-button--small"
                   onClick={() => void openAttachment(item)}
                 >
-                  {item.previewable ? 'Открыть' : 'Скачать'}
+                  {item.previewable ? t('Открыть') : t('Скачать')}
                 </button>
                 <button
                   type="button"
                   className="ghost-button ghost-button--small"
                   onClick={() => void remove(item)}
                 >
-                  Удалить
+                  {t('Удалить')}{' '}
                 </button>
               </div>
             </article>
@@ -295,7 +299,7 @@ export function AttachmentsDialog({
                   setPreview(null);
                 }}
               >
-                Закрыть просмотр
+                {t('Закрыть просмотр')}{' '}
               </button>
             </div>
             {preview.type.startsWith('image/') ? (

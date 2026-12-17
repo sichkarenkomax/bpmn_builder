@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 
 import type { ChoreographyParticipant } from '../lib/choreography';
+import { t } from '../lib/i18n';
 
 /**
  * Список участников хореографии. В BPMN это не пулы процесса, а участники,
@@ -54,13 +55,13 @@ export function ChoreographyParticipantsDialog({
       index += 1;
       id = `Participant_${index}`;
     }
-    setDraft((current) => [...current, { id, name: `Участник ${index}` }]);
+    setDraft((current) => [...current, { id, name: t('Участник {0}', { 0: index }) }]);
     setNotice(null);
   };
 
   const removeParticipant = (id: string) => {
     if (draft.length <= 2) {
-      setNotice('В хореографии должно остаться хотя бы два участника.');
+      setNotice(t('В хореографии должно остаться хотя бы два участника.'));
       return;
     }
     setDraft((current) => current.filter((participant) => participant.id !== id));
@@ -69,11 +70,11 @@ export function ChoreographyParticipantsDialog({
 
   const save = () => {
     if (draft.length < 2) {
-      setNotice('В хореографии должно быть хотя бы два участника.');
+      setNotice(t('В хореографии должно быть хотя бы два участника.'));
       return;
     }
     if (draft.some((participant) => !participant.name.trim())) {
-      setNotice('У каждого участника должно быть название.');
+      setNotice(t('У каждого участника должно быть название.'));
       return;
     }
     onSave(
@@ -90,20 +91,20 @@ export function ChoreographyParticipantsDialog({
         className="dialog"
         role="dialog"
         aria-modal="true"
-        aria-label="Участники хореографии"
+        aria-label={t('Участники хореографии')}
         onMouseDown={(event) => event.stopPropagation()}
       >
         <header className="dialog__header">
-          <h2 className="dialog__title">Участники хореографии</h2>
+          <h2 className="dialog__title">{t('Участники хореографии')}</h2>
           <button type="button" className="ghost-button" onClick={onClose}>
-            Закрыть
+            {t('Закрыть')}{' '}
           </button>
         </header>
 
         <p className="dialog__hint">
-          Участников может быть больше двух: в каждой задаче хореографии выбирается своя пара, а
-          инициатор закрашен серым. Переименование меняет подписи во всех задачах; удаление убирает
-          участника из задач, но не ломает их. Минимум — два участника.
+          {t(
+            'Участников может быть больше двух: в каждой задаче хореографии выбирается своя пара, а инициатор закрашен серым. Переименование меняет подписи во всех задачах; удаление убирает участника из задач, но не ломает их. Минимум — два участника.',
+          )}{' '}
         </p>
 
         <div className="choreography-participants">
@@ -111,7 +112,7 @@ export function ChoreographyParticipantsDialog({
             <div className="choreography-participants__row" key={participant.id}>
               <span className="choreography-participants__index">{index + 1}</span>
               <input
-                aria-label={`Название участника ${index + 1}`}
+                aria-label={t('Название участника {0}', { 0: index + 1 })}
                 value={participant.name}
                 maxLength={80}
                 onChange={(event) =>
@@ -126,8 +127,8 @@ export function ChoreographyParticipantsDialog({
               <button
                 type="button"
                 className="ghost-button ghost-button--small"
-                title="Удалить участника"
-                aria-label={`Удалить участника ${participant.name || participant.id}`}
+                title={t('Удалить участника')}
+                aria-label={t('Удалить участника {0}', { 0: participant.name || participant.id })}
                 onClick={() => removeParticipant(participant.id)}
               >
                 ×
@@ -139,7 +140,7 @@ export function ChoreographyParticipantsDialog({
             className="ghost-button ghost-button--small"
             onClick={addParticipant}
           >
-            + Добавить участника
+            {t('+ Добавить участника')}{' '}
           </button>
         </div>
 
@@ -151,10 +152,10 @@ export function ChoreographyParticipantsDialog({
 
         <footer className="dialog__footer">
           <button type="button" className="ghost-button" onClick={onClose}>
-            Отмена
+            {t('Отмена')}{' '}
           </button>
           <button type="button" className="ghost-button ghost-button--primary" onClick={save}>
-            Сохранить участников
+            {t('Сохранить участников')}{' '}
           </button>
         </footer>
       </section>

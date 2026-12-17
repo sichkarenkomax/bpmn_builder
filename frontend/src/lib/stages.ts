@@ -1,4 +1,4 @@
-// Этапы схемы: вертикальные фазы внутри пула, как phase в Bizagi.
+import { t } from './i18n'; // Этапы схемы: вертикальные фазы внутри пула, как phase в Bizagi.
 // Пул — `bpmn:Participant`; первый этап занимает основную часть пула после
 // ярлыка, следующие добавляются справа и расширяют пул. Этап хранится в
 // `bs:stages` на `bpmn:definitions` как JSON.
@@ -134,7 +134,7 @@ export function createStage(stages: DiagramStage[], pool: StagePool, name?: stri
   const id = `Stage_${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
   return {
     id,
-    name: name ?? `Этап ${samePool.length + 1}`,
+    name: name ?? t('Этап {0}', { 0: samePool.length + 1 }),
     poolId: pool.id,
     x: first ? POOL_LABEL_WIDTH : Math.max(pool.width, samePool.at(-1)!.x + STAGE_MIN_WIDTH),
     collapsed: false,
@@ -246,7 +246,7 @@ export function collectStagePools(
     )
     .map((element) => ({
       id: element.id,
-      name: element.businessObject?.name || 'Пул',
+      name: element.businessObject?.name || t('Пул'),
       x: element.x!,
       y: element.y!,
       width: element.width!,
@@ -272,7 +272,7 @@ export function collectStagePools(
     return [
       {
         id: PROCESS_POOL_ID,
-        name: 'Процесс',
+        name: t('Процесс'),
         x: 0,
         y: 0,
         width: 600,
@@ -288,7 +288,7 @@ export function collectStagePools(
   return [
     {
       id: PROCESS_POOL_ID,
-      name: 'Процесс',
+      name: t('Процесс'),
       x: Math.round(left - 24),
       y: Math.round(top - 24),
       width: Math.round(right - left + 48),

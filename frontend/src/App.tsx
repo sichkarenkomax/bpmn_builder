@@ -10,6 +10,7 @@ import { AuthPage } from './pages/AuthPage';
 import { DiagramListPage } from './pages/DiagramListPage';
 import { NotFoundPage } from './pages/NotFoundPage';
 import { SettingsPage } from './pages/SettingsPage';
+import { t } from './lib/i18n';
 
 // bpmn-js и редактор не должны попадать в начальный чанк списка диаграмм.
 const DiagramPage = lazy(() =>
@@ -33,7 +34,7 @@ function ModuleRoute({ module }: { module: FrontendModule }) {
     <Suspense
       fallback={
         <section className="page page--centered">
-          <p className="empty-state__text">Загружаю модуль…</p>
+          <p className="empty-state__text">{t('Загружаю модуль…')}</p>
         </section>
       }
     >
@@ -68,7 +69,7 @@ export function App() {
             <Suspense
               fallback={
                 <section className="page page--centered">
-                  <p className="empty-state__text">Загружаю сведения…</p>
+                  <p className="empty-state__text">{t('Загружаю сведения…')}</p>
                 </section>
               }
             >
@@ -82,7 +83,7 @@ export function App() {
             <Suspense
               fallback={
                 <section className="page page--centered">
-                  <p className="empty-state__text">Загружаю схему…</p>
+                  <p className="empty-state__text">{t('Загружаю схему…')}</p>
                 </section>
               }
             >
@@ -99,7 +100,7 @@ export function App() {
               <Suspense
                 fallback={
                   <section className="page page--centered">
-                    <p className="empty-state__text">Загружаю админку…</p>
+                    <p className="empty-state__text">{t('Загружаю админку…')}</p>
                   </section>
                 }
               >
@@ -116,7 +117,7 @@ export function App() {
               <Suspense
                 fallback={
                   <section className="page page--centered">
-                    <p className="empty-state__text">Загружаю редактор…</p>
+                    <p className="empty-state__text">{t('Загружаю редактор…')}</p>
                   </section>
                 }
               >

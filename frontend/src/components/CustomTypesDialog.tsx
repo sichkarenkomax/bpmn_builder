@@ -11,6 +11,7 @@ import {
 } from '../lib/custom-types';
 import { downloadText } from '../lib/export';
 import { Select } from './Select';
+import { t } from '../lib/i18n';
 
 /**
  * Реестр пользовательских элементов: создать, изменить, удалить, импортировать
@@ -89,7 +90,7 @@ export function CustomTypesDialog({
     const remaining = draft.filter((type) => type.id !== selected.id);
     setDraft(remaining);
     setSelectedId(remaining[0]?.id ?? null);
-    setNotice('Тип удалён из палитры. Уже нарисованные элементы останутся стандартными узлами.');
+    setNotice(t('Тип удалён из палитры. Уже нарисованные элементы останутся стандартными узлами.'));
   };
 
   const importFile = async (file: File | undefined) => {
@@ -98,7 +99,7 @@ export function CustomTypesDialog({
     }
     const result = parseCustomTypeSet(await file.text());
     if (result.types.length === 0) {
-      setNotice(result.warnings.join(' ') || 'В файле не нашлось типов.');
+      setNotice(result.warnings.join(' ') || t('В файле не нашлось типов.'));
       return;
     }
     setDraft((current) => {
@@ -119,8 +120,11 @@ export function CustomTypesDialog({
     }
     setNotice(
       result.warnings.length > 0
-        ? `Импортировано типов: ${result.types.length}. ${result.warnings.join(' ')}`
-        : `Импортировано типов: ${result.types.length}.`,
+        ? t('Импортировано типов: {0}. {1}', {
+            0: result.types.length,
+            1: result.warnings.join(' '),
+          })
+        : t('Импортировано типов: {0}.', { 0: result.types.length }),
     );
     if (fileRef.current) {
       fileRef.current.value = '';
@@ -142,30 +146,34 @@ export function CustomTypesDialog({
         className="dialog dialog--wide custom-types-dialog"
         role="dialog"
         aria-modal="true"
-        aria-label="Свои элементы"
+        aria-label={t('Свои элементы')}
         onMouseDown={(event) => event.stopPropagation()}
       >
         <header className="dialog__header">
-          <h2 className="dialog__title">Свои элементы</h2>
+          <h2 className="dialog__title">{t('Свои элементы')}</h2>
           <button type="button" className="ghost-button" onClick={onClose}>
-            Закрыть
+            {t('Закрыть')}{' '}
           </button>
         </header>
 
         <p className="dialog__hint">
-          Создайте тип, сохраните набор — он появится в палитре слева отдельной группой. Выберите
-          плитку и кликните на холст: получится стандартный BPMN-узел с атрибутом{' '}
-          <code>bs:custom-type</code>, поэтому Camunda Modeler откроет его как обычную задачу или
-          событие. Шаблон расширений попадает в <code>camunda:properties</code> нового элемента.
+          {t(
+            'Создайте тип, сохраните набор — он появится в палитре слева отдельной группой. Выберите плитку и кликните на холст: получится стандартный BPMN-узел с атрибутом',
+          )}{' '}
+          <code>bs:custom-type</code>
+          {t(
+            ', поэтому Camunda Modeler откроет его как обычную задачу или событие. Шаблон расширений попадает в',
+          )}{' '}
+          <code>camunda:properties</code> {t('нового элемента.')}{' '}
         </p>
 
         <div className="custom-types">
-          <aside className="custom-types__list" aria-label="Список своих типов">
+          <aside className="custom-types__list" aria-label={t('Список своих типов')}>
             <button type="button" className="ghost-button" onClick={addType}>
-              + Добавить тип
+              {t('+ Добавить тип')}{' '}
             </button>
             {draft.length === 0 ? (
-              <p className="dialog__hint">Пока нет своих типов.</p>
+              <p className="dialog__hint">{t('Пока нет своих типов.')}</p>
             ) : (
               <ul>
                 {draft.map((type) => (
@@ -184,7 +192,7 @@ export function CustomTypesDialog({
                     >
                       <img src={customTypeIconUrl(type.icon)} alt="" aria-hidden="true" />
                       <span>
-                        <strong>{type.name || 'Без названия'}</strong>
+                        <strong>{type.name || t('Без названия')}</strong>
                         <small>{type.category}</small>
                       </span>
                     </button>
@@ -194,7 +202,7 @@ export function CustomTypesDialog({
             )}
             <div className="custom-types__io">
               <label className="ghost-button ghost-button--small">
-                Импорт
+                {t('Импорт')}{' '}
                 <input
                   ref={fileRef}
                   type="file"
@@ -215,7 +223,7 @@ export function CustomTypesDialog({
                   )
                 }
               >
-                Экспорт
+                {t('Экспорт')}{' '}
               </button>
             </div>
           </aside>
@@ -224,26 +232,26 @@ export function CustomTypesDialog({
             {selected ? (
               <>
                 <label className="settings-field">
-                  <span>Название</span>
+                  <span>{t('Название')}</span>
                   <input
                     value={selected.name}
                     maxLength={80}
-                    placeholder="Согласование с юристом"
+                    placeholder={t('Согласование с юристом')}
                     onChange={(event) => updateSelected({ name: event.target.value })}
                   />
                 </label>
                 <div className="custom-types__row">
                   <label className="settings-field">
-                    <span>Категория палитры</span>
+                    <span>{t('Категория палитры')}</span>
                     <input
                       value={selected.category}
                       maxLength={40}
-                      placeholder="Свои элементы"
+                      placeholder={t('Свои элементы')}
                       onChange={(event) => updateSelected({ category: event.target.value })}
                     />
                   </label>
                   <label className="settings-field">
-                    <span>Базовый узел</span>
+                    <span>{t('Базовый узел')}</span>
                     <Select
                       value={selected.baseType}
                       onChange={(event) => updateSelected({ baseType: event.target.value })}
@@ -258,42 +266,43 @@ export function CustomTypesDialog({
                 </div>
 
                 <label className="settings-field">
-                  <span>Иконка (SVG)</span>
+                  <span>{t('Иконка (SVG)')}</span>
                   <textarea
                     rows={3}
                     value={selected.icon}
-                    placeholder="<svg …>…</svg>; пусто — стандартная иконка"
+                    placeholder={t('<svg …>…</svg>; пусто — стандартная иконка')}
                     onChange={(event) => updateSelected({ icon: event.target.value })}
                   />
                 </label>
                 <div className="custom-types__preview">
-                  <img src={customTypeIconUrl(selected.icon)} alt="Предпросмотр иконки" />
+                  <img src={customTypeIconUrl(selected.icon)} alt={t('Предпросмотр иконки')} />
                   <span>
-                    Пустой или некорректный SVG заменяется стандартной иконкой; скрипты внутри SVG
-                    не выполняются.
+                    {t(
+                      'Пустой или некорректный SVG заменяется стандартной иконкой; скрипты внутри SVG не выполняются.',
+                    )}{' '}
                   </span>
                 </div>
 
                 <label className="settings-field">
-                  <span>Название нового элемента</span>
+                  <span>{t('Название нового элемента')}</span>
                   <input
                     value={selected.template.name}
                     maxLength={80}
-                    placeholder={selected.name || 'Без подписи'}
+                    placeholder={selected.name || t('Без подписи')}
                     onChange={(event) => updateTemplate({ name: event.target.value })}
                   />
                 </label>
 
                 <div className="custom-types__properties">
                   <span className="settings-field">
-                    <span>Шаблон расширений (camunda:properties)</span>
+                    <span>{t('Шаблон расширений (camunda:properties)')}</span>
                   </span>
                   {selected.template.properties.map((property, index) => (
                     <div className="attr-row" key={index}>
                       <input
-                        aria-label="Имя свойства шаблона"
+                        aria-label={t('Имя свойства шаблона')}
                         value={property.name}
-                        placeholder="ключ"
+                        placeholder={t('ключ')}
                         onChange={(event) =>
                           updateTemplate({
                             properties: selected.template.properties.map((item, itemIndex) =>
@@ -303,9 +312,9 @@ export function CustomTypesDialog({
                         }
                       />
                       <input
-                        aria-label="Значение свойства шаблона"
+                        aria-label={t('Значение свойства шаблона')}
                         value={property.value}
-                        placeholder="значение"
+                        placeholder={t('значение')}
                         onChange={(event) =>
                           updateTemplate({
                             properties: selected.template.properties.map((item, itemIndex) =>
@@ -317,8 +326,8 @@ export function CustomTypesDialog({
                       <button
                         type="button"
                         className="ghost-button ghost-button--small"
-                        title="Удалить свойство"
-                        aria-label="Удалить свойство шаблона"
+                        title={t('Удалить свойство')}
+                        aria-label={t('Удалить свойство шаблона')}
                         onClick={() =>
                           updateTemplate({
                             properties: selected.template.properties.filter(
@@ -340,24 +349,26 @@ export function CustomTypesDialog({
                       })
                     }
                   >
-                    Добавить свойство
+                    {t('Добавить свойство')}{' '}
                   </button>
                 </div>
 
                 <p className="dialog__hint">
-                  ID: <code>{selected.id}</code>. Удаление типа не меняет XML уже нарисованных
-                  элементов — они просто перестают быть «своими».
+                  ID: <code>{selected.id}</code>
+                  {t(
+                    '. Удаление типа не меняет XML уже нарисованных элементов — они просто перестают быть «своими».',
+                  )}{' '}
                 </p>
                 <button
                   type="button"
                   className="ghost-button ghost-button--danger"
                   onClick={removeSelected}
                 >
-                  Удалить тип
+                  {t('Удалить тип')}{' '}
                 </button>
               </>
             ) : (
-              <p className="dialog__hint">Выберите тип слева или добавьте новый.</p>
+              <p className="dialog__hint">{t('Выберите тип слева или добавьте новый.')}</p>
             )}
           </div>
         </div>
@@ -370,10 +381,10 @@ export function CustomTypesDialog({
 
         <footer className="dialog__footer">
           <button type="button" className="ghost-button" onClick={onClose}>
-            Отмена
+            {t('Отмена')}{' '}
           </button>
           <button type="button" className="ghost-button ghost-button--primary" onClick={save}>
-            Сохранить набор
+            {t('Сохранить набор')}{' '}
           </button>
         </footer>
       </section>

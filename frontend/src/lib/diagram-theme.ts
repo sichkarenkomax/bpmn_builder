@@ -1,4 +1,4 @@
-/** Цветовые темы оформления схем (1.3.3) с приоритетом ручного стиля (1.3.16). */
+import { t } from './i18n'; /** Цветовые темы оформления схем (1.3.3) с приоритетом ручного стиля (1.3.16). */
 
 export type ThemeId = 'colored' | 'mono' | 'custom';
 
@@ -28,14 +28,14 @@ export type DiagramTheme = {
 
 /** Категории в порядке показа в редакторе своей темы. */
 export const THEME_CATEGORIES: { id: Category; label: string }[] = [
-  { id: 'startEvent', label: 'Стартовые события' },
-  { id: 'intermediateEvent', label: 'Промежуточные события' },
-  { id: 'endEvent', label: 'Завершающие события' },
-  { id: 'task', label: 'Задачи' },
-  { id: 'gateway', label: 'Шлюзы' },
-  { id: 'subprocess', label: 'Подпроцессы' },
-  { id: 'data', label: 'Данные' },
-  { id: 'pool', label: 'Пулы и дорожки' },
+  { id: 'startEvent', label: t('Стартовые события') },
+  { id: 'intermediateEvent', label: t('Промежуточные события') },
+  { id: 'endEvent', label: t('Завершающие события') },
+  { id: 'task', label: t('Задачи') },
+  { id: 'gateway', label: t('Шлюзы') },
+  { id: 'subprocess', label: t('Подпроцессы') },
+  { id: 'data', label: t('Данные') },
+  { id: 'pool', label: t('Пулы и дорожки') },
 ];
 
 export const THEME_IDS: ThemeId[] = ['colored', 'mono'];
@@ -64,8 +64,8 @@ const BLACK = '#000000';
 export const THEMES: DiagramTheme[] = [
   {
     id: 'colored',
-    name: 'Цветная',
-    hint: 'цветные заливки категорий, все границы чёрные',
+    name: t('Цветная'),
+    hint: t('цветные заливки категорий, все границы чёрные'),
     colors: {
       // Старт и финиш заметнее остальных категорий (1.5.18): светло-зелёный
       // и светло-красный на два шага насыщеннее прежних почти белых заливок.
@@ -81,8 +81,8 @@ export const THEMES: DiagramTheme[] = [
   },
   {
     id: 'mono',
-    name: 'Чёрно-белая',
-    hint: 'белые заливки и чёрные границы для печати и документов',
+    name: t('Чёрно-белая'),
+    hint: t('белые заливки и чёрные границы для печати и документов'),
     colors: {
       startEvent: { fill: '#ffffff', stroke: BLACK },
       intermediateEvent: { fill: '#ffffff', stroke: BLACK },
@@ -105,8 +105,8 @@ export const DEFAULT_CUSTOM_COLORS: ThemeColorsMap = Object.fromEntries(
 
 export const CUSTOM_THEME: DiagramTheme = {
   id: 'custom',
-  name: 'Своя тема',
-  hint: 'свой набор цветов по категориям, сохраняется вместе со схемой',
+  name: t('Своя тема'),
+  hint: t('свой набор цветов по категориям, сохраняется вместе со схемой'),
   colors: DEFAULT_CUSTOM_COLORS,
 };
 
@@ -229,14 +229,14 @@ export function hasManualColor(di: ColorCarrier): boolean {
 export type LegendItem = { label: string; fill: string; stroke: string };
 
 const LEGEND_LABELS: Record<Category, string> = {
-  startEvent: 'Стартовые события',
-  intermediateEvent: 'Промежуточные события',
-  endEvent: 'Завершающие события',
-  task: 'Задачи',
-  gateway: 'Шлюзы',
-  subprocess: 'Подпроцессы',
-  data: 'Данные',
-  pool: 'Пулы и дорожки',
+  startEvent: t('Стартовые события'),
+  intermediateEvent: t('Промежуточные события'),
+  endEvent: t('Завершающие события'),
+  task: t('Задачи'),
+  gateway: t('Шлюзы'),
+  subprocess: t('Подпроцессы'),
+  data: t('Данные'),
+  pool: t('Пулы и дорожки'),
 };
 
 /** Легенда строится по фактическим цветам схемы; ручной цвет важнее темы. */

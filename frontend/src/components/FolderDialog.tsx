@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { t } from '../lib/i18n';
 
 /** Создание и переименование папки библиотеки (1.8.4). */
 export function FolderDialog({
@@ -62,17 +63,17 @@ export function FolderDialog({
         <header className="dialog__header">
           <h2 className="dialog__title">{title}</h2>
           <button type="button" className="ghost-button" onClick={onClose}>
-            Закрыть
+            {t('Закрыть')}{' '}
           </button>
         </header>
         <div className="dialog-form">
           <label>
-            <span>Название папки</span>
+            <span>{t('Название папки')}</span>
             <input
               autoFocus
               value={name}
               maxLength={120}
-              placeholder="Например, Продажи"
+              placeholder={t('Например, Продажи')}
               onChange={(event) => setName(event.target.value)}
               onKeyDown={(event) => {
                 if (event.key === 'Enter') {
@@ -85,7 +86,7 @@ export function FolderDialog({
           {error ? <p className="dialog__error">{error}</p> : null}
           <footer className="dialog__footer">
             <button type="button" className="ghost-button" onClick={onClose} disabled={busy}>
-              Отмена
+              {t('Отмена')}{' '}
             </button>
             <button
               type="button"
@@ -93,7 +94,7 @@ export function FolderDialog({
               onClick={submit}
               disabled={busy || !name.trim()}
             >
-              {busy ? 'Сохраняю…' : 'Сохранить'}
+              {busy ? t('Сохраняю…') : t('Сохранить')}
             </button>
           </footer>
         </div>

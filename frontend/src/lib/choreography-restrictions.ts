@@ -12,6 +12,7 @@ import {
   readChoreographyParticipants,
   type ChoreographyElementKind,
 } from './choreography';
+import { t } from './i18n';
 
 interface ContextPadLike {
   registerProvider: (provider: ChoreographyRestrictionsProvider) => void;
@@ -91,16 +92,16 @@ export class ChoreographyRestrictionsProvider {
           'choreographyTask',
           'bpmn:Task',
           'bpmn-icon-task',
-          'Добавить задачу хореографии',
-          'Задача хореографии',
+          t('Добавить задачу хореографии'),
+          t('Задача хореографии'),
         ),
         'append-sub-choreography': this.appendEntry(
           element,
           'subChoreography',
           'bpmn:SubProcess',
           'bpmn-icon-subprocess-expanded',
-          'Добавить подхореографию',
-          'Подхореография',
+          t('Добавить подхореографию'),
+          t('Подхореография'),
         ),
       };
     };

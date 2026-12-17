@@ -4,6 +4,7 @@ import { participantInitials, type PresenceParticipant } from '../../lib/presenc
 import { formatCombo, type ShortcutAction, type ShortcutMap } from '../../lib/shortcuts';
 import { Select } from '../Select';
 import { AlignIcon, DirectionIcon, FillColorIcon, StrokeColorIcon } from './editor-modules';
+import { t } from '../../lib/i18n';
 
 export interface EditorToolbarProps {
   canUndo: boolean;
@@ -74,15 +75,15 @@ export function EditorToolbar({
     <div
       className="editor-toolbar editor-toolbar--actions"
       role="toolbar"
-      aria-label="Действия редактора"
+      aria-label={t('Действия редактора')}
     >
-      <div className="editor-toolbar__section" role="group" aria-label="Правка">
-        <span className="editor-toolbar__label">Правка</span>
+      <div className="editor-toolbar__section" role="group" aria-label={t('Правка')}>
+        <span className="editor-toolbar__label">{t('Правка')}</span>
         <button
           type="button"
           className="ghost-button ghost-button--small"
-          title={`Отменить (${formatCombo(shortcuts.undo)})`}
-          aria-label="Отменить"
+          title={t('Отменить ({0})', { 0: formatCombo(shortcuts.undo) })}
+          aria-label={t('Отменить')}
           disabled={!canUndo}
           onClick={() => executeAction('undo')}
         >
@@ -91,8 +92,8 @@ export function EditorToolbar({
         <button
           type="button"
           className="ghost-button ghost-button--small"
-          title={`Повторить (${formatCombo(shortcuts.redo)})`}
-          aria-label="Повторить"
+          title={t('Повторить ({0})', { 0: formatCombo(shortcuts.redo) })}
+          aria-label={t('Повторить')}
           disabled={!canRedo}
           onClick={() => executeAction('redo')}
         >
@@ -101,69 +102,69 @@ export function EditorToolbar({
         <button
           type="button"
           className="ghost-button ghost-button--small"
-          title="История версий: сравнить и восстановить"
-          aria-label="История версий"
+          title={t('История версий: сравнить и восстановить')}
+          aria-label={t('История версий')}
           onClick={() => onOpenHistory()}
         >
           <span aria-hidden="true">🕘</span>
-          <span className="ghost-button__label">История</span>
+          <span className="ghost-button__label">{t('История')}</span>
         </button>
         <button
           type="button"
           className="ghost-button ghost-button--small"
-          title="Вложения схемы или выбранного элемента"
-          aria-label="Вложения"
+          title={t('Вложения схемы или выбранного элемента')}
+          aria-label={t('Вложения')}
           onClick={() => onOpenAttachments()}
         >
           <span aria-hidden="true">📎</span>
-          <span className="ghost-button__label">Вложения</span>
+          <span className="ghost-button__label">{t('Вложения')}</span>
         </button>
       </div>
 
-      <div className="editor-toolbar__section" role="group" aria-label="Вставка">
-        <span className="editor-toolbar__label">Вставка</span>
+      <div className="editor-toolbar__section" role="group" aria-label={t('Вставка')}>
+        <span className="editor-toolbar__label">{t('Вставка')}</span>
         <button
           type="button"
           className="ghost-button ghost-button--small"
-          title="Добавить заметку (Markdown); текст правится в «Свойствах»"
-          aria-label="Заметка"
+          title={t('Добавить заметку (Markdown); текст правится в «Свойствах»')}
+          aria-label={t('Заметка')}
           onClick={onAddTextAnnotation}
         >
           <span aria-hidden="true">🗒</span>
-          <span className="ghost-button__label">Заметка</span>
+          <span className="ghost-button__label">{t('Заметка')}</span>
         </button>
         {choreographyDiagram ? (
           <button
             type="button"
             className="ghost-button ghost-button--small"
-            title="Участники хореографии: добавить, переименовать, удалить"
-            aria-label="Участники"
+            title={t('Участники хореографии: добавить, переименовать, удалить')}
+            aria-label={t('Участники')}
             onClick={() => onOpenParticipants()}
           >
             <span aria-hidden="true">👥</span>
-            <span className="ghost-button__label">Участники</span>
+            <span className="ghost-button__label">{t('Участники')}</span>
           </button>
         ) : (
           <button
             type="button"
             className="ghost-button ghost-button--small"
-            title="Свои элементы: добавить типы и открыть их в палитре"
-            aria-label="Свои элементы"
+            title={t('Свои элементы: добавить типы и открыть их в палитре')}
+            aria-label={t('Свои элементы')}
             onClick={() => onOpenCustomTypes()}
           >
             <span aria-hidden="true">✚</span>
-            <span className="ghost-button__label">Свои элементы</span>
+            <span className="ghost-button__label">{t('Свои элементы')}</span>
           </button>
         )}
       </div>
 
-      <div className="editor-toolbar__section" role="group" aria-label="Вид">
-        <span className="editor-toolbar__label">Вид</span>
+      <div className="editor-toolbar__section" role="group" aria-label={t('Вид')}>
+        <span className="editor-toolbar__label">{t('Вид')}</span>
         <button
           type="button"
           className="ghost-button ghost-button--small"
-          title={`Вписать (${formatCombo(shortcuts.fit)})`}
-          aria-label="Вписать"
+          title={t('Вписать ({0})', { 0: formatCombo(shortcuts.fit) })}
+          aria-label={t('Вписать')}
           onClick={() => executeAction('fit')}
         >
           <span aria-hidden="true">⤢</span>
@@ -175,8 +176,8 @@ export function EditorToolbar({
               ? 'ghost-button ghost-button--small ghost-button--active'
               : 'ghost-button ghost-button--small'
           }
-          title={`Мини-карта (${formatCombo(shortcuts.toggleMinimap)})`}
-          aria-label="Мини-карта"
+          title={t('Мини-карта ({0})', { 0: formatCombo(shortcuts.toggleMinimap) })}
+          aria-label={t('Мини-карта')}
           aria-pressed={minimapOpen}
           onClick={() => executeAction('toggleMinimap')}
         >
@@ -185,8 +186,8 @@ export function EditorToolbar({
         <button
           type="button"
           className="ghost-button ghost-button--small"
-          title="Тема"
-          aria-label="Тема"
+          title={t('Тема')}
+          aria-label={t('Тема')}
           onClick={() => onOpenTheme()}
         >
           <span aria-hidden="true">🎨</span>
@@ -194,8 +195,8 @@ export function EditorToolbar({
       </div>
 
       {presenceOthers.length > 0 ? (
-        <div className="editor-toolbar__section" role="group" aria-label="На схеме">
-          <span className="editor-toolbar__label">На схеме</span>
+        <div className="editor-toolbar__section" role="group" aria-label={t('На схеме')}>
+          <span className="editor-toolbar__label">{t('На схеме')}</span>
           <div className="presence-list" aria-live="polite" aria-atomic="true">
             {presenceOthers.map((participant) => (
               <span
@@ -213,8 +214,8 @@ export function EditorToolbar({
         </div>
       ) : null}
 
-      <div className="editor-toolbar__section" role="group" aria-label="Проверка">
-        <span className="editor-toolbar__label">Проверка</span>
+      <div className="editor-toolbar__section" role="group" aria-label={t('Проверка')}>
+        <span className="editor-toolbar__label">{t('Проверка')}</span>
         <span
           className={`validation-status validation-status--${validationState}`}
           role="status"
@@ -232,20 +233,20 @@ export function EditorToolbar({
                 ? 'ghost-button ghost-button--small ghost-button--active'
                 : 'ghost-button ghost-button--small'
             }
-            title="Симуляция процесса: прогон токена по схеме"
-            aria-label="Симуляция процесса"
+            title={t('Симуляция процесса: прогон токена по схеме')}
+            aria-label={t('Симуляция процесса')}
             aria-pressed={simulationOpen}
             data-simulation-toggle="true"
             onClick={onToggleSimulation}
           >
             <span aria-hidden="true">▶</span>
-            <span className="ghost-button__label">Симуляция</span>
+            <span className="ghost-button__label">{t('Симуляция')}</span>
           </button>
         )}
       </div>
 
-      <div className="editor-toolbar__section" role="group" aria-label="Панели">
-        <span className="editor-toolbar__label">Панели</span>
+      <div className="editor-toolbar__section" role="group" aria-label={t('Панели')}>
+        <span className="editor-toolbar__label">{t('Панели')}</span>
         <button
           type="button"
           className={
@@ -253,11 +254,11 @@ export function EditorToolbar({
               ? 'ghost-button ghost-button--small ghost-button--active'
               : 'ghost-button ghost-button--small'
           }
-          title="Предупреждения и ошибки на холсте (по сохранённой версии)"
+          title={t('Предупреждения и ошибки на холсте (по сохранённой версии)')}
           aria-label={
             validationCount > 0
-              ? `Предупреждения и ошибки: ${validationCount}`
-              : 'Предупреждения и ошибки'
+              ? t('Предупреждения и ошибки: {0}', { 0: validationCount })
+              : t('Предупреждения и ошибки')
           }
           aria-pressed={warningsOpen}
           onClick={onToggleWarnings}
@@ -280,8 +281,10 @@ export function EditorToolbar({
               ? 'ghost-button ghost-button--small ghost-button--active'
               : 'ghost-button ghost-button--small'
           }
-          title="Проблемы схемы"
-          aria-label={validationCount > 0 ? `Проблемы: ${validationCount}` : 'Проблемы'}
+          title={t('Проблемы схемы')}
+          aria-label={
+            validationCount > 0 ? t('Проблемы: {0}', { 0: validationCount }) : t('Проблемы')
+          }
           aria-pressed={problemsOpen}
           onClick={onToggleProblems}
         >
@@ -298,15 +301,15 @@ export function EditorToolbar({
         </button>
         <label
           className="editor-toolbar__auto"
-          title="Вернуть панели на холст и расположить их автоматически"
+          title={t('Вернуть панели на холст и расположить их автоматически')}
         >
           <input
             type="checkbox"
             checked={autoLayout}
-            aria-label="Автоположение окон"
+            aria-label={t('Автоположение окон')}
             onChange={(event) => onAutoLayoutChange(event.currentTarget.checked)}
           />
-          <span>Автоположение</span>
+          <span>{t('Автоположение')}</span>
         </label>
         <button
           type="button"
@@ -315,8 +318,8 @@ export function EditorToolbar({
               ? 'ghost-button ghost-button--small ghost-button--active'
               : 'ghost-button ghost-button--small'
           }
-          title="Комментарии"
-          aria-label="Комментарии"
+          title={t('Комментарии')}
+          aria-label={t('Комментарии')}
           aria-pressed={commentsOpen}
           onClick={onToggleComments}
         >
@@ -330,8 +333,8 @@ export function EditorToolbar({
               ? 'ghost-button ghost-button--small ghost-button--active'
               : 'ghost-button ghost-button--small'
           }
-          title="Свойства"
-          aria-label="Свойства"
+          title={t('Свойства')}
+          aria-label={t('Свойства')}
           aria-pressed={inspectorOpen}
           onClick={onToggleInspector}
         >
@@ -352,15 +355,15 @@ export function EditorFormatToolbar({ selectedInspector, applyPatch }: EditorFor
     <div
       className="editor-toolbar editor-toolbar--format"
       role="toolbar"
-      aria-label="Форматирование"
+      aria-label={t('Форматирование')}
     >
-      <div className="editor-toolbar__section" role="group" aria-label="Текст">
-        <span className="editor-toolbar__label">Текст</span>
+      <div className="editor-toolbar__section" role="group" aria-label={t('Текст')}>
+        <span className="editor-toolbar__label">{t('Текст')}</span>
         {(
           [
-            ['left', 'По левому краю'],
-            ['center', 'По центру'],
-            ['right', 'По правому краю'],
+            ['left', t('По левому краю')],
+            ['center', t('По центру')],
+            ['right', t('По правому краю')],
           ] as const
         ).map(([value, title]) => (
           <button
@@ -390,10 +393,10 @@ export function EditorFormatToolbar({ selectedInspector, applyPatch }: EditorFor
           }
           disabled={!selectedInspector}
           aria-pressed={selectedInspector?.isBold ?? false}
-          title="Жирный текст"
+          title={t('Жирный текст')}
           onClick={() => applyPatch({ isBold: !selectedInspector?.isBold })}
         >
-          <strong>Ж</strong>
+          <strong>{t('Ж')}</strong>
         </button>
         <button
           type="button"
@@ -404,14 +407,14 @@ export function EditorFormatToolbar({ selectedInspector, applyPatch }: EditorFor
           }
           disabled={!selectedInspector}
           aria-pressed={selectedInspector?.isItalic ?? false}
-          title="Курсив"
+          title={t('Курсив')}
           onClick={() => applyPatch({ isItalic: !selectedInspector?.isItalic })}
         >
-          <em>К</em>
+          <em>{t('К')}</em>
         </button>
         <Select
           className="editor-toolbar__size"
-          aria-label="Размер шрифта"
+          aria-label={t('Размер шрифта')}
           disabled={!selectedInspector}
           value={selectedInspector?.fontSize ?? ''}
           onChange={(event) => applyPatch({ fontSize: event.target.value })}
@@ -423,11 +426,11 @@ export function EditorFormatToolbar({ selectedInspector, applyPatch }: EditorFor
             </option>
           ))}
         </Select>
-        <label className="editor-toolbar__color" title="Цвет текста">
-          <span aria-hidden="true">А</span>
+        <label className="editor-toolbar__color" title={t('Цвет текста')}>
+          <span aria-hidden="true">{t('А')}</span>
           <input
             type="color"
-            aria-label="Цвет текста"
+            aria-label={t('Цвет текста')}
             disabled={!selectedInspector}
             value={selectedInspector?.fontColor || '#22242a'}
             onChange={(event) => applyPatch({ fontColor: event.target.value })}
@@ -436,9 +439,9 @@ export function EditorFormatToolbar({ selectedInspector, applyPatch }: EditorFor
         <span className="editor-toolbar__divider" aria-hidden="true" />
         {(
           [
-            ['', 'Направление текста: горизонтально'],
-            ['vertical', 'Направление текста: вертикально'],
-            ['rotate', 'Направление текста: поворот'],
+            ['', t('Направление текста: горизонтально')],
+            ['vertical', t('Направление текста: вертикально')],
+            ['rotate', t('Направление текста: поворот')],
           ] as const
         ).map(([value, title]) => (
           <button
@@ -459,23 +462,23 @@ export function EditorFormatToolbar({ selectedInspector, applyPatch }: EditorFor
           </button>
         ))}
       </div>
-      <div className="editor-toolbar__section" role="group" aria-label="Стиль элементов">
-        <span className="editor-toolbar__label">Стиль</span>
-        <label className="editor-toolbar__color" title="Заливка">
+      <div className="editor-toolbar__section" role="group" aria-label={t('Стиль элементов')}>
+        <span className="editor-toolbar__label">{t('Стиль')}</span>
+        <label className="editor-toolbar__color" title={t('Заливка')}>
           <FillColorIcon />
           <input
             type="color"
-            aria-label="Заливка"
+            aria-label={t('Заливка')}
             disabled={!selectedInspector || isSequenceFlowType(selectedInspector.type)}
             value={selectedInspector?.fillColor || '#ffffff'}
             onChange={(event) => applyPatch({ fillColor: event.target.value })}
           />
         </label>
-        <label className="editor-toolbar__color" title="Обводка">
+        <label className="editor-toolbar__color" title={t('Обводка')}>
           <StrokeColorIcon />
           <input
             type="color"
-            aria-label="Обводка"
+            aria-label={t('Обводка')}
             disabled={!selectedInspector}
             value={selectedInspector?.strokeColor || '#22242a'}
             onChange={(event) => applyPatch({ strokeColor: event.target.value })}
@@ -484,24 +487,24 @@ export function EditorFormatToolbar({ selectedInspector, applyPatch }: EditorFor
         <span className="editor-toolbar__divider" aria-hidden="true" />
         <Select
           className="editor-toolbar__size editor-toolbar__size--wide"
-          aria-label="Шрифт"
+          aria-label={t('Шрифт')}
           disabled={!selectedInspector}
           value={selectedInspector?.fontFamily ?? ''}
           onChange={(event) => applyPatch({ fontFamily: event.target.value })}
         >
-          <option value="">Шрифт</option>
+          <option value="">{t('Шрифт')}</option>
           <option value="Inter">Inter</option>
           <option value="Arial">Arial</option>
           <option value="Georgia">Georgia</option>
           <option value="Times New Roman">Times New Roman</option>
           <option value="Courier New">Courier New</option>
-          <option value="system-ui">Системный</option>
+          <option value="system-ui">{t('Системный')}</option>
         </Select>
-        <label className="editor-toolbar__cell" title="Толщина линии">
-          <span>Толщина</span>
+        <label className="editor-toolbar__cell" title={t('Толщина линии')}>
+          <span>{t('Толщина')}</span>
           <input
             type="number"
-            aria-label="Толщина линии"
+            aria-label={t('Толщина линии')}
             min={1}
             max={6}
             disabled={!selectedInspector}
@@ -512,18 +515,18 @@ export function EditorFormatToolbar({ selectedInspector, applyPatch }: EditorFor
         </label>
         <Select
           className="editor-toolbar__size"
-          aria-label="Линия"
+          aria-label={t('Линия')}
           disabled={!selectedInspector}
           value={selectedInspector?.strokeStyle ?? ''}
           onChange={(event) => applyPatch({ strokeStyle: event.target.value })}
         >
-          <option value="">сплошная</option>
-          <option value="dashed">пунктир</option>
-          <option value="dotted">точки</option>
+          <option value="">{t('сплошная')}</option>
+          <option value="dashed">{t('пунктир')}</option>
+          <option value="dotted">{t('точки')}</option>
         </Select>
         <Select
           className="editor-toolbar__size"
-          aria-label="Прозрачность"
+          aria-label={t('Прозрачность')}
           disabled={!selectedInspector}
           value={selectedInspector?.opacity || '1'}
           onChange={(event) => applyPatch({ opacity: event.target.value })}
@@ -543,7 +546,7 @@ export function EditorFormatToolbar({ selectedInspector, applyPatch }: EditorFor
           }
           onClick={() => applyPatch({ fillColor: '', strokeColor: '' })}
         >
-          Сбросить стиль
+          {t('Сбросить стиль')}{' '}
         </button>
       </div>
     </div>
