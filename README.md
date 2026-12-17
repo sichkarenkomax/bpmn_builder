@@ -4,6 +4,303 @@
 
 # FLOC — Flow Composer
 
+[Русская версия](#русская-версия) · English
+
+A BPMN diagram editor: colorful modeling like Bizagi, model checks, token simulation
+and real-time collaboration like StormBPM. FLOC stands for **Flow Composer**.
+The project was built with Freebuff and OpenCode. Plan and statuses are in
+[docs/ROADMAP.md](docs/ROADMAP.md).
+
+Current state: **v0.3** — executable token simulation. Besides the editor with
+styling, documentation and comments, export to 8 formats and diagram validation
+(`v0.2`), there is a run over saved XML with a step and variable log, subprocesses
+and boundary timers, a heat map, manual branch selection, saved runs and test cases
+with pass/fail. The `v0.3` tag is applied after acceptance on a live stack — see
+[docs/ROADMAP.md](docs/ROADMAP.md).
+
+![FLOC demo: library, editor and export dialog](docs/assets/demo.gif)
+
+## Quick start
+
+```bash
+cp .env.example .env
+make up          # docker compose up -d --build
+```
+
+- editor — http://localhost
+- API and Swagger — http://localhost:8000/docs
+- MinIO console — http://localhost:9001 (`minioadmin` / `minioadmin`), only with `make up-full`
+
+Stop: `make down`. Postgres/Redis/MinIO data lives in named volumes.
+Demo data: `make seed`.
+
+The production profile builds a static frontend behind nginx, runs the backend without
+`--reload`, disables Swagger and listens on loopback only:
+
+```bash
+cp .env.production.example .env.production
+# set passwords, PUBLIC_ORIGIN and, if needed, BIND_ADDRESS/FRONTEND_PORT
+docker compose --env-file .env.production -f docker-compose.production.yml up -d --build
+```
+
+The UI is served at `http://127.0.0.1:8080`; publish it externally through your reverse
+proxy with TLS. In production, CSP/security headers, rate limiting, timeouts and
+disabled `/docs`/`/openapi.json` are enabled.
+
+## Install and update
+
+Anonymous access is closed. You need a clean machine with Docker, Docker Compose v2,
+curl and python3 (or openssl). The install script checks for these dependencies and
+compares Docker Engine and Docker Compose versions with the latest GitHub releases:
+missing packages are offered through the system package manager (`apt`, `dnf`, `apk`,
+`pacman`, `brew`), Docker is installed with the official `get.docker.com` script and
+Compose as a plugin from GitHub. In non-interactive mode it installs nothing; set
+`FLOC_INSTALL_DEPS=yes|no` to control this explicitly.
+
+One-command installation of the latest GitHub release:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/sichkarenkomax/bpmn_builder/main/scripts/install.sh | bash
+```
+
+Options can be passed as environment variables:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/sichkarenkomax/bpmn_builder/main/scripts/install.sh \
+  | FLOC_DIR="$HOME/floc" FLOC_ORIGIN="https://bpmn.example.com" \
+    FLOC_REGISTRATION=closed FLOC_ADMIN_EMAIL="admin@example.com" \
+    FLOC_ADMIN_PASSWORD="long-password" bash -s -- latest
+```
+
+What the script does:
+
+- downloads the release (default `latest`, or a tag such as `v0.4`);
+- asks for the public site URL and registration mode (`y/N`, closed by default);
+- generates long Postgres and Redis passwords in `.env.production`;
+- builds the production profile and starts containers on `127.0.0.1:8080`;
+- creates an administrator when registration is closed;
+- with open registration, the first registered user becomes the administrator.
+
+Variables: `FLOC_DIR` (install directory, default `~/floc`), `FLOC_ORIGIN` (public CORS
+origin), `FLOC_PORT` (default 8080), `FLOC_BIND_ADDRESS` (default 127.0.0.1),
+`FLOC_REGISTRATION` (`true`/`false`), `FLOC_ADMIN_EMAIL`, `FLOC_ADMIN_PASSWORD`,
+`FLOC_POSTGRES_PASSWORD`, `FLOC_REDIS_PASSWORD`, `FLOC_INSTALL_DEPS` (`yes` — install
+and update dependencies without questions, `no` — do not touch them).
+
+Publish the service externally through your reverse proxy with TLS.
+
+One-command update (works from any directory):
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/sichkarenkomax/bpmn_builder/main/scripts/update.sh | bash
+# or from the install directory:
+./scripts/update.sh latest      # specific tag: ./scripts/update.sh v0.4
+./scripts/update.sh --rollback  # restore previous code from .floc-backup.tar.gz
+```
+
+Before updating, the script saves the current code to `.floc-backup.tar.gz`.
+`.env` and `.env.production` are not overwritten; Docker volume data is kept.
+The install directory is taken from `FLOC_DIR` or `~/floc`.
+
+The UI shows an “Update available” banner with release notes; it can be hidden until
+the next tag.
+
+The About page (`/about`) is available without signing in and lists open-source
+dependencies, licenses and compatibility with Bizagi and StormBPMN.
+
+## Full uninstall
+
+The uninstall script removes containers, data volumes, compose images and the install
+directory (after a confirmation):
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/sichkarenkomax/bpmn_builder/main/scripts/uninstall.sh | bash
+# or from the install directory:
+./scripts/uninstall.sh
+./scripts/uninstall.sh --yes             # no questions
+./scripts/uninstall.sh --keep-data       # keep Docker volumes with the database
+./scripts/uninstall.sh --keep-files      # keep the install directory and .env files
+./scripts/uninstall.sh --keep-images     # keep Docker images
+```
+
+The install directory comes from `FLOC_DIR`, the script location, or `~/floc`.
+Without `--yes`, deletion asks for confirmation. As a safeguard, the directory is
+deleted only if it looks like an installation (has `.env.production`) or `FLOC_FORCE=1`
+is set.
+
+## Interface language
+
+The UI is available in Russian and English. Switch the language on the sign-in page or in
+**Settings → Interface language**; the choice is saved in the browser and in the account
+profile, so it follows the user across devices. The selected language is applied
+immediately.
+
+## License
+
+Project code is distributed under the MIT license ([LICENSE](LICENSE)).
+Dependencies use their own licenses: MIT, BSD, Apache-2.0, ISC, MPL-2.0 (build) and
+LGPL-3.0-or-later (`svglib`). The `bpmn-js` license requires keeping the bpmn.io link
+visible on the editor canvas.
+
+## Without Docker
+
+Requires Python 3.12+, Node 22.12+ (CI and Docker use Node 24), and running Postgres and
+Redis.
+
+```bash
+cd backend && uv sync
+DATABASE_URL=postgresql+asyncpg://bpmn:bpmn@localhost:5432/bpmn \
+REDIS_URL=redis://localhost:6379/0 \
+uv run uvicorn app.main:app --reload --port 8000
+
+cd frontend && npm ci && npm run dev
+```
+
+The frontend opens at http://localhost:5173. In Docker it is still available at
+http://localhost: port 80 is set explicitly in the container command, so no host root
+rights are needed for local development.
+
+Hosts in `.env` target compose (`postgres`, `redis`), so override them for local runs as
+shown above.
+
+## Structure
+
+```
+backend/app/bpmn/   BPMN model, parser, XML generator, XSD validation
+backend/app/db/     diagrams, versions, permissions, comments, attachments
+backend/app/api/    routes: health, diagrams, comments, export
+backend/app/validation/ BPMN rules, rule config, DOCX report
+backend/app/export/ JSON, CSV, XLSX, DOCX and PDF
+backend/migrations/ Alembic migrations
+frontend/           React + TypeScript + bpmn-js: editor, export, themes, i18n
+docs/ROADMAP.md     roadmap and the single source of task statuses
+docs/module-ideas/  postponed module ideas: users, wiki, tasks, chats, import/export, API, SSO, audit, plugins, CLI
+docs/adr/           accepted architecture decisions
+infra/              Postgres initialization, then nginx/Helm
+scripts/tasks.py    roadmap progress summary
+scripts/validate.py diagram validation through API for CI
+scripts/benchmark_validation.py benchmark for 200/500/1000 elements
+scripts/benchmark_large.py p95 open/save for a 1000+ element diagram
+```
+
+## Diagrams API
+
+| Method             | Path                                                        | What it does                                                                                                       |
+| ------------------ | ----------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------ |
+| `POST`             | `/api/v1/diagrams`                                          | create (without `bpmn_xml`, an empty diagram is generated)                                                         |
+| `GET`              | `/api/v1/diagrams`                                          | list, `?limit=&offset=`                                                                                            |
+| `GET/PATCH/DELETE` | `/api/v1/diagrams/{id}`                                     | metadata, rename, delete                                                                                           |
+| `GET`              | `/api/v1/diagrams/{id}/bpmn`                                | BPMN XML as `application/xml`, with `ETag`                                                                         |
+| `PUT`              | `/api/v1/diagrams/{id}/bpmn`                                | save XML: XSD validation, required `If-Match` (428 when missing, 409 when stale), streamed body up to 5 MiB        |
+| `POST`             | `/api/v1/diagrams/{id}/validate`                            | validate saved XML; `?include=xsd,structure,gateway,event,lane`, diagram errors return `valid=false` with HTTP 200 |
+| `GET`              | `/api/v1/diagrams/{id}/validation`                          | same for the UI, marked `deprecated` — use `POST /validate` for CI                                                 |
+| `GET`              | `/api/v1/diagrams/{id}/validation/report.docx`              | DOCX report: summary and findings table                                                                            |
+| `GET`              | `/api/v1/diagrams/{id}/versions`                            | version history with author and size                                                                               |
+| `POST`             | `/api/v1/diagrams/{id}/versions`                            | create a checkpoint from the working copy                                                                          |
+| `GET`              | `/api/v1/diagrams/{id}/versions/{version_id}/xml`           | version XML for preview                                                                                            |
+| `PATCH`            | `/api/v1/diagrams/{id}/versions/{version_id}`               | pin/unpin a version                                                                                                |
+| `DELETE`           | `/api/v1/diagrams/{id}/versions/{version_id}`               | delete a version (except the current and referenced ones)                                                          |
+| `GET`              | `/api/v1/diagrams/{id}/versions/diff?base=&target=`         | changes between versions                                                                                           |
+| `POST`             | `/api/v1/diagrams/{id}/versions/{version_id}/restore`       | restore a snapshot                                                                                                 |
+| `WS`               | `/api/v1/diagrams/{id}/live`                                | live comment events                                                                                                |
+| `WS`               | `/api/v1/notifications/live`                                | live user notifications                                                                                            |
+| `GET`              | `/api/v1/diagrams/{id}/attachments?element_id=`             | diagram or element attachments                                                                                     |
+| `POST`             | `/api/v1/diagrams/{id}/attachments`                         | upload a file (multipart: `file`, `element_id`)                                                                    |
+| `GET`              | `/api/v1/diagrams/{id}/attachments/{attachment_id}/content` | download/show a file (`?download=true`)                                                                            |
+| `DELETE`           | `/api/v1/diagrams/{id}/attachments/{attachment_id}`         | delete an attachment                                                                                               |
+| `POST`             | `/api/v1/diagrams/{id}/exports/{fmt}`                       | `json`, `csv`, `xlsx`, `docx`, `pdf` from current XML                                                              |
+| `POST`             | `/api/v1/diagrams/{id}/exports/{fmt}/jobs`                  | queue an export (202)                                                                                              |
+| `GET`              | `/api/v1/diagrams/{id}/exports/jobs`                        | export history with progress                                                                                       |
+| `GET`              | `/api/v1/diagrams/{id}/exports/jobs/{job_id}/download`      | download the finished file                                                                                         |
+
+Rules are simple: XML is checked against the official BPMN 2.0 XSD in one pass and an
+error returns a line and column; `PUT /bpmn` also returns `X-Validation-Errors` /
+`X-Validation-Warnings`, but saves a draft with errors; every edit creates a new version;
+identical XML does not create a version. A new diagram gets a type — process or
+choreography; exporting the current canvas does not require saving first. SVG/PNG/BPMN
+are produced by bpmn-js, other formats by the server.
+
+Element comments are a separate resource:
+`GET/POST /api/v1/diagrams/{id}/comments`, `PATCH/DELETE .../comments/{comment_id}`
+(resolve/reopen via `{"resolved": true|false}`). The list returns a page
+`{items,total,limit,offset}` and accepts `element_id`, `status=all|open|resolved`,
+`author_id`, `limit` (1–200) and `offset`. An `@email` mention creates a notification,
+the author is subscribed to the thread automatically; the subscription is toggled via
+`GET/PUT /api/v1/diagrams/{id}/comment-subscription`, notifications via
+`GET /api/v1/notifications` and `PATCH /api/v1/notifications/{id}`.
+
+Migrations: `make migrate` (or `cd backend && uv run alembic upgrade head`).
+
+## Diagram validation
+
+In the editor, the Validate button and the Problems panel show errors with navigation to
+the element; canvas markers are colored by the worst severity. Checks cover structure
+(start/end, reachability, dangling flows, ids, lanes), gateways (branches without a
+condition and default, mixed gateways) and events (boundary, start/end, event gateway).
+Conditions are not executed.
+
+For CI:
+
+```bash
+BPMN_API_URL=http://localhost:8000/api/v1 BPMN_DIAGRAM_ID=<id> \
+  python3 scripts/validate.py            # exit 1 when valid=false; make returns 2
+# or
+make validate DIAGRAM_ID=<id>
+```
+
+Custom rules are a JSON file in `VALIDATION_RULES_FILE` (data only, no code):
+
+```json
+{
+  "rules": { "BPMN-STRUCT-009": { "enabled": false } },
+  "custom_rules": [
+    { "id": "BPMN-CUSTOM-001", "kind": "max_elements", "max": 50 },
+    {
+      "id": "BPMN-CUSTOM-002",
+      "kind": "required_attribute",
+      "attribute": "documentation",
+      "node_types": ["userTask"]
+    }
+  ]
+}
+```
+
+Config errors do not break validation: they arrive in `config_errors` and are shown
+separately in the panel. Benchmark: `make bench` (p95 6/13/27 ms for 200/500/1000 tasks).
+
+## Checks
+
+| Command                           | What it does                                                                                |
+| --------------------------------- | ------------------------------------------------------------------------------------------- |
+| `make check`                      | everything a PR must pass: lint, types, tests, format                                       |
+| `make test`                       | pytest + vitest                                                                             |
+| `make lint`                       | ruff + eslint                                                                               |
+| `make typecheck`                  | mypy strict + tsc                                                                           |
+| `make tasks`                      | how many tasks are done, in progress or not started                                         |
+| `make seed`                       | create demo diagrams on the running stack                                                   |
+| `make gif`                        | rebuild `docs/assets/demo.gif` on the running stack                                         |
+| `make migrate`                    | apply database migrations                                                                   |
+| `make validate DIAGRAM_ID=…`      | validate a diagram through API, non-zero exit on errors                                     |
+| `make bench`                      | validation benchmark for 200/500/1000 elements                                              |
+| `make bench-large`                | p95 open/save for 1000+ elements (`FLOC_EMAIL`, `FLOC_PASSWORD`)                            |
+| `cd frontend && npm run test:e2e` | Playwright editor scenario; needs a live stack (`E2E_BASE_URL`, default `http://127.0.0.1`) |
+
+## Roadmap progress
+
+Statuses are tracked with checkboxes right in `docs/ROADMAP.md`: `[ ]` — not started,
+`[~]` — in progress, `[x]` — done, `[!]` — blocked. There is no external tracker.
+
+```bash
+make tasks                  # summary by stage
+python3 scripts/tasks.py --stage 1 --status todo
+```
+
+---
+
+## Русская версия
+
+[English](#floc--flow-composer) · Русский
+
 Редактор BPMN-схем: цветное моделирование как в Bizagi, проверки, прогон токена и
 совместная работа как в StormBPM. FLOC расшифровывается как **Flow Composer** —
 компоновщик потоков. Программа собрана с помощью Freebuff и OpenCode.
@@ -16,9 +313,9 @@
 прогонов и тест-кейсы с pass/fail. Тег `v0.3` ставится после приёмки на живом стеке —
 статус в [docs/ROADMAP.md](docs/ROADMAP.md).
 
-![Демо FLOC: редактор, этапы внутри пула и экспорт](docs/assets/demo.gif)
+![Демо FLOC: библиотека, редактор и диалог экспорта](docs/assets/demo.gif)
 
-## Быстрый старт
+### Быстрый старт
 
 ```bash
 cp .env.example .env
@@ -45,7 +342,7 @@ UI на `http://127.0.0.1:8080`; наружу его публикует ваш r
 В production включаются CSP/security headers, rate limiting, таймауты и отключённые
 `/docs`/`/openapi.json`.
 
-## Установка и обновление
+### Установка и обновление
 
 Анонимный доступ закрыт. Нужна чистая машина с Docker, Docker Compose v2, curl
 и python3 (или openssl). Скрипт установки проверяет наличие зависимостей и
@@ -106,14 +403,40 @@ curl -fsSL https://raw.githubusercontent.com/sichkarenkomax/bpmn_builder/main/sc
 Страница «О программе» (`/about`) доступна без входа и перечисляет открытые
 зависимости, лицензии и совместимость с Bizagi и StormBPMN.
 
-## Лицензия
+### Полное удаление
+
+Скрипт удаления убирает контейнеры, тома с данными, образы compose и каталог
+установки (после подтверждения):
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/sichkarenkomax/bpmn_builder/main/scripts/uninstall.sh | bash
+# или из каталога установки:
+./scripts/uninstall.sh
+./scripts/uninstall.sh --yes             # без вопросов
+./scripts/uninstall.sh --keep-data       # сохранить тома Docker с базой
+./scripts/uninstall.sh --keep-files      # сохранить каталог установки и .env
+./scripts/uninstall.sh --keep-images     # не удалять образы Docker
+```
+
+Каталог установки берётся из `FLOC_DIR`, расположения скрипта или `~/floc`.
+Без `--yes` удаление спрашивает подтверждение. Для защиты каталог удаляется только
+если он похож на установку (есть `.env.production`) или задан `FLOC_FORCE=1`.
+
+### Язык интерфейса
+
+Интерфейс доступен на русском и английском. Язык переключается на странице входа или
+в **Настройки → Язык интерфейса**; выбор сохраняется в браузере и в профиле аккаунта,
+поэтому следует за пользователем на разных устройствах. Выбранный язык применяется
+сразу.
+
+### Лицензия
 
 Код проекта распространяется по лицензии MIT (файл [LICENSE](LICENSE)).
 Зависимости распространяются по своим лицензиям: MIT, BSD, Apache-2.0, ISC,
 MPL-2.0 (сборка) и LGPL-3.0-or-later (`svglib`). Условия лицензии `bpmn-js`
 требуют оставлять видимой ссылку bpmn.io на полотне редактора.
 
-## Без Docker
+### Без Docker
 
 Нужны Python 3.12+, Node 22.12+ (CI и Docker используют Node 24), запущенные Postgres и Redis.
 
@@ -133,7 +456,7 @@ cd frontend && npm ci && npm run dev
 Хосты в `.env` рассчитаны на compose (`postgres`, `redis`), поэтому при локальном
 запуске переменные нужно переопределить, как показано выше.
 
-## Структура
+### Структура
 
 ```
 backend/app/bpmn/   модель BPMN, парсер, генератор XML, XSD-валидация
@@ -142,7 +465,7 @@ backend/app/api/    роуты: health, диаграммы, комментари
 backend/app/validation/ правила BPMN, конфиг правил, DOCX-отчёт
 backend/app/export/ JSON, CSV, XLSX, DOCX и PDF
 backend/migrations/ миграции Alembic
-frontend/           React + TypeScript + bpmn-js: редактор, экспорт, темы
+frontend/           React + TypeScript + bpmn-js: редактор, экспорт, темы, i18n
 docs/ROADMAP.md     дорожная карта и единственный источник статусов задач
 docs/module-ideas/  отложенные идеи модулей: пользователи, wiki, задачи, чаты, импорт/экспорт, API, SSO, аудит, плагины, CLI
 docs/adr/           принятые архитектурные решения
@@ -153,35 +476,35 @@ scripts/benchmark_validation.py бенчмарк 200/500/1000 элементов
 scripts/benchmark_large.py p95 открытия/сохранения схемы на 1000+ элементов
 ```
 
-## API диаграмм
+### API диаграмм
 
-| Метод | Путь | Что делает |
-|---|---|---|
-| `POST` | `/api/v1/diagrams` | создать (без `bpmn_xml` — сгенерируется пустая диаграмма) |
-| `GET` | `/api/v1/diagrams` | список, `?limit=&offset=` |
-| `GET/PATCH/DELETE` | `/api/v1/diagrams/{id}` | метаданные, переименование, удаление |
-| `GET` | `/api/v1/diagrams/{id}/bpmn` | BPMN XML как `application/xml`, с `ETag` |
-| `PUT` | `/api/v1/diagrams/{id}/bpmn` | сохранить XML: XSD-валидация, обязательный `If-Match` (нет — 428, устарел — 409), тело до 5 МиБ читается потоково |
-| `POST` | `/api/v1/diagrams/{id}/validate` | проверить сохранённый XML; `?include=xsd,structure,gateway,event,lane`, ошибки схемы — `valid=false` при 200 |
-| `GET` | `/api/v1/diagrams/{id}/validation` | то же самое для UI, помечен `deprecated` — для CI используйте `POST /validate` |
-| `GET` | `/api/v1/diagrams/{id}/validation/report.docx` | DOCX-отчёт: сводка и таблица находок |
-| `GET` | `/api/v1/diagrams/{id}/versions` | история версий с автором и размером |
-| `POST` | `/api/v1/diagrams/{id}/versions` | создать контрольную точку из рабочей копии |
-| `GET` | `/api/v1/diagrams/{id}/versions/{version_id}/xml` | XML версии для предпросмотра |
-| `PATCH` | `/api/v1/diagrams/{id}/versions/{version_id}` | закрепить/открепить версию |
-| `DELETE` | `/api/v1/diagrams/{id}/versions/{version_id}` | удалить версию (кроме текущей и используемых) |
-| `GET` | `/api/v1/diagrams/{id}/versions/diff?base=&target=` | изменения между версиями |
-| `POST` | `/api/v1/diagrams/{id}/versions/{version_id}/restore` | откат к снимку |
-| `WS` | `/api/v1/diagrams/{id}/live` | live-события комментариев |
-| `WS` | `/api/v1/notifications/live` | live-уведомления пользователя |
-| `GET` | `/api/v1/diagrams/{id}/attachments?element_id=` | вложения схемы или элемента |
-| `POST` | `/api/v1/diagrams/{id}/attachments` | загрузить файл (multipart: `file`, `element_id`) |
-| `GET` | `/api/v1/diagrams/{id}/attachments/{attachment_id}/content` | скачать/показать файл (`?download=true`) |
-| `DELETE` | `/api/v1/diagrams/{id}/attachments/{attachment_id}` | удалить вложение |
-| `POST` | `/api/v1/diagrams/{id}/exports/{fmt}` | `json`, `csv`, `xlsx`, `docx`, `pdf` из текущего XML |
-| `POST` | `/api/v1/diagrams/{id}/exports/{fmt}/jobs` | поставить выгрузку в очередь (202) |
-| `GET` | `/api/v1/diagrams/{id}/exports/jobs` | история выгрузок с прогрессом |
-| `GET` | `/api/v1/diagrams/{id}/exports/jobs/{job_id}/download` | скачать готовый файл |
+| Метод              | Путь                                                        | Что делает                                                                                                        |
+| ------------------ | ----------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------- |
+| `POST`             | `/api/v1/diagrams`                                          | создать (без `bpmn_xml` — сгенерируется пустая диаграмма)                                                         |
+| `GET`              | `/api/v1/diagrams`                                          | список, `?limit=&offset=`                                                                                         |
+| `GET/PATCH/DELETE` | `/api/v1/diagrams/{id}`                                     | метаданные, переименование, удаление                                                                              |
+| `GET`              | `/api/v1/diagrams/{id}/bpmn`                                | BPMN XML как `application/xml`, с `ETag`                                                                          |
+| `PUT`              | `/api/v1/diagrams/{id}/bpmn`                                | сохранить XML: XSD-валидация, обязательный `If-Match` (нет — 428, устарел — 409), тело до 5 МиБ читается потоково |
+| `POST`             | `/api/v1/diagrams/{id}/validate`                            | проверить сохранённый XML; `?include=xsd,structure,gateway,event,lane`, ошибки схемы — `valid=false` при 200      |
+| `GET`              | `/api/v1/diagrams/{id}/validation`                          | то же самое для UI, помечен `deprecated` — для CI используйте `POST /validate`                                    |
+| `GET`              | `/api/v1/diagrams/{id}/validation/report.docx`              | DOCX-отчёт: сводка и таблица находок                                                                              |
+| `GET`              | `/api/v1/diagrams/{id}/versions`                            | история версий с автором и размером                                                                               |
+| `POST`             | `/api/v1/diagrams/{id}/versions`                            | создать контрольную точку из рабочей копии                                                                        |
+| `GET`              | `/api/v1/diagrams/{id}/versions/{version_id}/xml`           | XML версии для предпросмотра                                                                                      |
+| `PATCH`            | `/api/v1/diagrams/{id}/versions/{version_id}`               | закрепить/открепить версию                                                                                        |
+| `DELETE`           | `/api/v1/diagrams/{id}/versions/{version_id}`               | удалить версию (кроме текущей и используемых)                                                                     |
+| `GET`              | `/api/v1/diagrams/{id}/versions/diff?base=&target=`         | изменения между версиями                                                                                          |
+| `POST`             | `/api/v1/diagrams/{id}/versions/{version_id}/restore`       | откат к снимку                                                                                                    |
+| `WS`               | `/api/v1/diagrams/{id}/live`                                | live-события комментариев                                                                                         |
+| `WS`               | `/api/v1/notifications/live`                                | live-уведомления пользователя                                                                                     |
+| `GET`              | `/api/v1/diagrams/{id}/attachments?element_id=`             | вложения схемы или элемента                                                                                       |
+| `POST`             | `/api/v1/diagrams/{id}/attachments`                         | загрузить файл (multipart: `file`, `element_id`)                                                                  |
+| `GET`              | `/api/v1/diagrams/{id}/attachments/{attachment_id}/content` | скачать/показать файл (`?download=true`)                                                                          |
+| `DELETE`           | `/api/v1/diagrams/{id}/attachments/{attachment_id}`         | удалить вложение                                                                                                  |
+| `POST`             | `/api/v1/diagrams/{id}/exports/{fmt}`                       | `json`, `csv`, `xlsx`, `docx`, `pdf` из текущего XML                                                              |
+| `POST`             | `/api/v1/diagrams/{id}/exports/{fmt}/jobs`                  | поставить выгрузку в очередь (202)                                                                                |
+| `GET`              | `/api/v1/diagrams/{id}/exports/jobs`                        | история выгрузок с прогрессом                                                                                     |
+| `GET`              | `/api/v1/diagrams/{id}/exports/jobs/{job_id}/download`      | скачать готовый файл                                                                                              |
 
 Правила простые: XML проверяется по официальной XSD BPMN 2.0 одним разбором,
 ошибка возвращается с номером строки и колонки; `PUT /bpmn` дополнительно отдаёт
@@ -202,7 +525,7 @@ scripts/benchmark_large.py p95 открытия/сохранения схемы 
 
 Миграции: `make migrate` (или `cd backend && uv run alembic upgrade head`).
 
-## Проверка схемы
+### Проверка схемы
 
 В редакторе кнопка «Проверить» и панель «Проблемы» показывают ошибки с переходом
 к элементу; маркеры на холсте окрашены по худшей severity. Проверяются структура
@@ -223,11 +546,15 @@ make validate DIAGRAM_ID=<id>
 
 ```json
 {
-  "rules": {"BPMN-STRUCT-009": {"enabled": false}},
+  "rules": { "BPMN-STRUCT-009": { "enabled": false } },
   "custom_rules": [
-    {"id": "BPMN-CUSTOM-001", "kind": "max_elements", "max": 50},
-    {"id": "BPMN-CUSTOM-002", "kind": "required_attribute",
-     "attribute": "documentation", "node_types": ["userTask"]}
+    { "id": "BPMN-CUSTOM-001", "kind": "max_elements", "max": 50 },
+    {
+      "id": "BPMN-CUSTOM-002",
+      "kind": "required_attribute",
+      "attribute": "documentation",
+      "node_types": ["userTask"]
+    }
   ]
 }
 ```
@@ -235,24 +562,24 @@ make validate DIAGRAM_ID=<id>
 Ошибки конфига не ломают проверку: они приходят в `config_errors` и показываются
 в панели отдельно. Бенчмарк: `make bench` (p95 6/13/27 мс на 200/500/1000 задач).
 
-## Проверки
+### Проверки
 
-| Команда | Что делает |
-|---|---|
-| `make check` | всё, что должен проходить PR: линт, типы, тесты, формат |
-| `make test` | pytest + vitest |
-| `make lint` | ruff + eslint |
-| `make typecheck` | mypy strict + tsc |
-| `make tasks` | сколько задач сделано, в работе и не начато |
-| `make seed` | создать демонстрационные диаграммы на запущенном стенде |
-| `make gif` | пересобрать `docs/assets/demo.gif` на запущенном стеке |
-| `make migrate` | применить миграции БД |
-| `make validate DIAGRAM_ID=…` | проверить диаграмму через API, ненулевой код при ошибках |
-| `make bench` | бенчмарк валидации 200/500/1000 элементов |
-| `make bench-large` | p95 открытия/сохранения 1000+ элементов (`FLOC_EMAIL`, `FLOC_PASSWORD`) |
+| Команда                           | Что делает                                                                                        |
+| --------------------------------- | ------------------------------------------------------------------------------------------------- |
+| `make check`                      | всё, что должен проходить PR: линт, типы, тесты, формат                                           |
+| `make test`                       | pytest + vitest                                                                                   |
+| `make lint`                       | ruff + eslint                                                                                     |
+| `make typecheck`                  | mypy strict + tsc                                                                                 |
+| `make tasks`                      | сколько задач сделано, в работе и не начато                                                       |
+| `make seed`                       | создать демонстрационные диаграммы на запущенном стенде                                           |
+| `make gif`                        | пересобрать `docs/assets/demo.gif` на запущенном стеке                                            |
+| `make migrate`                    | применить миграции БД                                                                             |
+| `make validate DIAGRAM_ID=…`      | проверить диаграмму через API, ненулевой код при ошибках                                          |
+| `make bench`                      | бенчмарк валидации 200/500/1000 элементов                                                         |
+| `make bench-large`                | p95 открытия/сохранения 1000+ элементов (`FLOC_EMAIL`, `FLOC_PASSWORD`)                           |
 | `cd frontend && npm run test:e2e` | Playwright-сценарий редактора; нужен живой стек (`E2E_BASE_URL`, по умолчанию `http://127.0.0.1`) |
 
-## Прогресс по дорожной карте
+### Прогресс по дорожной карте
 
 Статусы ведутся чекбоксами прямо в `docs/ROADMAP.md`: `[ ]` — не начато,
 `[~]` — в работе, `[x]` — готово, `[!]` — блокер. Внешнего трекера нет.

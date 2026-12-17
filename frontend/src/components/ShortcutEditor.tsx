@@ -12,6 +12,7 @@ import {
   type ShortcutAction,
   type ShortcutMap,
 } from '../lib/shortcuts';
+import { t } from '../lib/i18n';
 
 /** Список горячих клавиш с записью комбинации — общий для глобальных настроек. */
 export function ShortcutEditor({
@@ -55,7 +56,7 @@ export function ShortcutEditor({
       }
       const conflict = findConflict(shortcutsRef.current, normalized, capturing);
       if (conflict) {
-        setError(`Комбинация занята: ${describeAction(conflict)}`);
+        setError(t('Комбинация занята: {0}', { 0: describeAction(conflict) }));
         return;
       }
       onChange({ ...shortcutsRef.current, [capturing]: normalized });
@@ -70,7 +71,7 @@ export function ShortcutEditor({
   return (
     <>
       <p className="dialog__hint">
-        Нажмите «Изменить» и введите комбинацию. Escape отменяет запись.
+        {t('Нажмите «Изменить» и введите комбинацию. Escape отменяет запись.')}{' '}
       </p>
       <div className="shortcut-list">
         {SHORTCUT_DEFINITIONS.map((definition) => {
@@ -87,7 +88,7 @@ export function ShortcutEditor({
                     : 'shortcut-row__keys'
                 }
               >
-                {isCapturing ? 'нажмите клавиши…' : formatCombo(shortcuts[definition.action])}
+                {isCapturing ? t('нажмите клавиши…') : formatCombo(shortcuts[definition.action])}
               </kbd>
               <button
                 type="button"
@@ -97,20 +98,20 @@ export function ShortcutEditor({
                   setError(null);
                 }}
               >
-                {isCapturing ? 'Отмена' : 'Изменить'}
+                {isCapturing ? t('Отмена') : t('Изменить')}
               </button>
               <button
                 type="button"
                 className="ghost-button ghost-button--small"
                 disabled={isDefault}
-                title="Вернуть по умолчанию"
+                title={t('Вернуть по умолчанию')}
                 onClick={() => {
                   onChange({ ...shortcuts, [definition.action]: definition.combo });
                   setCapturing(null);
                   setError(null);
                 }}
               >
-                Сброс
+                {t('Сброс')}{' '}
               </button>
             </div>
           );
@@ -129,7 +130,7 @@ export function ShortcutEditor({
             setError(null);
           }}
         >
-          Сбросить все комбинации
+          {t('Сбросить все комбинации')}{' '}
         </button>
       </div>
     </>

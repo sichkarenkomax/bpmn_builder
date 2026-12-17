@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { t } from '../lib/i18n';
 
 export interface ReplaceEntry {
   label?: string;
@@ -78,11 +79,11 @@ export function ReplaceMenu({
       ref={ref}
       className={inline ? 'replace-menu replace-menu--inline' : 'replace-menu'}
       role="menu"
-      aria-label="Сменить тип элемента"
+      aria-label={t('Сменить тип элемента')}
       style={inline ? undefined : { left: position?.x ?? menu.x, top: position?.y ?? menu.y }}
     >
       {menu.entries.map((entry, index) => {
-        const label = entry.label || 'Элемент';
+        const label = entry.label || t('Элемент');
         return (
           <button
             key={`${label}-${index}`}

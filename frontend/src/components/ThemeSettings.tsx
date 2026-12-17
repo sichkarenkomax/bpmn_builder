@@ -2,6 +2,7 @@ import { useEffect } from 'react';
 
 import { THEME_IDS, themeById, type ThemeId } from '../lib/diagram-theme';
 import type { CanvasTheme } from '../lib/diagram-settings';
+import { t } from '../lib/i18n';
 
 export function ThemeSettings({
   open,
@@ -44,23 +45,23 @@ export function ThemeSettings({
         className="dialog dialog--wide"
         role="dialog"
         aria-modal="true"
-        aria-label="Тема оформления"
+        aria-label={t('Тема оформления')}
         onMouseDown={(event) => event.stopPropagation()}
       >
         <header className="dialog__header">
-          <h2 className="dialog__title">Тема оформления</h2>
+          <h2 className="dialog__title">{t('Тема оформления')}</h2>
           <button type="button" className="ghost-button" onClick={onClose}>
-            Закрыть
+            {t('Закрыть')}{' '}
           </button>
         </header>
 
         <p className="dialog__hint">
-          Цветная тема оставляет цветные заливки и делает все границы чёрными. Чёрно-белая — белые
-          заливки для печати. Ручной цвет из панели «Стиль» важнее темы. Тема и фон холста
-          сохраняются вместе со схемой.
+          {t(
+            'Цветная тема оставляет цветные заливки и делает все границы чёрными. Чёрно-белая — белые заливки для печати. Ручной цвет из панели «Стиль» важнее темы. Тема и фон холста сохраняются вместе со схемой.',
+          )}{' '}
         </p>
 
-        <div className="theme-list" role="radiogroup" aria-label="Темы схемы">
+        <div className="theme-list" role="radiogroup" aria-label={t('Темы схемы')}>
           {cards.map((theme) => (
             <label
               key={theme.id}
@@ -96,20 +97,20 @@ export function ThemeSettings({
         </div>
 
         <fieldset className="theme-editor">
-          <legend className="theme-editor__title">Холст</legend>
+          <legend className="theme-editor__title">{t('Холст')}</legend>
           <label className="theme-editor__toggle">
             <input
               type="checkbox"
               checked={canvas === 'dark'}
               onChange={(event) => onCanvasChange(event.target.checked ? 'dark' : 'light')}
             />
-            <span>Тёмный фон холста (для презентаций и тёмных тем)</span>
+            <span>{t('Тёмный фон холста (для презентаций и тёмных тем)')}</span>
           </label>
         </fieldset>
 
         <footer className="dialog__footer">
           <button type="button" className="ghost-button ghost-button--primary" onClick={onClose}>
-            Готово
+            {t('Готово')}{' '}
           </button>
         </footer>
       </section>

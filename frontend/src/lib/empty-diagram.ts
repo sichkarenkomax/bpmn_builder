@@ -1,10 +1,11 @@
+import { t } from './i18n';
 export const TARGET_NAMESPACE = 'http://bpmn-studio.dev/schema';
 
 /**
  * Пустая диаграмма: определения + плоскость BPMNDI без элементов.
  * Именно такой документ bpmn-js открывает как «чистый лист» и корректно сериализует обратно.
  */
-export function buildEmptyDiagram(processName = 'Новый процесс'): string {
+export function buildEmptyDiagram(processName = t('Новый процесс')): string {
   return `<?xml version="1.0" encoding="UTF-8"?>
 <bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL"
                   xmlns:bpmndi="http://www.omg.org/spec/BPMN/20100524/DI"

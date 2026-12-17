@@ -1,4 +1,5 @@
 import { createContext, useCallback, useContext, useMemo, useState, type ReactNode } from 'react';
+import { t } from '../lib/i18n';
 
 export type ToastKind = 'success' | 'error' | 'info';
 
@@ -48,7 +49,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
             <button
               type="button"
               className="toast__close"
-              aria-label="Закрыть уведомление"
+              aria-label={t('Закрыть уведомление')}
               onClick={() => dismiss(toast.id)}
             >
               ×
@@ -63,7 +64,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
 export function useToast(): ToastContextValue {
   const value = useContext(ToastContext);
   if (!value) {
-    throw new Error('useToast должен использоваться внутри ToastProvider');
+    throw new Error(t('useToast должен использоваться внутри ToastProvider'));
   }
   return value;
 }

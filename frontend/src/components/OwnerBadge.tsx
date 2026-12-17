@@ -1,4 +1,4 @@
-/** 4.16: имя и аватар владельца на карточке и в шапке редактора. */
+import { t } from '../lib/i18n'; /** 4.16: имя и аватар владельца на карточке и в шапке редактора. */
 
 function initials(name: string): string {
   const parts = name.trim().split(/\s+/).slice(0, 2);
@@ -23,11 +23,11 @@ export function OwnerBadge({
   deleted?: boolean;
   className?: string;
 }) {
-  const label = name || (deleted ? 'Удалённый пользователь' : 'Без владельца');
+  const label = name || (deleted ? t('Удалённый пользователь') : t('Без владельца'));
   return (
     <span
       className={`owner-badge${className ? ` ${className}` : ''}`}
-      title={deleted ? `${label} (учётная запись удалена)` : label}
+      title={deleted ? t('{0} (учётная запись удалена)', { 0: label }) : label}
     >
       <span
         className="owner-badge__avatar"
@@ -37,7 +37,7 @@ export function OwnerBadge({
         {initials(label)}
       </span>
       <span className="owner-badge__name">{label}</span>
-      {deleted ? <span className="owner-badge__deleted">удалён</span> : null}
+      {deleted ? <span className="owner-badge__deleted">{t('удалён')}</span> : null}
     </span>
   );
 }

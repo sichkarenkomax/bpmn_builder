@@ -1,4 +1,4 @@
-/** Раскладка панели свойств конкретного пользователя (1.5.19). */
+import { t } from './i18n'; /** Раскладка панели свойств конкретного пользователя (1.5.19). */
 
 export type PropertiesSectionId =
   'element' | 'stages' | 'style' | 'attributes' | 'assignee' | 'script' | 'flow' | 'behavior';
@@ -13,21 +13,21 @@ export type PropertiesLayout = {
 };
 
 export const PROPERTIES_SECTIONS: { id: PropertiesSectionId; label: string }[] = [
-  { id: 'element', label: 'Элемент' },
-  { id: 'stages', label: 'Этапы' },
-  { id: 'style', label: 'Стиль' },
-  { id: 'attributes', label: 'Атрибуты' },
-  { id: 'assignee', label: 'Исполнитель' },
-  { id: 'script', label: 'Скрипт' },
-  { id: 'flow', label: 'Поток' },
-  { id: 'behavior', label: 'Поведение' },
+  { id: 'element', label: t('Элемент') },
+  { id: 'stages', label: t('Этапы') },
+  { id: 'style', label: t('Стиль') },
+  { id: 'attributes', label: t('Атрибуты') },
+  { id: 'assignee', label: t('Исполнитель') },
+  { id: 'script', label: t('Скрипт') },
+  { id: 'flow', label: t('Поток') },
+  { id: 'behavior', label: t('Поведение') },
 ];
 
 export const PROPERTIES_FIELDS: { id: PropertiesFieldId; label: string }[] = [
-  { id: 'name', label: 'Название' },
+  { id: 'name', label: t('Название') },
   { id: 'id', label: 'ID' },
-  { id: 'type', label: 'Тип' },
-  { id: 'documentation', label: 'Документация' },
+  { id: 'type', label: t('Тип') },
+  { id: 'documentation', label: t('Документация') },
 ];
 
 export const MIN_PROPERTIES_WIDTH = 240;

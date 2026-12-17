@@ -8,6 +8,7 @@ import { loadTheme } from '../lib/theme';
 import { NotificationsBell } from './NotificationsBell';
 import { ThemeToggle } from './ThemeToggle';
 import { UpdateNotice } from './UpdateNotice';
+import { t } from '../lib/i18n';
 
 function DiagramsIcon() {
   return (
@@ -63,7 +64,7 @@ function BackendBadge() {
     return (
       <span className="app-status app-status--muted">
         <span className="app-status__dot" aria-hidden="true" />
-        Проверяю API
+        {t('Проверяю API')}{' '}
       </span>
     );
   }
@@ -78,7 +79,7 @@ function BackendBadge() {
   return (
     <span className="app-status app-status--error" title={state.reason}>
       <span className="app-status__dot" aria-hidden="true" />
-      API недоступен
+      {t('API недоступен')}{' '}
     </span>
   );
 }
@@ -88,7 +89,7 @@ function AccountBadge() {
   if (!user) {
     return (
       <Link className="app-rail__account-link" to="/auth">
-        Войти
+        {t('Войти')}{' '}
       </Link>
     );
   }
@@ -104,7 +105,7 @@ function AccountBadge() {
     <div className="app-rail__account" title={user.email ?? user.display_name}>
       <span className="app-rail__account-name">{user.display_name}</span>
       <button type="button" className="app-rail__account-link" onClick={signOut}>
-        Выйти
+        {t('Выйти')}{' '}
       </button>
     </div>
   );
@@ -112,25 +113,25 @@ function AccountBadge() {
 
 function sectionName(pathname: string): string {
   if (pathname === '/d/new') {
-    return 'Новая диаграмма';
+    return t('Новая диаграмма');
   }
   if (pathname.startsWith('/d/')) {
-    return 'Редактор диаграммы';
+    return t('Редактор диаграммы');
   }
   if (pathname === '/') {
-    return 'Диаграммы';
+    return t('Диаграммы');
   }
   if (pathname === '/settings') {
-    return 'Настройки';
+    return t('Настройки');
   }
   if (pathname === '/admin') {
-    return 'Администрирование';
+    return t('Администрирование');
   }
   if (pathname.startsWith('/modules/')) {
     const name = pathname.split('/')[2] ?? '';
-    return FRONTEND_MODULES.find((module) => module.name === name)?.title ?? 'Модуль';
+    return FRONTEND_MODULES.find((module) => module.name === name)?.title ?? t('Модуль');
   }
-  return 'Страница';
+  return t('Страница');
 }
 
 export function Layout() {
@@ -152,8 +153,8 @@ export function Layout() {
 
   return (
     <div className={`app-shell${editorFocus ? ' app-shell--editor' : ''}`}>
-      <aside className="app-rail" aria-label="Основная навигация">
-        <Link className="app-rail__brand" to="/" aria-label="FLOC — Flow Composer, на главную">
+      <aside className="app-rail" aria-label={t('Основная навигация')}>
+        <Link className="app-rail__brand" to="/" aria-label={t('FLOC — Flow Composer, на главную')}>
           <span className="app-rail__mark" aria-hidden="true">
             <img
               src="/brand/floc-logo-pack/svg/floc-icon-white.svg"
@@ -173,7 +174,7 @@ export function Layout() {
             <span className="app-rail__icon">
               <PlusIcon />
             </span>
-            <span className="app-rail__label">Новая</span>
+            <span className="app-rail__label">{t('Новая')}</span>
           </Link>
           <Link
             className={`app-rail__link${diagramsActive ? ' is-active' : ''}`}
@@ -183,7 +184,7 @@ export function Layout() {
             <span className="app-rail__icon">
               <DiagramsIcon />
             </span>
-            <span className="app-rail__label">Диаграммы</span>
+            <span className="app-rail__label">{t('Диаграммы')}</span>
           </Link>
           {FRONTEND_MODULES.map((module) => {
             const active = pathname === module.path;
@@ -210,7 +211,7 @@ export function Layout() {
               <span className="app-rail__icon" aria-hidden="true">
                 <AdminIcon />
               </span>
-              <span className="app-rail__label">Админка</span>
+              <span className="app-rail__label">{t('Админка')}</span>
             </Link>
           ) : null}
           <Link
@@ -221,13 +222,13 @@ export function Layout() {
             <span className="app-rail__icon">
               <SettingsIcon />
             </span>
-            <span className="app-rail__label">Настройки</span>
+            <span className="app-rail__label">{t('Настройки')}</span>
           </Link>
         </nav>
 
         <div className="app-rail__footer">
           <AccountBadge />
-          <Link className="app-rail__version" to="/about" title="О программе">
+          <Link className="app-rail__version" to="/about" title={t('О программе')}>
             v0.3
           </Link>
         </div>
@@ -236,7 +237,7 @@ export function Layout() {
       <div className="app-frame">
         <UpdateNotice />
         <header className="app-topbar">
-          <nav className="app-topbar__crumbs" aria-label="Хлебные крошки">
+          <nav className="app-topbar__crumbs" aria-label={t('Хлебные крошки')}>
             <Link className="app-topbar__root" to="/" title="FLOC — Flow Composer">
               FLOC
             </Link>

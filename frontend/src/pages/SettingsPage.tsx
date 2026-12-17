@@ -24,7 +24,8 @@ import {
   type ResizeDefaults,
 } from '../lib/resize-defaults';
 import { loadShortcuts, saveShortcuts, type ShortcutMap } from '../lib/shortcuts';
-import { syncPreferencesToAccount } from '../lib/preferences';
+import { getLocale, setLocale, type Locale } from '../lib/i18n';
+import { flushPreferencesToAccount, syncPreferencesToAccount } from '../lib/preferences';
 import { loadSimulationManual, saveSimulationManual } from '../lib/simulation-settings';
 import { loadTypePaletteEnabled, saveTypePaletteEnabled } from '../lib/type-palette';
 import {
@@ -41,6 +42,7 @@ import {
   type GatewayBranchCondition,
   type ValidationMode,
 } from '../lib/validation-settings';
+import { t } from '../lib/i18n';
 
 /**
  * Глобальные настройки платформы. Действуют на все схемы, в которых значение
@@ -69,6 +71,7 @@ export function SettingsPage() {
   });
   const [shortcuts, setShortcuts] = useState<ShortcutMap>(() => loadShortcuts());
   const [saved, setSaved] = useState(false);
+  const [locale, setLocaleState] = useState<Locale>(() => getLocale());
 
   useEffect(() => {
     const controller = new AbortController();
@@ -110,30 +113,55 @@ export function SettingsPage() {
     flashSaved();
   };
 
+  const changeLocale = (next: Locale) => {
+    if (next === locale) {
+      return;
+    }
+    setLocale(next);
+    setLocaleState(next);
+    // Строки модулей вычисляются на импорте, поэтому после сохранения
+    // перезагружаем страницу уже на новом языке.
+    void flushPreferencesToAccount().finally(() => window.location.reload());
+  };
+
   return (
     <section className="page page--list settings-page">
       <header className="page-head">
         <div className="page-head__text">
-          <span className="page-head__eyebrow">Платформа</span>
-          <h1 className="page-head__title">Настройки</h1>
+          <span className="page-head__eyebrow">{t('Платформа')}</span>
+          <h1 className="page-head__title">{t('Настройки')}</h1>
           <p className="page-head__subtitle">
-            Действуют на все схемы, где значение не переопределено в редакторе.
+            {t('Действуют на все схемы, где значение не переопределено в редакторе.')}{' '}
           </p>
         </div>
         <div className="page-head__actions">
           <span className="settings-saved" role="status" aria-live="polite">
-            {saved ? 'Сохранено' : ''}
+            {saved ? t('Сохранено') : ''}
           </span>
         </div>
       </header>
 
       <div className="settings-card">
-        <h2 className="settings-card__title">Платформа</h2>
+        <h2 className="settings-card__title">{t('Язык интерфейса')}</h2>
+        <div className="settings-section">
+          <label className="settings-field">
+            <span>{t('Язык')}</span>
+            <Select value={locale} onChange={(event) => changeLocale(event.target.value as Locale)}>
+              <option value="ru">Русский</option>
+              <option value="en">English</option>
+            </Select>
+          </label>
+          <p className="dialog__hint">{t('Язык сохраняется в учётной записи и браузере.')} </p>
+        </div>
+      </div>
+
+      <div className="settings-card">
+        <h2 className="settings-card__title">{t('Платформа')}</h2>
 
         <div className="settings-section">
-          <h3 className="settings-section__title">Автосохранение</h3>
+          <h3 className="settings-section__title">{t('Автосохранение')}</h3>
           <label className="settings-field">
-            <span>Период сохранения на сервер, секунд</span>
+            <span>{t('Период сохранения на сервер, секунд')}</span>
             <input
               type="number"
               min={AUTOSAVE_MIN_SECONDS}
@@ -150,16 +178,16 @@ export function SettingsPage() {
             />
           </label>
           <p className="dialog__hint">
-            По умолчанию {AUTOSAVE_DEFAULT_SECONDS} с (3 минуты), допустимо от{' '}
-            {AUTOSAVE_MIN_SECONDS} до {AUTOSAVE_MAX_SECONDS} с. Локальный черновик пишется чаще — он
-            страхует от потери правок.
+            {t('По умолчанию')} {AUTOSAVE_DEFAULT_SECONDS} {t('с (3 минуты), допустимо от')}{' '}
+            {AUTOSAVE_MIN_SECONDS} {t('до')} {AUTOSAVE_MAX_SECONDS}{' '}
+            {t('с. Локальный черновик пишется чаще — он страхует от потери правок.')}{' '}
           </p>
         </div>
 
         <div className="settings-section">
-          <h3 className="settings-section__title">Проверка схемы</h3>
+          <h3 className="settings-section__title">{t('Проверка схемы')}</h3>
           <label className="settings-field">
-            <span>Когда проверять</span>
+            <span>{t('Когда проверять')}</span>
             <Select
               value={validationMode}
               onChange={(event) => {
@@ -167,13 +195,14 @@ export function SettingsPage() {
                 flashSaved();
               }}
             >
-              <option value="manual">Только по требованию</option>
-              <option value="after-save">После сохранения</option>
+              <option value="manual">{t('Только по требованию')}</option>
+              <option value="after-save">{t('После сохранения')}</option>
             </Select>
           </label>
           <p className="dialog__hint">
-            «Только по требованию» — значение по умолчанию: проверка запускается кнопкой «Проверить»
-            или горячей клавишей. «После сохранения» обновляет отчёт автоматически.
+            {t(
+              '«Только по требованию» — значение по умолчанию: проверка запускается кнопкой «Проверить» или горячей клавишей. «После сохранения» обновляет отчёт автоматически.',
+            )}{' '}
           </p>
           <label className="settings-field settings-field--checkbox">
             <input
@@ -184,12 +213,12 @@ export function SettingsPage() {
                 flashSaved();
               }}
             />
-            <span>Правила хорошего тона (BPMN-STYLE-*)</span>
+            <span>{t('Правила хорошего тона (BPMN-STYLE-*)')}</span>
           </label>
           <p className="dialog__hint">
-            Рекомендации по качеству схемы не блокируют сохранение и не делают отчёт невалидным.
-            Ниже каждую рекомендацию можно выключить отдельно; это действует на проверки из
-            редактора и не меняет конфиг сервера для CI.
+            {t(
+              'Рекомендации по качеству схемы не блокируют сохранение и не делают отчёт невалидным. Ниже каждую рекомендацию можно выключить отдельно; это действует на проверки из редактора и не меняет конфиг сервера для CI.',
+            )}{' '}
           </p>
           {styleRules.length > 0 ? (
             <div className="settings-style-rules">
@@ -197,7 +226,7 @@ export function SettingsPage() {
                 <label
                   key={rule.rule_id}
                   className="settings-field settings-field--checkbox"
-                  title={rule.description}
+                  title={t(rule.description)}
                 >
                   <input
                     type="checkbox"
@@ -205,7 +234,7 @@ export function SettingsPage() {
                     onChange={(event) => toggleStyleRule(rule.rule_id, event.currentTarget.checked)}
                   />
                   <span>
-                    {rule.title} <small className="settings-rule-id">{rule.rule_id}</small>
+                    {t(rule.title)} <small className="settings-rule-id">{rule.rule_id}</small>
                   </span>
                 </label>
               ))}
@@ -220,14 +249,15 @@ export function SettingsPage() {
                 flashSaved();
               }}
             />
-            <span>Строгий режим рекомендаций</span>
+            <span>{t('Строгий режим рекомендаций')}</span>
           </label>
           <p className="dialog__hint">
-            В строгом режиме рекомендации показываются как предупреждения: они заметнее, но
-            по-прежнему не влияют на поле «valid».
+            {t(
+              'В строгом режиме рекомендации показываются как предупреждения: они заметнее, но по-прежнему не влияют на поле «valid».',
+            )}{' '}
           </p>
           <label className="settings-field">
-            <span>«Ветка без условия» проверять по</span>
+            <span>{t('«Ветка без условия» проверять по')}</span>
             <Select
               value={branchCondition}
               onChange={(event) => {
@@ -237,22 +267,23 @@ export function SettingsPage() {
                 flashSaved();
               }}
             >
-              <option value="expression">Условию (conditionExpression)</option>
-              <option value="name">Названию потока</option>
+              <option value="expression">{t('Условию (conditionExpression)')}</option>
+              <option value="name">{t('Названию потока')}</option>
             </Select>
           </label>
           <p className="dialog__hint">
-            Поток по умолчанию не проверяется в обоих режимах. В режиме названия ветка считается
-            заполненной, даже если условие не задано.
+            {t(
+              'Поток по умолчанию не проверяется в обоих режимах. В режиме названия ветка считается заполненной, даже если условие не задано.',
+            )}{' '}
           </p>
         </div>
       </div>
 
       <div className="settings-card">
-        <h2 className="settings-card__title">Симуляция</h2>
+        <h2 className="settings-card__title">{t('Симуляция')}</h2>
 
         <div className="settings-section">
-          <h3 className="settings-section__title">Выбор ветки</h3>
+          <h3 className="settings-section__title">{t('Выбор ветки')}</h3>
           <label className="settings-field settings-field--checkbox">
             <input
               type="checkbox"
@@ -262,21 +293,21 @@ export function SettingsPage() {
                 flashSaved();
               }}
             />
-            <span>По умолчанию выбирать ветку вручную</span>
+            <span>{t('По умолчанию выбирать ветку вручную')}</span>
           </label>
           <p className="dialog__hint">
-            Чекбокс в панели симуляции включён по умолчанию: прогон останавливается на шлюзе до
-            вычисления условий, и вы сами выбираете поток. Параллельный шлюз проходит все ветки без
-            выбора.
+            {t(
+              'Чекбокс в панели симуляции включён по умолчанию: прогон останавливается на шлюзе до вычисления условий, и вы сами выбираете поток. Параллельный шлюз проходит все ветки без выбора.',
+            )}{' '}
           </p>
         </div>
       </div>
 
       <div className="settings-card">
-        <h2 className="settings-card__title">Редактор</h2>
+        <h2 className="settings-card__title">{t('Редактор')}</h2>
 
         <div className="settings-section">
-          <h3 className="settings-section__title">Поведение</h3>
+          <h3 className="settings-section__title">{t('Поведение')}</h3>
           <label className="settings-field settings-field--checkbox">
             <input
               type="checkbox"
@@ -286,10 +317,10 @@ export function SettingsPage() {
                 flashSaved();
               }}
             />
-            <span>Markdown-панель в документации элемента</span>
+            <span>{t('Markdown-панель в документации элемента')}</span>
           </label>
           <p className="dialog__hint">
-            Панель форматирования и предпросмотр в инспекторе. По умолчанию включена.
+            {t('Панель форматирования и предпросмотр в инспекторе. По умолчанию включена.')}{' '}
           </p>
           <label className="settings-field settings-field--checkbox">
             <input
@@ -300,14 +331,15 @@ export function SettingsPage() {
                 flashSaved();
               }}
             />
-            <span>Палитра смены типа сразу в ПКМ-меню</span>
+            <span>{t('Палитра смены типа сразу в ПКМ-меню')}</span>
           </label>
           <p className="dialog__hint">
-            Показывает палитру значков слева от ПКМ-меню сразу после правого клика по элементу. По
-            умолчанию включена.
+            {t(
+              'Показывает палитру значков слева от ПКМ-меню сразу после правого клика по элементу. По умолчанию включена.',
+            )}{' '}
           </p>
           <label className="settings-field">
-            <span>Левая кнопка на пустом холсте</span>
+            <span>{t('Левая кнопка на пустом холсте')}</span>
             <Select
               value={mouseMode}
               onChange={(event) => {
@@ -315,26 +347,27 @@ export function SettingsPage() {
                 flashSaved();
               }}
             >
-              <option value="select">Выделение рамкой</option>
-              <option value="pan">Перемещение холста</option>
+              <option value="select">{t('Выделение рамкой')}</option>
+              <option value="pan">{t('Перемещение холста')}</option>
             </Select>
           </label>
           <p className="dialog__hint">
-            По умолчанию — выделение рамкой. Средняя кнопка мыши всегда двигает холст.
+            {t('По умолчанию — выделение рамкой. Средняя кнопка мыши всегда двигает холст.')}{' '}
           </p>
         </div>
       </div>
 
       <div className="settings-card">
-        <h2 className="settings-card__title">Вид схемы</h2>
+        <h2 className="settings-card__title">{t('Вид схемы')}</h2>
         <p className="dialog__hint">
-          Значения по умолчанию для новых и неизменённых схем. В редакторе их можно переопределить
-          для конкретной диаграммы.
+          {t(
+            'Значения по умолчанию для новых и неизменённых схем. В редакторе их можно переопределить для конкретной диаграммы.',
+          )}{' '}
         </p>
         <div className="settings-section">
-          <h3 className="settings-section__title">Тема по умолчанию</h3>
+          <h3 className="settings-section__title">{t('Тема по умолчанию')}</h3>
           <label className="settings-field">
-            <span>Схемы без собственной темы открываются в теме</span>
+            <span>{t('Схемы без собственной темы открываются в теме')}</span>
             <Select
               value={defaultTheme}
               onChange={(event) => {
@@ -344,24 +377,24 @@ export function SettingsPage() {
                 flashSaved();
               }}
             >
-              <option value="mono">Чёрно-белая</option>
-              <option value="colored">Цветная</option>
+              <option value="mono">{t('Чёрно-белая')}</option>
+              <option value="colored">{t('Цветная')}</option>
             </Select>
           </label>
           <p className="dialog__hint">
-            Действует на схемы, где тема не задана явно; выбор в диалоге «Тема» важнее.
+            {t('Действует на схемы, где тема не задана явно; выбор в диалоге «Тема» важнее.')}{' '}
           </p>
         </div>
 
         <div className="settings-section">
-          <h3 className="settings-section__title">Размеры элементов</h3>
+          <h3 className="settings-section__title">{t('Размеры элементов')}</h3>
           <label className="settings-field settings-field--checkbox">
             <input
               type="checkbox"
               checked={resizeDefaults.tasks}
               onChange={(event) => changeResize({ tasks: event.target.checked })}
             />
-            <span>Задачи и подпроцессы тянутся за ручки</span>
+            <span>{t('Задачи и подпроцессы тянутся за ручки')}</span>
           </label>
           <label className="settings-field settings-field--checkbox">
             <input
@@ -369,7 +402,7 @@ export function SettingsPage() {
               checked={resizeDefaults.others}
               onChange={(event) => changeResize({ others: event.target.checked })}
             />
-            <span>Остальные элементы тянутся за ручки</span>
+            <span>{t('Остальные элементы тянутся за ручки')}</span>
           </label>
           <label className="settings-field settings-field--checkbox">
             <input
@@ -377,13 +410,13 @@ export function SettingsPage() {
               checked={resizeDefaults.compactBoundaryEvents}
               onChange={(event) => changeResize({ compactBoundaryEvents: event.target.checked })}
             />
-            <span>Компактные граничные события</span>
+            <span>{t('Компактные граничные события')}</span>
           </label>
         </div>
       </div>
 
       <div className="settings-card">
-        <h2 className="settings-card__title">Горячие клавиши</h2>
+        <h2 className="settings-card__title">{t('Горячие клавиши')}</h2>
         <ShortcutEditor
           shortcuts={shortcuts}
           onChange={(next) => {

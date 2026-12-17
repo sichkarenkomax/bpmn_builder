@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 
 import NavigatedViewer from 'bpmn-js/lib/NavigatedViewer';
+import { t } from '../lib/i18n';
 
 /**
  * Предпросмотр контрольной точки: показывает схему, но не трогает рабочую
@@ -46,7 +47,7 @@ export function VersionPreviewDialog({
       })
       .catch(() => {
         if (!cancelled) {
-          setViewerError('не удалось отобразить схему этой версии');
+          setViewerError(t('не удалось отобразить схему этой версии'));
         }
       });
 
@@ -75,21 +76,21 @@ export function VersionPreviewDialog({
         className="dialog dialog--preview"
         role="dialog"
         aria-modal="true"
-        aria-label="Предпросмотр версии"
+        aria-label={t('Предпросмотр версии')}
         onMouseDown={(event) => event.stopPropagation()}
       >
         <header className="dialog__header">
           <div className="version-preview__heading">
-            <h2 className="dialog__title">Предпросмотр версии</h2>
+            <h2 className="dialog__title">{t('Предпросмотр версии')}</h2>
             <p className="version-preview__label">{label}</p>
           </div>
           <button type="button" className="ghost-button" onClick={onClose}>
-            Закрыть
+            {t('Закрыть')}{' '}
           </button>
         </header>
 
         <div className="version-preview__body">
-          {loading ? <p className="dialog__hint">Загружаю версию…</p> : null}
+          {loading ? <p className="dialog__hint">{t('Загружаю версию…')}</p> : null}
           {failure ? <p className="dialog__error">{failure}</p> : null}
           {!loading && !failure ? (
             <div className="version-preview__canvas" ref={containerRef} />
@@ -98,11 +99,13 @@ export function VersionPreviewDialog({
 
         <footer className="dialog__footer version-preview__footer">
           <p className="dialog__hint">
-            Просмотр не меняет рабочую копию. Восстановление создаст новую версию в истории.
+            {t(
+              'Просмотр не меняет рабочую копию. Восстановление создаст новую версию в истории.',
+            )}{' '}
           </p>
           <div className="version-preview__actions">
             <button type="button" className="ghost-button" onClick={onClose}>
-              Назад
+              {t('Назад')}{' '}
             </button>
             <button
               type="button"
@@ -110,7 +113,7 @@ export function VersionPreviewDialog({
               disabled={loading || failure !== null || restoring}
               onClick={onRestore}
             >
-              {restoring ? 'Восстанавливаю…' : 'Восстановить эту версию'}
+              {restoring ? t('Восстанавливаю…') : t('Восстановить эту версию')}
             </button>
           </div>
         </footer>

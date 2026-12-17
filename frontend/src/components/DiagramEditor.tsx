@@ -267,6 +267,7 @@ import {
   type ModdleProperty,
   type SelectionLike,
 } from './editor/editor-types';
+import { t } from '../lib/i18n';
 
 export function DiagramEditor({
   diagramId,
@@ -415,16 +416,20 @@ export function DiagramEditor({
             : 'idle';
   const validationStatusLabel =
     validationState === 'checking'
-      ? 'Проверяется…'
+      ? t('Проверяется…')
       : validationState === 'stale'
-        ? 'Устарело'
+        ? t('Устарело')
         : validationState === 'error'
-          ? 'Ошибка проверки'
+          ? t('Ошибка проверки')
           : validationState === 'current'
-            ? 'Актуально'
-            : 'Не проверялось';
+            ? t('Актуально')
+            : t('Не проверялось');
   const validationSummaryTitle = validation
-    ? `Ошибки: ${validation.summary.errors}; предупреждения: ${validation.summary.warnings}; рекомендации: ${validation.summary.infos}`
+    ? t('Ошибки: {0}; предупреждения: {1}; рекомендации: {2}', {
+        0: validation.summary.errors,
+        1: validation.summary.warnings,
+        2: validation.summary.infos,
+      })
     : undefined;
   const [mouseMode, setMouseMode] = useState<CanvasMouseMode>(
     () => preferences.mouseMode ?? loadCanvasMouseMode(),
@@ -737,7 +742,7 @@ export function DiagramEditor({
     try {
       const result = await saveXmlForStorage(modeler, true);
       if (!result.xml) {
-        throw new Error('bpmn-js вернул пустой XML');
+        throw new Error(t('bpmn-js вернул пустой XML'));
       }
       let saved: { etag: string; version_id: string };
       try {
@@ -788,16 +793,16 @@ export function DiagramEditor({
     } catch (error) {
       const message =
         error instanceof DOMException && error.name === 'AbortError'
-          ? 'сохранение не уложилось в 20 секунд: проверьте сеть'
+          ? t('сохранение не уложилось в 20 секунд: проверьте сеть')
           : error instanceof ApiError && error.status === 409
-            ? 'диаграмму изменил кто-то другой: обновите страницу'
+            ? t('диаграмму изменил кто-то другой: обновите страницу')
             : error instanceof ApiError && error.status === 428
-              ? 'сервер требует подтвердить версию диаграммы: обновите страницу'
+              ? t('сервер требует подтвердить версию диаграммы: обновите страницу')
               : error instanceof Error
                 ? error.message
-                : 'не удалось сохранить';
+                : t('не удалось сохранить');
       setSave({ kind: 'error', message });
-      notify('error', `Сохранение не удалось: ${message}`);
+      notify('error', t('Сохранение не удалось: {0}', { 0: message }));
     } finally {
       window.clearTimeout(timeout);
       if (saveAbortRef.current === controller) {
@@ -825,11 +830,11 @@ export function DiagramEditor({
     setExportJob(null);
     setExportError(null);
     const stem = `bpmn-${diagramId.slice(0, 8)}`;
-    const done = (label: string) => notify('success', `Экспорт ${label} готов`);
+    const done = (label: string) => notify('success', t('Экспорт {0} готов', { 0: label }));
     try {
       const xmlResult = await saveXmlForStorage(modeler, true);
       if (!xmlResult.xml) {
-        throw new Error('bpmn-js вернул пустой XML');
+        throw new Error(t('bpmn-js вернул пустой XML'));
       }
       const xml = xmlResult.xml;
 
@@ -875,16 +880,16 @@ export function DiagramEditor({
         setExportProgress(current.progress);
       }
       if (current.status === 'failed') {
-        throw new Error(current.error || 'задание экспорта завершилось ошибкой');
+        throw new Error(current.error || t('задание экспорта завершилось ошибкой'));
       }
 
       const blob = await downloadExportJob(diagramId, current.id);
       downloadBlob(blob, `${stem}.${format}`);
       done(format.toUpperCase());
     } catch (error) {
-      const message = error instanceof Error ? error.message : 'не удалось экспортировать';
+      const message = error instanceof Error ? error.message : t('не удалось экспортировать');
       setExportError(message);
-      notify('error', `Экспорт не удался: ${message}`);
+      notify('error', t('Экспорт не удался: {0}', { 0: message }));
     } finally {
       setExportBusy(false);
       setExportProgress(0);
@@ -895,10 +900,10 @@ export function DiagramEditor({
     try {
       const blob = await downloadExportJob(diagramId, item.id);
       downloadBlob(blob, `bpmn-${diagramId.slice(0, 8)}.${item.format}`);
-      notify('success', `Экспорт ${item.format.toUpperCase()} скачан`);
+      notify('success', t('Экспорт {0} скачан', { 0: item.format.toUpperCase() }));
     } catch (error) {
-      const message = error instanceof Error ? error.message : 'не удалось скачать файл';
-      notify('error', `Скачивание не удалось: ${message}`);
+      const message = error instanceof Error ? error.message : t('не удалось скачать файл');
+      notify('error', t('Скачивание не удалось: {0}', { 0: message }));
     }
   };
 
@@ -936,7 +941,9 @@ export function DiagramEditor({
             etag: etagRef.current,
           }).then((outcome) => {
             if (outcome === 'failed') {
-              const message = 'не удалось сохранить локальный черновик — проверьте квоту браузера';
+              const message = t(
+                'не удалось сохранить локальный черновик — проверьте квоту браузера',
+              );
               setDraftWarning(message);
               notify('error', message);
             } else {
@@ -1103,7 +1110,7 @@ export function DiagramEditor({
             ? (detail as { detail?: { message?: string } }).detail
             : undefined;
         setSimulationError(
-          nested?.message ?? (error instanceof Error ? error.message : 'симуляция не удалась'),
+          nested?.message ?? (error instanceof Error ? error.message : t('симуляция не удалась')),
         );
       } finally {
         if (!controller.signal.aborted) {
@@ -1258,7 +1265,11 @@ export function DiagramEditor({
         const level = count / busiest >= 0.66 ? 3 : count / busiest >= 0.33 ? 2 : 1;
         overlays.add(nodeId, 'sim-heat', {
           position: { top: -10, right: -10 },
-          html: `<span class="sim-heat sim-heat--${level}" title="Прохождений: ${count}">${count}</span>`,
+          html: t('<span class="sim-heat sim-heat--{0}" title="Прохождений: {1}">{2}</span>', {
+            0: level,
+            1: count,
+            2: count,
+          }),
         });
       }
     }
@@ -1633,7 +1644,7 @@ export function DiagramEditor({
       } while (all.length < total);
       setMarkerComments(all);
     } catch {
-      setCommentsError('не удалось загрузить комментарии');
+      setCommentsError(t('не удалось загрузить комментарии'));
     }
   }, [commentSignal, diagramId]);
 
@@ -1661,7 +1672,7 @@ export function DiagramEditor({
         setCommentsTotal(page.total);
         setCommentsError(null);
       } catch {
-        setCommentsError('не удалось загрузить комментарии');
+        setCommentsError(t('не удалось загрузить комментарии'));
       }
     },
     [commentSignal, commentsOnlyMine, commentsStatus, currentUserId, diagramId],
@@ -1717,7 +1728,7 @@ export function DiagramEditor({
       setCommentsError(null);
       await Promise.all([loadThread(0, false), loadMarkerComments()]);
     } catch {
-      setCommentsError('комментарий не отправился');
+      setCommentsError(t('комментарий не отправился'));
     } finally {
       setCommentsBusy(false);
     }
@@ -1737,7 +1748,7 @@ export function DiagramEditor({
       setCommentsError(null);
       await Promise.all([loadThread(0, false), loadMarkerComments()]);
     } catch {
-      setCommentsError('не удалось изменить комментарий');
+      setCommentsError(t('не удалось изменить комментарий'));
     } finally {
       setCommentsBusy(false);
     }
@@ -1750,7 +1761,7 @@ export function DiagramEditor({
       setCommentsError(null);
       await Promise.all([loadThread(0, false), loadMarkerComments()]);
     } catch {
-      setCommentsError('не удалось удалить комментарий');
+      setCommentsError(t('не удалось удалить комментарий'));
     } finally {
       setCommentsBusy(false);
     }
@@ -1776,7 +1787,7 @@ export function DiagramEditor({
       setThreadSubscribed(result.subscribed);
       setCommentsError(null);
     } catch {
-      setCommentsError('не удалось изменить подписку на ветку');
+      setCommentsError(t('не удалось изменить подписку на ветку'));
     } finally {
       setCommentsBusy(false);
     }
@@ -2280,7 +2291,9 @@ export function DiagramEditor({
           if (unknownTypes.length > 0) {
             notify(
               'info',
-              `Неизвестные свои типы: ${unknownTypes.join(', ')}. Узлы сохранены как стандартные BPMN-элементы.`,
+              t('Неизвестные свои типы: {0}. Узлы сохранены как стандартные BPMN-элементы.', {
+                0: unknownTypes.join(', '),
+              }),
             );
           }
           setReady(true);
@@ -2303,7 +2316,9 @@ export function DiagramEditor({
       })
       .catch((reason: unknown) => {
         if (!disposed) {
-          setLoadError(reason instanceof Error ? reason.message : 'не удалось открыть диаграмму');
+          setLoadError(
+            reason instanceof Error ? reason.message : t('не удалось открыть диаграмму'),
+          );
         }
       });
 
@@ -2658,7 +2673,7 @@ export function DiagramEditor({
         .catch(() => {
           // Значки не должны мешать редактированию, если проверка недоступна.
           if (!controller.signal.aborted) {
-            setValidationError('Не удалось получить результаты проверки.');
+            setValidationError(t('Не удалось получить результаты проверки.'));
           }
         })
         .finally(() => {
@@ -2681,9 +2696,9 @@ export function DiagramEditor({
     try {
       const blob = await downloadValidationReport(diagramId);
       downloadBlob(blob, `bpmn-${diagramId.slice(0, 8)}-validation.docx`);
-      notify('success', 'Отчёт проверки готов');
+      notify('success', t('Отчёт проверки готов'));
     } catch {
-      setValidationError('Не удалось скачать отчёт проверки.');
+      setValidationError(t('Не удалось скачать отчёт проверки.'));
     } finally {
       setReportDownloading(false);
     }
@@ -2781,7 +2796,7 @@ export function DiagramEditor({
   const checkValidation = useCallback(() => {
     setProblemsOpen(true);
     if (save.kind !== 'saved') {
-      notify('info', 'Проверяется сохранённая версия. Сначала сохраните схему.');
+      notify('info', t('Проверяется сохранённая версия. Сначала сохраните схему.'));
       return;
     }
     setValidationNonce((value) => value + 1);
@@ -2817,7 +2832,7 @@ export function DiagramEditor({
       pin.type = 'button';
       pin.className = 'comment-pin';
       pin.textContent = String(thread.length);
-      pin.title = `${thread.length} комментариев — открыть обсуждение`;
+      pin.title = t('{0} комментариев — открыть обсуждение', { 0: thread.length });
       pin.dataset['commentElement'] = elementId;
       pin.addEventListener('click', (event) => {
         event.stopPropagation();
@@ -2861,8 +2876,8 @@ export function DiagramEditor({
       pin.target = '_blank';
       pin.rel = 'noreferrer noopener';
       pin.textContent = '↗';
-      pin.title = `Открыть ссылку: ${link}`;
-      pin.setAttribute('aria-label', `Открыть ссылку: ${link}`);
+      pin.title = t('Открыть ссылку: {0}', { 0: link });
+      pin.setAttribute('aria-label', t('Открыть ссылку: {0}', { 0: link }));
       pin.addEventListener('pointerdown', (event) => event.stopPropagation());
       pin.addEventListener('click', (event) => event.stopPropagation());
       overlays.add(element.id, LINK_OVERLAY_TYPE, {
@@ -3431,11 +3446,11 @@ export function DiagramEditor({
       const lockLabel =
         lockTargets.length > 1
           ? allLocked
-            ? `Открепить выбранные (${lockTargets.length})`
-            : `Закрепить выбранные (${lockTargets.length})`
+            ? t('Открепить выбранные ({0})', { 0: lockTargets.length })
+            : t('Закрепить выбранные ({0})', { 0: lockTargets.length })
           : allLocked
-            ? 'Открепить элемент'
-            : 'Закрепить элемент';
+            ? t('Открепить элемент')
+            : t('Закрепить элемент');
       const replaceProvider = modeler.get<ReplaceMenuProviderLike>('replaceMenuProvider', false);
       let replaceEntries: ReplaceEntry[] = [];
       try {
@@ -3455,13 +3470,13 @@ export function DiagramEditor({
       items = [
         {
           id: 'rename',
-          label: 'Переименовать',
+          label: t('Переименовать'),
           hint: hint('editLabel'),
           onSelect: () => modeler.get<DirectEditingLike>('directEditing').activate(target),
         },
         {
           id: 'properties',
-          label: 'Свойства элемента',
+          label: t('Свойства элемента'),
           onSelect: () => {
             selection.select([target]);
             setInspectorOpen(true);
@@ -3474,7 +3489,7 @@ export function DiagramEditor({
         },
         {
           id: 'comment',
-          label: 'Добавить комментарий',
+          label: t('Добавить комментарий'),
           icon: '💬',
           disabled: target.type === 'label',
           onSelect: () => {
@@ -3497,19 +3512,19 @@ export function DiagramEditor({
         { id: 'sep-1', label: '', separator: true },
         {
           id: 'duplicate',
-          label: 'Дублировать',
+          label: t('Дублировать'),
           hint: hint('duplicate'),
           onSelect: () => executeAction('duplicate'),
         },
         {
           id: 'copy',
-          label: 'Копировать',
+          label: t('Копировать'),
           hint: hint('copy'),
           onSelect: () => executeAction('copy'),
         },
         {
           id: 'paste',
-          label: 'Вставить',
+          label: t('Вставить'),
           hint: hint('paste'),
           disabled: !canPaste,
           onSelect: () => pasteAtPointer(),
@@ -3519,13 +3534,13 @@ export function DiagramEditor({
       if (!target.waypoints && isTaskShape(target.type)) {
         items.push({
           id: 'add-boundary-event',
-          label: 'Добавить граничное событие',
+          label: t('Добавить граничное событие'),
           icon: '◌',
           onSelect: () => {
             try {
               const replace = modeler.get<BpmnReplaceLike>('bpmnReplace', false);
               if (!replace) {
-                throw new Error('bpmnReplace недоступен');
+                throw new Error(t('bpmnReplace недоступен'));
               }
               const event = modeling.createShape(
                 { type: 'bpmn:IntermediateThrowEvent' },
@@ -3557,7 +3572,7 @@ export function DiagramEditor({
               }
               selection.select([boundary]);
             } catch {
-              notify('error', 'Не удалось создать граничное событие');
+              notify('error', t('Не удалось создать граничное событие'));
             }
           },
         });
@@ -3568,7 +3583,7 @@ export function DiagramEditor({
       if (replaceEntries.length > 0 && !typePaletteEnabled) {
         items.push({
           id: 'replace',
-          label: 'Сменить тип',
+          label: t('Сменить тип'),
           icon: '⟳',
           keepOpen: true,
           onSelect: () => {
@@ -3590,7 +3605,7 @@ export function DiagramEditor({
       if (isDirectedFlow && flowSource && flowTarget) {
         items.push({
           id: 'reverse-flow',
-          label: 'Изменить направление',
+          label: t('Изменить направление'),
           onSelect: () => modeling.reconnect(target, flowTarget, flowSource),
         });
         if (flowSource.type.endsWith('Gateway')) {
@@ -3599,7 +3614,7 @@ export function DiagramEditor({
             current === target.businessObject || current?.id === target.businessObject.id;
           items.push({
             id: 'default-flow',
-            label: isDefault ? 'Снять поток по умолчанию' : 'Сделать потоком по умолчанию',
+            label: isDefault ? t('Снять поток по умолчанию') : t('Сделать потоком по умолчанию'),
             icon: isDefault ? '★' : '☆',
             hint: hint('toggleDefaultFlow'),
             onSelect: () => applyPatch({ isDefaultFlow: !isDefault }),
@@ -3611,7 +3626,7 @@ export function DiagramEditor({
         items.push(
           {
             id: 'reset-formatting',
-            label: 'Сбросить форматирование',
+            label: t('Сбросить форматирование'),
             onSelect: () =>
               applyPatch({
                 fontFamily: '',
@@ -3630,7 +3645,7 @@ export function DiagramEditor({
           },
           {
             id: 'reset-size',
-            label: 'Сбросить размер',
+            label: t('Сбросить размер'),
             disabled: !defaultShapeSize(target),
             onSelect: () => {
               const size = defaultShapeSize(target);
@@ -3656,7 +3671,7 @@ export function DiagramEditor({
         const waypoints = target.waypoints as { x: number; y: number }[];
         items.push({
           id: 'connection-anchors',
-          label: 'Точки примыкания…',
+          label: t('Точки примыкания…'),
           onSelect: () =>
             setAnchorEditor({
               connection: target,
@@ -3671,27 +3686,27 @@ export function DiagramEditor({
           { id: 'sep-align', label: '', separator: true },
           {
             id: 'align-left',
-            label: 'Выровнять по левому краю',
+            label: t('Выровнять по левому краю'),
             onSelect: () => actions.trigger('alignElements', { type: 'left' }),
           },
           {
             id: 'align-center',
-            label: 'Выровнять по центру',
+            label: t('Выровнять по центру'),
             onSelect: () => actions.trigger('alignElements', { type: 'center' }),
           },
           {
             id: 'align-top',
-            label: 'Выровнять по верху',
+            label: t('Выровнять по верху'),
             onSelect: () => actions.trigger('alignElements', { type: 'top' }),
           },
           {
             id: 'distribute-x',
-            label: 'Распределить по горизонтали',
+            label: t('Распределить по горизонтали'),
             onSelect: () => actions.trigger('distributeElements', { type: 'horizontal' }),
           },
           {
             id: 'distribute-y',
-            label: 'Распределить по вертикали',
+            label: t('Распределить по вертикали'),
             onSelect: () => actions.trigger('distributeElements', { type: 'vertical' }),
           },
         );
@@ -3700,14 +3715,15 @@ export function DiagramEditor({
       if (isParticipant) {
         items.push({
           id: 'add-lane',
-          label: 'Добавить дорожку',
+          label: t('Добавить дорожку'),
           onSelect: () => {
             modeling.addLane(target, 'bottom');
           },
         });
         items.push({
           id: 'add-stage',
-          label: stageForPool(stages, target.id).length > 0 ? 'Добавить этап' : 'Включить этапы',
+          label:
+            stageForPool(stages, target.id).length > 0 ? t('Добавить этап') : t('Включить этапы'),
           onSelect: () => {
             if (stageForPool(stages, target.id).length > 0) {
               addStageToPool(target.id);
@@ -3720,7 +3736,7 @@ export function DiagramEditor({
       if (isLane) {
         items.push({
           id: 'remove-lane',
-          label: 'Удалить дорожку',
+          label: t('Удалить дорожку'),
           danger: true,
           onSelect: () => modeling.removeElements([target]),
         });
@@ -3728,12 +3744,13 @@ export function DiagramEditor({
       if (isSubProcess) {
         items.push({
           id: 'toggle-collapse',
-          label: target.di?.isExpanded === false ? 'Развернуть подпроцесс' : 'Свернуть подпроцесс',
+          label:
+            target.di?.isExpanded === false ? t('Развернуть подпроцесс') : t('Свернуть подпроцесс'),
           onSelect: () => modeling.toggleCollapse(target),
         });
         items.push({
           id: 'enter-subprocess',
-          label: 'Войти внутрь',
+          label: t('Войти внутрь'),
           onSelect: () => enterSubProcess(target),
         });
       }
@@ -3742,7 +3759,7 @@ export function DiagramEditor({
         { id: 'sep-2', label: '', separator: true },
         {
           id: 'delete',
-          label: 'Удалить',
+          label: t('Удалить'),
           hint: hint('delete'),
           danger: true,
           onSelect: () => executeAction('delete'),
@@ -3763,41 +3780,41 @@ export function DiagramEditor({
       items = [
         {
           id: 'paste',
-          label: 'Вставить',
+          label: t('Вставить'),
           hint: hint('paste'),
           disabled: !canPaste,
           onSelect: () => pasteAtPointer(),
         },
         {
           id: 'select-all',
-          label: 'Выделить всё',
+          label: t('Выделить всё'),
           hint: hint('selectAll'),
           onSelect: () => executeAction('selectAll'),
         },
         { id: 'sep-1', label: '', separator: true },
         {
           id: 'fit',
-          label: 'Вписать диаграмму',
+          label: t('Вписать диаграмму'),
           hint: hint('fit'),
           onSelect: () => executeAction('fit'),
         },
         {
           id: 'minimap',
-          label: minimapOpen ? 'Скрыть мини-карту' : 'Показать мини-карту',
+          label: minimapOpen ? t('Скрыть мини-карту') : t('Показать мини-карту'),
           hint: hint('toggleMinimap'),
           onSelect: () => executeAction('toggleMinimap'),
         },
         { id: 'sep-2', label: '', separator: true },
         {
           id: 'undo',
-          label: 'Отменить',
+          label: t('Отменить'),
           hint: hint('undo'),
           disabled: !canUndo,
           onSelect: () => executeAction('undo'),
         },
         {
           id: 'redo',
-          label: 'Повторить',
+          label: t('Повторить'),
           hint: hint('redo'),
           disabled: !canRedo,
           onSelect: () => executeAction('redo'),
@@ -3805,7 +3822,7 @@ export function DiagramEditor({
         { id: 'sep-3', label: '', separator: true },
         {
           id: 'shortcuts',
-          label: 'Настройки…',
+          label: t('Настройки…'),
           hint: hint('settings'),
           onSelect: () => onSettingsOpen(),
         },
@@ -3834,13 +3851,15 @@ export function DiagramEditor({
       if (unknownTypes.length > 0) {
         notify(
           'info',
-          `Неизвестные свои типы: ${unknownTypes.join(', ')}. Узлы сохранены как стандартные BPMN-элементы.`,
+          t('Неизвестные свои типы: {0}. Узлы сохранены как стандартные BPMN-элементы.', {
+            0: unknownTypes.join(', '),
+          }),
         );
       }
       scheduleLocalDraft();
       void persist();
     } catch (error) {
-      setLoadError(error instanceof Error ? error.message : 'черновик не открылся');
+      setLoadError(error instanceof Error ? error.message : t('черновик не открылся'));
     }
   };
 
@@ -3883,7 +3902,7 @@ export function DiagramEditor({
         );
       }
     } catch {
-      notify('error', 'Не удалось добавить заметку. Выберите элемент процесса и повторите.');
+      notify('error', t('Не удалось добавить заметку. Выберите элемент процесса и повторите.'));
       return;
     }
     modeler.get<CanvasLike>('canvas').scrollToElement(created, 80);
@@ -3891,7 +3910,7 @@ export function DiagramEditor({
     setInspectorOpen(true);
     notify(
       'info',
-      'Заметка добавлена. Введите текст в «Свойствах» — Markdown отформатируется на холсте.',
+      t('Заметка добавлена. Введите текст в «Свойствах» — Markdown отформатируется на холсте.'),
     );
   };
 
@@ -3956,7 +3975,7 @@ export function DiagramEditor({
     setSave({ kind: 'dirty' });
     scheduleLocalDraft();
     scheduleServerSave();
-    notify('success', `Участников хореографии: ${next.length}`);
+    notify('success', t('Участников хореографии: {0}', { 0: next.length }));
   };
 
   const saveCustomTypeSet = (next: CustomType[]) => {
@@ -3967,7 +3986,7 @@ export function DiagramEditor({
     // обновления у палитры нет — пересобираем её внутренним вызовом.
     modelerRef.current?.get<{ _rebuild?: () => void }>('palette')._rebuild?.();
     setRevision((value) => value + 1);
-    notify('success', `Своих типов в палитре: ${next.length}`);
+    notify('success', t('Своих типов в палитре: {0}', { 0: next.length }));
   };
 
   const presenceOthers = presence.participants.filter(
@@ -3978,17 +3997,21 @@ export function DiagramEditor({
     <div className="workspace">
       {headerActions
         ? createPortal(
-            <div className="page-head__save" role="group" aria-label="Сохранение">
+            <div className="page-head__save" role="group" aria-label={t('Сохранение')}>
               {save.kind === 'saved' ? (
-                <span className="app-topbar__saved" title="сохранено" aria-label="сохранено" />
+                <span
+                  className="app-topbar__saved"
+                  title={t('сохранено')}
+                  aria-label={t('сохранено')}
+                />
               ) : (
                 <SaveBadge state={save} />
               )}
               <button
                 type="button"
                 className="btn btn--ghost app-topbar__icon-button"
-                title={`Сохранить (${formatCombo(shortcuts.save)})`}
-                aria-label="Сохранить"
+                title={t('Сохранить ({0})', { 0: formatCombo(shortcuts.save) })}
+                aria-label={t('Сохранить')}
                 disabled={save.kind === 'saved' || save.kind === 'saving'}
                 onClick={() => executeAction('save')}
               >
@@ -3997,8 +4020,8 @@ export function DiagramEditor({
               <button
                 type="button"
                 className="btn btn--ghost app-topbar__icon-button"
-                title="Экспорт диаграммы"
-                aria-label="Экспорт"
+                title={t('Экспорт диаграммы')}
+                aria-label={t('Экспорт')}
                 onClick={() => {
                   setExportError(null);
                   setExportOpen(true);
@@ -4064,7 +4087,7 @@ export function DiagramEditor({
         {draft ? (
           <div className="draft-banner" role="status">
             <span>
-              Найден локальный черновик от{' '}
+              {t('Найден локальный черновик от')}{' '}
               {new Date(draft.savedAt).toLocaleTimeString('ru-RU', {
                 hour: '2-digit',
                 minute: '2-digit',
@@ -4072,10 +4095,10 @@ export function DiagramEditor({
               .
             </span>
             <button type="button" className="ghost-button" onClick={() => void restoreDraft()}>
-              Восстановить
+              {t('Восстановить')}{' '}
             </button>
             <button type="button" className="ghost-button" onClick={discardDraft}>
-              Отбросить
+              {t('Отбросить')}{' '}
             </button>
           </div>
         ) : null}
@@ -4095,11 +4118,11 @@ export function DiagramEditor({
             <button
               type="button"
               className="inspector-tab"
-              title="Открыть свойства"
-              aria-label="Открыть свойства"
+              title={t('Открыть свойства')}
+              aria-label={t('Открыть свойства')}
               onClick={() => setInspectorOpen(true)}
             >
-              Свойства
+              {t('Свойства')}{' '}
             </button>
           ) : null}
           {presence.cursors.map((cursor) => {
@@ -4153,7 +4176,9 @@ export function DiagramEditor({
             />
           ) : null}
           {loadError ? <p className="canvas__overlay canvas__overlay--error">{loadError}</p> : null}
-          {!ready && !loadError ? <p className="canvas__overlay">открываю диаграмму…</p> : null}
+          {!ready && !loadError ? (
+            <p className="canvas__overlay">{t('открываю диаграмму…')}</p>
+          ) : null}
           <div className="canvas-panels">
             {problemsOpen ? (
               <ProblemsPanel
@@ -4448,7 +4473,7 @@ export function DiagramEditor({
             resizeOthers: resizeSettings.others,
             compactBoundaryEvents: resizeSettings.compactBoundaryEvents,
           });
-          notify('success', 'Значения сохранены для новых схем');
+          notify('success', t('Значения сохранены для новых схем'));
         }}
         hasOverrides={Object.keys(preferences).length > 0}
         onResetOverrides={resetPreferences}

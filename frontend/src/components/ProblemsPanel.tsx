@@ -7,14 +7,15 @@ import {
   type ValidationReport,
   type ValidationRuleInfo,
 } from '../lib/api';
+import { t } from '../lib/i18n';
 
 const SEVERITIES = ['error', 'warning', 'info'] as const;
 type Severity = (typeof SEVERITIES)[number];
 
 const SEVERITY_LABEL: Record<Severity, string> = {
-  error: 'Ошибки',
-  warning: 'Предупреждения',
-  info: 'Рекомендации',
+  error: t('Ошибки'),
+  warning: t('Предупреждения'),
+  info: t('Рекомендации'),
 };
 
 /** Панель результатов проверки схемы (2.3.2–2.3.3). */
@@ -101,11 +102,11 @@ export function ProblemsPanel({
       ref={drag.panelRef}
       className="comments-panel problems-panel"
       style={drag.panelStyle}
-      aria-label="Проблемы"
+      aria-label={t('Проблемы')}
     >
       <header className="comments-panel__header" {...drag.handleProps}>
         <div>
-          <h2 className="comments-panel__title">Проблемы</h2>
+          <h2 className="comments-panel__title">{t('Проблемы')}</h2>
           <p
             className="comments-panel__element"
             role="status"
@@ -113,8 +114,11 @@ export function ProblemsPanel({
             aria-atomic="true"
           >
             {report
-              ? `${report.findings.length} находок · ${report.duration_ms.toFixed(1)} мс`
-              : 'проверка схемы'}
+              ? t('{0} находок · {1} мс', {
+                  0: report.findings.length,
+                  1: report.duration_ms.toFixed(1),
+                })
+              : t('проверка схемы')}
           </p>
         </div>
         <div className="problems-panel__actions">
@@ -122,25 +126,25 @@ export function ProblemsPanel({
             type="button"
             className="ghost-button ghost-button--small ghost-button--primary"
             disabled={busy}
-            title="Проверить сохранённую версию схемы"
+            title={t('Проверить сохранённую версию схемы')}
             onClick={onCheck}
           >
-            {busy ? 'Проверяем…' : 'Проверить'}
+            {busy ? t('Проверяем…') : t('Проверить')}
           </button>
           <button
             type="button"
             className="ghost-button ghost-button--small"
             disabled={!report || downloading}
-            title="Скачать отчёт проверки в DOCX"
+            title={t('Скачать отчёт проверки в DOCX')}
             onClick={onDownload}
           >
-            {downloading ? 'Отчёт…' : 'DOCX'}
+            {downloading ? t('Отчёт…') : 'DOCX'}
           </button>
           <button
             type="button"
             className="ghost-button ghost-button--small"
-            title="Закрыть"
-            aria-label="Закрыть"
+            title={t('Закрыть')}
+            aria-label={t('Закрыть')}
             onClick={onClose}
           >
             <span aria-hidden="true">×</span>
@@ -150,7 +154,7 @@ export function ProblemsPanel({
 
       {report?.config_errors?.length ? (
         <div className="problems-panel__config" role="status">
-          <strong>Конфиг правил</strong>
+          <strong>{t('Конфиг правил')}</strong>
           <ul>
             {report.config_errors.map((message) => (
               <li key={message}>{message}</li>
@@ -160,10 +164,11 @@ export function ProblemsPanel({
       ) : null}
 
       <p className="problems-panel__summary">
-        Ошибки: {counts.errors} · Предупреждения: {counts.warnings} · Рекомендации: {counts.infos}
+        {t('Ошибки:')} {counts.errors} {t('· Предупреждения:')} {counts.warnings}{' '}
+        {t('· Рекомендации:')} {counts.infos}
       </p>
 
-      <div className="problems-panel__filters" aria-label="Фильтр по важности">
+      <div className="problems-panel__filters" aria-label={t('Фильтр по важности')}>
         {SEVERITIES.map((severity) => {
           const count =
             severity === 'error'
@@ -195,21 +200,21 @@ export function ProblemsPanel({
 
       {stale ? (
         <p className="comments-panel__hint">
-          Есть несохранённые правки. Сохраните схему, чтобы проверить актуальную версию.
+          {t('Есть несохранённые правки. Сохраните схему, чтобы проверить актуальную версию.')}{' '}
         </p>
       ) : null}
       {busy ? (
         <p className="comments-panel__hint" role="status" aria-live="polite">
-          Проверяется…
+          {t('Проверяется…')}{' '}
         </p>
       ) : null}
       {error ? <p className="comments-panel__error">{error}</p> : null}
 
       {report && report.findings.length === 0 ? (
-        <p className="comments-panel__hint">Проблем не найдено.</p>
+        <p className="comments-panel__hint">{t('Проблем не найдено.')}</p>
       ) : null}
       {report && report.findings.length > 0 && visibleCount === 0 ? (
-        <p className="comments-panel__hint">Нет находок с выбранными фильтрами.</p>
+        <p className="comments-panel__hint">{t('Нет находок с выбранными фильтрами.')}</p>
       ) : null}
 
       {report && report.findings.length > 0 ? (
@@ -254,14 +259,18 @@ export function ProblemsPanel({
                             type="button"
                             className={current ? 'problem problem--highlighted' : 'problem'}
                             disabled={!finding.element_id}
-                            title={element ? `Перейти к ${element}` : 'Ошибка уровня схемы'}
+                            title={
+                              element
+                                ? t('Перейти к {0}', { 0: element })
+                                : t('Ошибка уровня схемы')
+                            }
                             onClick={() => onSelect(finding)}
                           >
                             <span className="problem__message">{finding.message}</span>
                             <span className="problem__meta">
                               <code>{finding.rule_id}</code>
-                              {ruleInfo ? <span>{ruleInfo.title}</span> : null}
-                              {element ? <span>{element}</span> : <span>схема</span>}
+                              {ruleInfo ? <span>{t(ruleInfo.title)}</span> : null}
+                              {element ? <span>{element}</span> : <span>{t('схема')}</span>}
                             </span>
                             {finding.hint ? (
                               <span className="problem__hint">{finding.hint}</span>
@@ -269,8 +278,8 @@ export function ProblemsPanel({
                           </button>
                           {ruleInfo ? (
                             <details className="problem__rule">
-                              <summary>Описание правила</summary>
-                              <p>{ruleInfo.description}</p>
+                              <summary>{t('Описание правила')}</summary>
+                              <p>{t(ruleInfo.description)}</p>
                             </details>
                           ) : null}
                         </li>
@@ -288,7 +297,7 @@ export function ProblemsPanel({
         <span
           className="comments-panel__resize"
           aria-hidden="true"
-          title="Изменить размер"
+          title={t('Изменить размер')}
           {...drag.resizeHandleProps}
         />
       )}

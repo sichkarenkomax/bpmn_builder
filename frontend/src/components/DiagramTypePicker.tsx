@@ -5,6 +5,7 @@ import { createDiagram, fetchNotations, type NotationInfo } from '../lib/api';
 import { SelectMenu } from './SelectMenu';
 import { buildNewDiagram, DIAGRAM_KINDS, type DiagramKind } from '../lib/diagram-types';
 import { withPortalDefaults } from '../lib/portal-defaults';
+import { t } from '../lib/i18n';
 
 const FALLBACK: NotationInfo[] = DIAGRAM_KINDS.map((kind) => ({
   name: kind.id,
@@ -49,7 +50,7 @@ export function DiagramTypePicker({ compact = false }: { compact?: boolean }) {
     setBusy(true);
     setError(null);
     try {
-      const title = selected?.title || 'Новая схема';
+      const title = t(selected?.title || 'Новая схема');
       // Встроенные нотации собираются локально, чтобы создание работало даже
       // со старым backend; модульные — силами реестра на сервере.
       const local = selected?.builtin
@@ -63,7 +64,7 @@ export function DiagramTypePicker({ compact = false }: { compact?: boolean }) {
       );
       navigate(`/d/${diagram.id}`);
     } catch (reason) {
-      setError(reason instanceof Error ? reason.message : 'не удалось создать диаграмму');
+      setError(reason instanceof Error ? reason.message : t('не удалось создать диаграмму'));
     } finally {
       setBusy(false);
     }
@@ -76,12 +77,12 @@ export function DiagramTypePicker({ compact = false }: { compact?: boolean }) {
       }
     >
       <div className="diagram-type-picker__field">
-        <span className="diagram-type-picker__label">Тип схемы</span>
+        <span className="diagram-type-picker__label">{t('Тип схемы')}</span>
         <SelectMenu
-          ariaLabel="Тип схемы"
+          ariaLabel={t('Тип схемы')}
           className="diagram-type-picker__select"
           value={notation}
-          options={notations.map((item) => ({ value: item.name, label: item.title }))}
+          options={notations.map((item) => ({ value: item.name, label: t(item.title) }))}
           onChange={setNotation}
         />
       </div>
@@ -91,9 +92,9 @@ export function DiagramTypePicker({ compact = false }: { compact?: boolean }) {
         onClick={() => void create()}
         disabled={busy}
       >
-        {busy ? 'Создаю…' : 'Создать'}
+        {busy ? t('Создаю…') : t('Создать')}
       </button>
-      {!compact ? <span className="page__subtitle">{selected?.description}</span> : null}
+      {!compact ? <span className="page__subtitle">{t(selected?.description ?? '')}</span> : null}
       {error ? <p className="canvas__overlay--error">{error}</p> : null}
     </div>
   );

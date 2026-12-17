@@ -1,6 +1,7 @@
 /** Вид библиотеки схем: плитка/таблица, сортировка и поиск (1.8.2). */
 
 import type { DiagramSummary, FolderSummary } from './api';
+import { t } from './i18n';
 
 export type LibraryView = 'grid' | 'table';
 export type LibrarySort = 'updated' | 'title' | 'created';
@@ -14,9 +15,9 @@ export const DEFAULT_LIBRARY_PREFS: LibraryPrefs = { view: 'grid', sort: 'update
 export const LIBRARY_PREFS_KEY = 'bpmn-studio.library-view';
 
 export const LIBRARY_SORT_LABELS: Record<LibrarySort, string> = {
-  updated: 'По дате изменения',
-  title: 'По названию',
-  created: 'По дате создания',
+  updated: t('По дате изменения'),
+  title: t('По названию'),
+  created: t('По дате создания'),
 };
 
 function isView(value: unknown): value is LibraryView {

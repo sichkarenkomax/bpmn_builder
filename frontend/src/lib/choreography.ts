@@ -1,4 +1,4 @@
-// Хореография в bpmn-js: библиотека не умеет рисовать `bpmn:Choreography` как
+import { t } from './i18n'; // Хореография в bpmn-js: библиотека не умеет рисовать `bpmn:Choreography` как
 // корень плоскости, поэтому перед импортом документ переводится в обычный
 // процесс с маркерами `bs:choreo`, а при сохранении собирается обратно в
 // настоящий `bpmn:choreography` с участниками и message flow.
@@ -505,7 +505,7 @@ function convertActivityBack(doc: Document, source: Element, state: SerializeSta
             id: flowId,
             sourceRef: initiator,
             targetRef: receiver,
-            ...(index === 0 ? {} : { name: 'Ответ' }),
+            ...(index === 0 ? {} : { name: t('Ответ') }),
           });
         }
       }
@@ -635,7 +635,7 @@ function choreographyParticipantsFrom(choreography: Element): ChoreographyPartic
     .filter((child) => child.localName === 'participant')
     .map((child) => ({
       id: child.getAttribute('id') || 'Participant_1',
-      name: child.getAttribute('name') || child.getAttribute('id') || 'Участник',
+      name: child.getAttribute('name') || child.getAttribute('id') || t('Участник'),
     }));
 }
 

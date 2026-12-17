@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 
 import type { ChoreographyParticipant } from '../lib/choreography';
+import { t } from '../lib/i18n';
 
 /**
  * Переименование участника прямо с холста: двойной клик по дорожке открывает
@@ -58,25 +59,25 @@ export function ChoreographyParticipantNameDialog({
         className="dialog"
         role="dialog"
         aria-modal="true"
-        aria-label="Название участника"
+        aria-label={t('Название участника')}
         onMouseDown={(event) => event.stopPropagation()}
       >
         <header className="dialog__header">
-          <h2 className="dialog__title">Название участника</h2>
+          <h2 className="dialog__title">{t('Название участника')}</h2>
           <button type="button" className="ghost-button" onClick={onClose}>
-            Закрыть
+            {t('Закрыть')}{' '}
           </button>
         </header>
 
         <p className="dialog__hint">
-          Имя общее для документа: оно изменится на всех дорожках и в списке участников.
+          {t('Имя общее для документа: оно изменится на всех дорожках и в списке участников.')}{' '}
         </p>
 
         <label className="settings-field">
-          <span>Имя</span>
+          <span>{t('Имя')}</span>
           <input
             ref={inputRef}
-            aria-label="Имя участника"
+            aria-label={t('Имя участника')}
             value={name}
             maxLength={80}
             onChange={(event) => setName(event.target.value)}
@@ -91,7 +92,7 @@ export function ChoreographyParticipantNameDialog({
 
         <footer className="dialog__footer">
           <button type="button" className="ghost-button" onClick={onClose}>
-            Отмена
+            {t('Отмена')}{' '}
           </button>
           <button
             type="button"
@@ -99,7 +100,7 @@ export function ChoreographyParticipantNameDialog({
             disabled={!name.trim()}
             onClick={save}
           >
-            Сохранить имя
+            {t('Сохранить имя')}{' '}
           </button>
         </footer>
       </section>

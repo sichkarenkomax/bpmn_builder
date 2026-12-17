@@ -11,6 +11,7 @@
 import { fetchUserPreferences, saveUserPreferences } from './api';
 import { getStoredUser, getToken } from './auth';
 import { AUTOSAVE_STORAGE_KEY } from './autosave';
+import { isLocale, LOCALE_STORAGE_KEY, setLocale } from './i18n';
 import { CUSTOM_TYPES_STORAGE_KEY } from './custom-types';
 import { LIBRARY_PREFS_KEY } from './library-view';
 import { MARKDOWN_TOOLBAR_STORAGE_KEY } from './markdown-settings';
@@ -36,6 +37,7 @@ const PREFERENCES_OWNER_KEY = 'bpmn-studio.preferences-owner';
 
 /** Ключи, которые принадлежат человеку, а не схеме или команде. */
 export const PREFERENCE_KEYS: readonly string[] = [
+  LOCALE_STORAGE_KEY,
   THEME_STORAGE_KEY,
   LIBRARY_PREFS_KEY,
   SHORTCUTS_STORAGE_KEY,
@@ -106,6 +108,12 @@ export function applyPreferences(
       // Квота или запрет записи: остальные ключи всё равно пробуем.
     }
   }
+  if (applied.includes(LOCALE_STORAGE_KEY)) {
+    const locale = store.getItem(LOCALE_STORAGE_KEY);
+    if (isLocale(locale)) {
+      setLocale(locale);
+    }
+  }
   if (applied.includes(THEME_STORAGE_KEY)) {
     const theme = store.getItem(THEME_STORAGE_KEY);
     if (isTheme(theme) && typeof document !== 'undefined') {
@@ -171,4 +179,15 @@ export function cancelPreferenceSync(): void {
     window.clearTimeout(pushTimer);
     pushTimer = null;
   }
+}
+
+/** Немедленная отправка снимка: нужна перед перезагрузкой после смены языка. */
+export async function flushPreferencesToAccount(): Promise<void> {
+  if (!getToken()) {
+    return;
+  }
+  cancelPreferenceSync();
+  await saveUserPreferences(collectPreferences()).catch(() => {
+    // Локальный язык уже сохранён; сервер догонит при следующем изменении.
+  });
 }

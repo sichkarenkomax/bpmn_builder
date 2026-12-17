@@ -9,6 +9,7 @@ import { ShareDialog } from '../components/ShareDialog';
 import { useDiagram } from '../hooks/useDiagram';
 import { diagramTypeLabel, updateDiagram, type DiagramSummary } from '../lib/api';
 import { getStoredUser } from '../lib/auth';
+import { t } from '../lib/i18n';
 
 type DiagramStatus = 'draft' | 'approved' | 'archived';
 
@@ -21,9 +22,9 @@ type MetaDraft = {
 };
 
 const STATUS_LABELS: Record<string, string> = {
-  draft: 'черновик',
-  approved: 'утверждена',
-  archived: 'в архиве',
+  draft: t('черновик'),
+  approved: t('утверждена'),
+  archived: t('в архиве'),
 };
 
 function normalizeStatus(value: string): DiagramStatus {
@@ -89,8 +90,8 @@ function DiagramHeader({
           <button
             type="button"
             className="btn btn--ghost app-topbar__icon-button"
-            title="Публичные ссылки"
-            aria-label="Публичные ссылки"
+            title={t('Публичные ссылки')}
+            aria-label={t('Публичные ссылки')}
             onClick={onShare}
           >
             <span aria-hidden="true">↗</span>
@@ -99,8 +100,8 @@ function DiagramHeader({
         <button
           type="button"
           className="btn btn--ghost app-topbar__icon-button"
-          title="Настройки схемы"
-          aria-label="Настройки схемы"
+          title={t('Настройки схемы')}
+          aria-label={t('Настройки схемы')}
           onClick={onOpenSettings}
         >
           <span aria-hidden="true">⚙</span>
@@ -108,8 +109,8 @@ function DiagramHeader({
         <Link
           className="btn btn--ghost app-topbar__icon-button"
           to="/"
-          title="К списку"
-          aria-label="К списку"
+          title={t('К списку')}
+          aria-label={t('К списку')}
         >
           <span aria-hidden="true">←</span>
         </Link>
@@ -150,7 +151,7 @@ function DiagramWorkspace({ meta, xml }: { meta: DiagramSummary; xml: string }) 
   const save = async () => {
     const nextTitle = draft.title.trim();
     if (!nextTitle) {
-      setError('название не может быть пустым');
+      setError(t('название не может быть пустым'));
       return;
     }
     const parseLimit = (
@@ -165,16 +166,16 @@ function DiagramWorkspace({ meta, xml }: { meta: DiagramSummary; xml: string }) 
       }
       const number = Number(value);
       if (!Number.isInteger(number) || number < min || number > max) {
-        setError(`${label}: целое число от ${min} до ${max}`);
+        setError(t('{0}: целое число от {1} до {2}', { 0: label, 1: min, 2: max }));
         return undefined;
       }
       return number;
     };
-    const retentionDays = parseLimit(draft.versionRetentionDays, 1, 3650, 'срок хранения');
+    const retentionDays = parseLimit(draft.versionRetentionDays, 1, 3650, t('срок хранения'));
     if (retentionDays === undefined) {
       return;
     }
-    const versionLimit = parseLimit(draft.versionLimit, 1, 10_000, 'лимит версий');
+    const versionLimit = parseLimit(draft.versionLimit, 1, 10_000, t('лимит версий'));
     if (versionLimit === undefined) {
       return;
     }
@@ -191,7 +192,7 @@ function DiagramWorkspace({ meta, xml }: { meta: DiagramSummary; xml: string }) 
       setDraft(draftFromMeta(updated));
       setSettingsOpen(false);
     } catch {
-      setError('не удалось сохранить настройки');
+      setError(t('не удалось сохранить настройки'));
     } finally {
       setSaving(false);
     }
@@ -263,15 +264,16 @@ export function DiagramPage() {
     return (
       <section className="page page--centered">
         <div className="empty-state">
-          <span className="page-head__eyebrow">Новая диаграмма</span>
-          <h1 className="page-head__title">Что моделируем?</h1>
+          <span className="page-head__eyebrow">{t('Новая диаграмма')}</span>
+          <h1 className="page-head__title">{t('Что моделируем?')}</h1>
           <p className="empty-state__text">
-            Процесс описывает последовательность работ, хореография — обмен сообщениями между
-            участниками.
+            {t(
+              'Процесс описывает последовательность работ, хореография — обмен сообщениями между участниками.',
+            )}{' '}
           </p>
           <DiagramTypePicker />
           <Link className="btn btn--ghost" to="/">
-            К списку
+            {t('К списку')}{' '}
           </Link>
         </div>
       </section>
@@ -281,7 +283,7 @@ export function DiagramPage() {
   if (loadable.state === 'loading') {
     return (
       <section className="page page--centered">
-        <p className="empty-state__text">Загружаю диаграмму…</p>
+        <p className="empty-state__text">{t('Загружаю диаграмму…')}</p>
       </section>
     );
   }
@@ -290,15 +292,15 @@ export function DiagramPage() {
     return (
       <section className="page page--centered">
         <div className="empty-state">
-          <span className="page-head__eyebrow">Диаграмма</span>
+          <span className="page-head__eyebrow">{t('Диаграмма')}</span>
           <h1 className="page-head__title">
-            {loadable.state === 'missing' ? 'Диаграмма не найдена' : 'Не удалось загрузить'}
+            {loadable.state === 'missing' ? t('Диаграмма не найдена') : t('Не удалось загрузить')}
           </h1>
           {loadable.state === 'error' ? (
             <p className="empty-state__text">{loadable.message}</p>
           ) : null}
           <Link className="btn btn--primary" to="/">
-            К списку
+            {t('К списку')}{' '}
           </Link>
         </div>
       </section>

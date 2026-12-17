@@ -22,27 +22,28 @@ import {
   type SecuritySettings,
 } from '../lib/api';
 import { getStoredUser } from '../lib/auth';
+import { t } from '../lib/i18n';
 
 type Tab = 'security' | 'users' | 'groups' | 'audit';
 type Role = 'viewer' | 'commenter' | 'editor';
 
 const ROLE_LABELS: Record<string, string> = {
-  viewer: 'Чтение',
-  commenter: 'Комментарии',
-  editor: 'Изменение',
-  owner: 'Владелец',
+  viewer: t('Чтение'),
+  commenter: t('Комментарии'),
+  editor: t('Изменение'),
+  owner: t('Владелец'),
 };
 
 function formatBytes(value: number): string {
   if (value >= 1024 * 1024) {
-    return `${(value / (1024 * 1024)).toFixed(1)} МиБ`;
+    return t('{0} МиБ', { 0: (value / (1024 * 1024)).toFixed(1) });
   }
-  return `${Math.round(value / 1024)} КиБ`;
+  return t('{0} КиБ', { 0: Math.round(value / 1024) });
 }
 
 const AUDIT_LABELS: Record<string, string> = {
-  'diagram.owner_transfer': 'Передача владения',
-  'diagram.group_access_bulk': 'Массовые права группы',
+  'diagram.owner_transfer': t('Передача владения'),
+  'diagram.group_access_bulk': t('Массовые права группы'),
 };
 
 function auditDetails(event: AuditEvent): string {
@@ -55,7 +56,10 @@ function auditDetails(event: AuditEvent): string {
   if (event.action === 'diagram.group_access_bulk') {
     const role = details['role'];
     const count = String(details['diagram_count'] ?? 0);
-    return `${role === null ? 'отзыв' : `роль: ${ROLE_LABELS[String(role)] ?? role}`}; схем: ${count}`;
+    return t('{0}; схем: {1}', {
+      0: role === null ? 'отзыв' : `роль: ${ROLE_LABELS[String(role)] ?? role}`,
+      1: count,
+    });
   }
   return JSON.stringify(details);
 }
@@ -75,7 +79,7 @@ function AuditTab() {
       })
       .catch(() => {
         if (!controller.signal.aborted) {
-          setError('не удалось загрузить журнал аудита');
+          setError(t('не удалось загрузить журнал аудита'));
         }
       })
       .finally(() => {
@@ -90,16 +94,17 @@ function AuditTab() {
     return <p className="dialog__error">{error}</p>;
   }
   if (loading) {
-    return <p className="empty-state__text">Загружаю журнал…</p>;
+    return <p className="empty-state__text">{t('Загружаю журнал…')}</p>;
   }
 
   return (
     <div className="admin-grid">
       <section className="admin-card">
-        <h2 className="settings-card__title">Журнал аудита</h2>
+        <h2 className="settings-card__title">{t('Журнал аудита')}</h2>
         <p className="dialog__hint">
-          Передача владения схемой и массовая выдача прав группам. Имена сохраняются снимком:
-          удаление учётной записи не стирает историю.
+          {t(
+            'Передача владения схемой и массовая выдача прав группам. Имена сохраняются снимком: удаление учётной записи не стирает историю.',
+          )}{' '}
         </p>
         <ul className="admin-list audit-list">
           {events.map((event) => (
@@ -110,13 +115,13 @@ function AuditTab() {
                   {event.subject_name ?? event.subject_id.slice(0, 8)} · {auditDetails(event)}
                 </small>
                 <small>
-                  {event.actor_name ?? 'неизвестный'} ·{' '}
+                  {event.actor_name ?? t('неизвестный')} ·{' '}
                   {new Date(event.created_at).toLocaleString('ru-RU')}
                 </small>
               </span>
             </li>
           ))}
-          {events.length === 0 ? <li className="dialog__hint">Событий пока нет.</li> : null}
+          {events.length === 0 ? <li className="dialog__hint">{t('Событий пока нет.')}</li> : null}
         </ul>
       </section>
     </div>
@@ -142,7 +147,7 @@ function SecurityTab() {
       })
       .catch(() => {
         if (!controller.signal.aborted) {
-          setError('не удалось загрузить настройки безопасности');
+          setError(t('не удалось загрузить настройки безопасности'));
         }
       });
     return () => controller.abort();
@@ -152,7 +157,7 @@ function SecurityTab() {
     return <p className="dialog__error">{error}</p>;
   }
   if (!draft) {
-    return <p className="empty-state__text">Загружаю политику…</p>;
+    return <p className="empty-state__text">{t('Загружаю политику…')}</p>;
   }
 
   const patch = (next: Partial<SecuritySettings>) => {
@@ -182,7 +187,7 @@ function SecurityTab() {
       setHosts(updated.markdown_image_hosts.join(', '));
       setSaved(true);
     } catch {
-      setError('не удалось сохранить: проверьте числа и хосты картинок');
+      setError(t('не удалось сохранить: проверьте числа и хосты картинок'));
     } finally {
       setBusy(false);
     }
@@ -191,17 +196,17 @@ function SecurityTab() {
   return (
     <div className="admin-grid">
       <section className="admin-card">
-        <h2 className="settings-card__title">Лимиты запросов</h2>
+        <h2 className="settings-card__title">{t('Лимиты запросов')}</h2>
         <label className="settings-field settings-field--checkbox">
           <input
             type="checkbox"
             checked={draft.rate_limit_enabled}
             onChange={(event) => patch({ rate_limit_enabled: event.target.checked })}
           />
-          <span>Ограничение включено</span>
+          <span>{t('Ограничение включено')}</span>
         </label>
         <label className="settings-field">
-          <span>Чтение, запросов в минуту</span>
+          <span>{t('Чтение, запросов в минуту')}</span>
           <input
             type="number"
             min={1}
@@ -211,7 +216,7 @@ function SecurityTab() {
           />
         </label>
         <label className="settings-field">
-          <span>Запись, запросов в минуту</span>
+          <span>{t('Запись, запросов в минуту')}</span>
           <input
             type="number"
             min={1}
@@ -221,7 +226,7 @@ function SecurityTab() {
           />
         </label>
         <label className="settings-field">
-          <span>Таймаут запроса, секунд</span>
+          <span>{t('Таймаут запроса, секунд')}</span>
           <input
             type="number"
             min={1}
@@ -232,7 +237,7 @@ function SecurityTab() {
           />
         </label>
         <label className="settings-field">
-          <span>Лимит тела, байт</span>
+          <span>{t('Лимит тела, байт')}</span>
           <input
             type="number"
             min={1024}
@@ -241,20 +246,20 @@ function SecurityTab() {
             onChange={(event) => patch({ max_request_body_bytes: Number(event.target.value) })}
           />
           <small className="dialog__hint">
-            Сейчас: {formatBytes(draft.max_request_body_bytes)}
+            {t('Сейчас:')} {formatBytes(draft.max_request_body_bytes)}
           </small>
         </label>
       </section>
 
       <section className="admin-card">
-        <h2 className="settings-card__title">Заголовки и картинки</h2>
+        <h2 className="settings-card__title">{t('Заголовки и картинки')}</h2>
         <label className="settings-field settings-field--checkbox">
           <input
             type="checkbox"
             checked={draft.hsts_enabled}
             onChange={(event) => patch({ hsts_enabled: event.target.checked })}
           />
-          <span>HSTS (только для HTTPS)</span>
+          <span>{t('HSTS (только для HTTPS)')}</span>
         </label>
         <label className="settings-field">
           <span>Content-Security-Policy</span>
@@ -265,7 +270,7 @@ function SecurityTab() {
           />
         </label>
         <label className="settings-field">
-          <span>Хосты картинок Markdown через запятую</span>
+          <span>{t('Хосты картинок Markdown через запятую')}</span>
           <input
             value={hosts}
             placeholder="images.example.com"
@@ -276,8 +281,9 @@ function SecurityTab() {
           />
         </label>
         <p className="dialog__hint">
-          Свой origin и data:image разрешены всегда. Список применяется в предпросмотре Markdown
-          после сохранения.
+          {t(
+            'Свой origin и data:image разрешены всегда. Список применяется в предпросмотре Markdown после сохранения.',
+          )}{' '}
         </p>
         <div className="admin-actions">
           <button
@@ -286,16 +292,16 @@ function SecurityTab() {
             disabled={busy}
             onClick={() => void save()}
           >
-            {busy ? 'Сохраняю…' : 'Сохранить'}
+            {busy ? t('Сохраняю…') : t('Сохранить')}
           </button>
           <span className="settings-saved" role="status">
-            {saved ? 'Сохранено' : ''}
+            {saved ? t('Сохранено') : ''}
           </span>
         </div>
       </section>
 
       <section className="admin-card admin-card--wide">
-        <h2 className="settings-card__title">Эффективные security headers</h2>
+        <h2 className="settings-card__title">{t('Эффективные security headers')}</h2>
         <dl className="admin-headers">
           {Object.entries(draft.headers).map(([name, value]) => (
             <div key={name}>
@@ -308,8 +314,8 @@ function SecurityTab() {
         </dl>
         <p className="dialog__hint">
           {settings?.updated_at
-            ? `Изменено ${new Date(settings.updated_at).toLocaleString('ru-RU')}`
-            : 'Действуют значения окружения по умолчанию.'}
+            ? t('Изменено {0}', { 0: new Date(settings.updated_at).toLocaleString('ru-RU') })
+            : t('Действуют значения окружения по умолчанию.')}
         </p>
       </section>
     </div>
@@ -331,7 +337,7 @@ function UsersTab() {
         setError(null);
       } catch {
         if (!signal?.aborted) {
-          setError('не удалось загрузить пользователей');
+          setError(t('не удалось загрузить пользователей'));
         }
       }
     },
@@ -358,7 +364,7 @@ function UsersTab() {
       );
       setError(null);
     } catch {
-      setError('не удалось изменить пользователя');
+      setError(t('не удалось изменить пользователя'));
     } finally {
       setBusy(false);
     }
@@ -370,23 +376,27 @@ function UsersTab() {
         <input
           className="admin-search"
           value={query}
-          placeholder="Поиск по имени или email"
+          placeholder={t('Поиск по имени или email')}
           onChange={(event) => setQuery(event.target.value)}
         />
-        <select value={role} onChange={(event) => setRole(event.target.value)} aria-label="Роль">
-          <option value="all">Все роли</option>
-          <option value="admin">Администраторы</option>
-          <option value="member">Пользователи</option>
-          <option value="inactive">Отключённые</option>
+        <select
+          value={role}
+          onChange={(event) => setRole(event.target.value)}
+          aria-label={t('Роль')}
+        >
+          <option value="all">{t('Все роли')}</option>
+          <option value="admin">{t('Администраторы')}</option>
+          <option value="member">{t('Пользователи')}</option>
+          <option value="inactive">{t('Отключённые')}</option>
         </select>
         <select
           value={sort}
           onChange={(event) => setSort(event.target.value)}
-          aria-label="Сортировка"
+          aria-label={t('Сортировка')}
         >
-          <option value="name">По имени</option>
-          <option value="email">По email</option>
-          <option value="created">Сначала новые</option>
+          <option value="name">{t('По имени')}</option>
+          <option value="email">{t('По email')}</option>
+          <option value="created">{t('Сначала новые')}</option>
         </select>
       </div>
       {error ? <p className="dialog__error">{error}</p> : null}
@@ -400,16 +410,18 @@ function UsersTab() {
               <strong>{user.display_name}</strong>
               <span>{user.email}</span>
               <span className="admin-user__groups">
-                {user.groups.length > 0 ? user.groups.join(' · ') : 'Без групп'}
+                {user.groups.length > 0 ? user.groups.join(' · ') : t('Без групп')}
               </span>
             </div>
             <div className="admin-user__roles">
               <span
                 className={`diagram-card__status${user.is_admin ? ' diagram-card__status--approved' : ''}`}
               >
-                {user.is_admin ? 'Админ' : 'Пользователь'}
+                {user.is_admin ? t('Админ') : t('Пользователь')}
               </span>
-              {!user.is_active ? <span className="admin-user__inactive">отключён</span> : null}
+              {!user.is_active ? (
+                <span className="admin-user__inactive">{t('отключён')}</span>
+              ) : null}
             </div>
             <div className="admin-user__actions">
               <button
@@ -418,7 +430,7 @@ function UsersTab() {
                 disabled={busy}
                 onClick={() => void patch(user, { is_admin: !user.is_admin })}
               >
-                {user.is_admin ? 'Снять админа' : 'Сделать админом'}
+                {user.is_admin ? t('Снять админа') : t('Сделать админом')}
               </button>
               <button
                 type="button"
@@ -426,13 +438,13 @@ function UsersTab() {
                 disabled={busy}
                 onClick={() => void patch(user, { is_active: !user.is_active })}
               >
-                {user.is_active ? 'Отключить' : 'Включить'}
+                {user.is_active ? t('Отключить') : t('Включить')}
               </button>
             </div>
           </article>
         ))}
         {users.length === 0 && !error ? (
-          <p className="empty-state__text">Никого не нашли.</p>
+          <p className="empty-state__text">{t('Никого не нашли.')}</p>
         ) : null}
       </div>
     </section>
@@ -508,7 +520,7 @@ function GroupsTab() {
       );
       setError(null);
     } catch {
-      setError('не удалось загрузить группы');
+      setError(t('не удалось загрузить группы'));
     }
   }, []);
 
@@ -532,7 +544,7 @@ function GroupsTab() {
       await action();
       await load();
     } catch {
-      setError('действие не выполнено: проверьте выбранные элементы');
+      setError(t('действие не выполнено: проверьте выбранные элементы'));
     } finally {
       setBusy(false);
     }
@@ -548,20 +560,20 @@ function GroupsTab() {
   return (
     <div className="admin-groups">
       <aside className="admin-card admin-groups__tree">
-        <h2 className="settings-card__title">Группы-папки</h2>
+        <h2 className="settings-card__title">{t('Группы-папки')}</h2>
         {roots.length > 0 ? (
           <GroupTree groups={roots} selected={selected} onSelect={setSelected} />
         ) : (
-          <p className="dialog__hint">Групп пока нет.</p>
+          <p className="dialog__hint">{t('Групп пока нет.')}</p>
         )}
         <div className="admin-create">
           <input
             value={newName}
-            placeholder="Новая группа"
+            placeholder={t('Новая группа')}
             onChange={(event) => setNewName(event.target.value)}
           />
           <select value={newParent} onChange={(event) => setNewParent(event.target.value)}>
-            <option value="">Верхний уровень</option>
+            <option value="">{t('Верхний уровень')}</option>
             {groups.map((group) => (
               <option key={group.id} value={group.id}>
                 {group.name}
@@ -580,7 +592,7 @@ function GroupsTab() {
               })
             }
           >
-            Создать
+            {t('Создать')}{' '}
           </button>
         </div>
       </aside>
@@ -594,7 +606,7 @@ function GroupsTab() {
                 className="admin-group-name"
                 value={rename}
                 onChange={(event) => setRename(event.target.value)}
-                aria-label="Название группы"
+                aria-label={t('Название группы')}
               />
               <button
                 type="button"
@@ -606,7 +618,7 @@ function GroupsTab() {
                   })
                 }
               >
-                Переименовать
+                {t('Переименовать')}{' '}
               </button>
               <button
                 type="button"
@@ -619,14 +631,16 @@ function GroupsTab() {
                   })
                 }
               >
-                Удалить группу
+                {t('Удалить группу')}{' '}
               </button>
             </div>
             <p className="dialog__hint">
-              Удаление группы не удаляет людей и схемы. Доступ к папкам просто снимается.
+              {t(
+                'Удаление группы не удаляет людей и схемы. Доступ к папкам просто снимается.',
+              )}{' '}
             </p>
 
-            <h3 className="settings-section__title">Пользователи</h3>
+            <h3 className="settings-section__title">{t('Пользователи')}</h3>
             <ul className="admin-list">
               {current.members.map((member) => (
                 <li key={member.id}>
@@ -641,15 +655,17 @@ function GroupsTab() {
                       void run(() => removeGroupMember(current.id, member.id).then(() => {}))
                     }
                   >
-                    Убрать
+                    {t('Убрать')}{' '}
                   </button>
                 </li>
               ))}
-              {current.members.length === 0 ? <li className="dialog__hint">Пока никого.</li> : null}
+              {current.members.length === 0 ? (
+                <li className="dialog__hint">{t('Пока никого.')}</li>
+              ) : null}
             </ul>
             <div className="admin-add-row">
               <select value={memberId} onChange={(event) => setMemberId(event.target.value)}>
-                <option value="">Выберите пользователя</option>
+                <option value="">{t('Выберите пользователя')}</option>
                 {availableUsers.map((user) => (
                   <option key={user.id} value={user.id}>
                     {user.display_name} · {user.email}
@@ -667,11 +683,11 @@ function GroupsTab() {
                   })
                 }
               >
-                Добавить в группу
+                {t('Добавить в группу')}{' '}
               </button>
             </div>
 
-            <h3 className="settings-section__title">Доступ к папкам</h3>
+            <h3 className="settings-section__title">{t('Доступ к папкам')}</h3>
             <ul className="admin-list">
               {current.folders.map((grant) => (
                 <li key={grant.folder_id}>
@@ -686,17 +702,17 @@ function GroupsTab() {
                       void run(() => revokeGroupFolder(current.id, grant.folder_id).then(() => {}))
                     }
                   >
-                    Отозвать
+                    {t('Отозвать')}{' '}
                   </button>
                 </li>
               ))}
               {current.folders.length === 0 ? (
-                <li className="dialog__hint">Доступ к папкам не выдан.</li>
+                <li className="dialog__hint">{t('Доступ к папкам не выдан.')}</li>
               ) : null}
             </ul>
             <div className="admin-add-row">
               <select value={folderId} onChange={(event) => setFolderId(event.target.value)}>
-                <option value="">Выберите папку</option>
+                <option value="">{t('Выберите папку')}</option>
                 {availableFolders.map((folder) => (
                   <option key={folder.id} value={folder.id}>
                     {folder.path}
@@ -707,9 +723,9 @@ function GroupsTab() {
                 value={folderRole}
                 onChange={(event) => setFolderRole(event.target.value as Role)}
               >
-                <option value="viewer">Чтение</option>
-                <option value="commenter">Комментарии</option>
-                <option value="editor">Изменение</option>
+                <option value="viewer">{t('Чтение')}</option>
+                <option value="commenter">{t('Комментарии')}</option>
+                <option value="editor">{t('Изменение')}</option>
               </select>
               <button
                 type="button"
@@ -722,16 +738,17 @@ function GroupsTab() {
                   })
                 }
               >
-                Выдать доступ
+                {t('Выдать доступ')}{' '}
               </button>
             </div>
             <p className="dialog__hint">
-              Доступ на папку наследуется вложенными папками и всеми схемами в них. Прямая выдача
-              пользователю на схему по-прежнему доступна владельцу.
+              {t(
+                'Доступ на папку наследуется вложенными папками и всеми схемами в них. Прямая выдача пользователю на схему по-прежнему доступна владельцу.',
+              )}{' '}
             </p>
           </>
         ) : (
-          <p className="empty-state__text">Выберите группу слева.</p>
+          <p className="empty-state__text">{t('Выберите группу слева.')}</p>
         )}
       </section>
     </div>
@@ -748,8 +765,8 @@ export function AdminPage() {
     return (
       <section className="page page--centered">
         <div className="empty-state">
-          <h1 className="page-head__title">Нужны права администратора</h1>
-          <p className="empty-state__text">Раздел доступен владельцу установки.</p>
+          <h1 className="page-head__title">{t('Нужны права администратора')}</h1>
+          <p className="empty-state__text">{t('Раздел доступен владельцу установки.')}</p>
         </div>
       </section>
     );
@@ -759,20 +776,20 @@ export function AdminPage() {
     <section className="page page--list admin-page">
       <header className="page-head">
         <div className="page-head__text">
-          <span className="page-head__eyebrow">Платформа</span>
-          <h1 className="page-head__title">Администрирование</h1>
+          <span className="page-head__eyebrow">{t('Платформа')}</span>
+          <h1 className="page-head__title">{t('Администрирование')}</h1>
           <p className="page-head__subtitle">
-            Безопасность установки, пользователи и группы доступа к папкам схем.
+            {t('Безопасность установки, пользователи и группы доступа к папкам схем.')}{' '}
           </p>
         </div>
       </header>
-      <nav className="admin-tabs" aria-label="Разделы админки">
+      <nav className="admin-tabs" aria-label={t('Разделы админки')}>
         {(
           [
-            ['security', 'Безопасность'],
-            ['users', 'Пользователи'],
-            ['groups', 'Группы доступа'],
-            ['audit', 'Аудит'],
+            ['security', t('Безопасность')],
+            ['users', t('Пользователи')],
+            ['groups', t('Группы доступа')],
+            ['audit', t('Аудит')],
           ] as [Tab, string][]
         ).map(([value, label]) => (
           <button

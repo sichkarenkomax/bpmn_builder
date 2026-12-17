@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 
 import { syncPreferencesToAccount } from '../lib/preferences';
 import { isTheme, nextTheme, setTheme, THEME_EVENT, type Theme } from '../lib/theme';
+import { t } from '../lib/i18n';
 
 function SunIcon() {
   return (
@@ -47,8 +48,8 @@ export function ThemeToggle({ initial }: { initial: Theme }) {
       type="button"
       className="app-icon-button"
       onClick={toggle}
-      aria-label={theme === 'light' ? 'Включить тёмную тему' : 'Включить светлую тему'}
-      title={theme === 'light' ? 'Включить тёмную тему' : 'Включить светлую тему'}
+      aria-label={theme === 'light' ? t('Включить тёмную тему') : t('Включить светлую тему')}
+      title={theme === 'light' ? t('Включить тёмную тему') : t('Включить светлую тему')}
     >
       {theme === 'light' ? <MoonIcon /> : <SunIcon />}
     </button>

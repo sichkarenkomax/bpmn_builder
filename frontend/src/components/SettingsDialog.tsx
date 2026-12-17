@@ -11,6 +11,7 @@ import {
 } from '../lib/autosave';
 import type { CanvasMouseMode } from '../lib/mouse-settings';
 import type { ValidationMode } from '../lib/validation-settings';
+import { t } from '../lib/i18n';
 
 export type DiagramMetaStatus = 'draft' | 'approved' | 'archived';
 
@@ -131,17 +132,17 @@ export function SettingsDialog({
         className="dialog"
         role="dialog"
         aria-modal="true"
-        aria-label="Настройки схемы"
+        aria-label={t('Настройки схемы')}
         onMouseDown={(event) => event.stopPropagation()}
       >
         <header className="dialog__header">
-          <h2 className="dialog__title">Настройки схемы</h2>
+          <h2 className="dialog__title">{t('Настройки схемы')}</h2>
           <button type="button" className="ghost-button" onClick={onClose}>
-            Закрыть
+            {t('Закрыть')}{' '}
           </button>
         </header>
 
-        <div className="dialog-tabs" role="tablist" aria-label="Разделы настроек схемы">
+        <div className="dialog-tabs" role="tablist" aria-label={t('Разделы настроек схемы')}>
           <button
             type="button"
             role="tab"
@@ -151,7 +152,7 @@ export function SettingsDialog({
             className={tab === 'schema' ? 'dialog-tab dialog-tab--active' : 'dialog-tab'}
             onClick={() => setTab('schema')}
           >
-            Схема
+            {t('Схема')}{' '}
           </button>
           <button
             type="button"
@@ -162,7 +163,7 @@ export function SettingsDialog({
             className={tab === 'view' ? 'dialog-tab dialog-tab--active' : 'dialog-tab'}
             onClick={() => setTab('view')}
           >
-            Вид
+            {t('Вид')}{' '}
           </button>
         </div>
 
@@ -174,7 +175,7 @@ export function SettingsDialog({
             className="dialog-form"
           >
             <label>
-              <span>Название</span>
+              <span>{t('Название')}</span>
               <input
                 value={meta.title}
                 maxLength={255}
@@ -182,49 +183,50 @@ export function SettingsDialog({
               />
             </label>
             <label>
-              <span>Описание</span>
+              <span>{t('Описание')}</span>
               <textarea
                 rows={4}
                 value={meta.description}
                 maxLength={5000}
-                placeholder="Что описывает процесс, границы, ответственные…"
+                placeholder={t('Что описывает процесс, границы, ответственные…')}
                 onChange={(event) => onMetaChange({ description: event.target.value })}
               />
             </label>
             <label>
-              <span>Статус</span>
+              <span>{t('Статус')}</span>
               <Select
                 value={meta.status}
                 onChange={(event) =>
                   onMetaChange({ status: event.target.value as DiagramMetaStatus })
                 }
               >
-                <option value="draft">Черновик</option>
-                <option value="approved">Утверждена</option>
-                <option value="archived">В архиве</option>
+                <option value="draft">{t('Черновик')}</option>
+                <option value="approved">{t('Утверждена')}</option>
+                <option value="archived">{t('В архиве')}</option>
               </Select>
             </label>
             <label>
-              <span>Хранить версии, дней</span>
+              <span>{t('Хранить версии, дней')}</span>
               <input
                 inputMode="numeric"
                 value={meta.versionRetentionDays}
-                placeholder="как в глобальных настройках"
+                placeholder={t('как в глобальных настройках')}
                 onChange={(event) => onMetaChange({ versionRetentionDays: event.target.value })}
               />
             </label>
             <label>
-              <span>Максимум версий</span>
+              <span>{t('Максимум версий')}</span>
               <input
                 inputMode="numeric"
                 value={meta.versionLimit}
-                placeholder="как в глобальных настройках"
+                placeholder={t('как в глобальных настройках')}
                 onChange={(event) => onMetaChange({ versionLimit: event.target.value })}
               />
             </label>
             <p className="dialog__hint">
-              Пустое поле наследует глобальную политику. Закреплённые и текущая версии не удаляются;
-              чистка выполняется дважды в сутки.
+              {t(
+                'Пустое поле наследует глобальную политику. Закреплённые и текущая версии не удаляются; чистка выполняется дважды в сутки.',
+              )}{' '}
             </p>
 
             {metaError ? <p className="dialog__error">{metaError}</p> : null}
@@ -236,7 +238,7 @@ export function SettingsDialog({
                 onClick={onClose}
                 disabled={metaSaving}
               >
-                Отмена
+                {t('Отмена')}{' '}
               </button>
               <button
                 type="button"
@@ -244,7 +246,7 @@ export function SettingsDialog({
                 onClick={onMetaSave}
                 disabled={metaSaving}
               >
-                {metaSaving ? 'Сохраняю…' : 'Сохранить'}
+                {metaSaving ? t('Сохраняю…') : t('Сохранить')}
               </button>
             </footer>
           </div>
@@ -256,17 +258,17 @@ export function SettingsDialog({
             className="dialog-form"
           >
             <p className="dialog__hint">
-              Здесь меняются значения только для этой схемы. Остальные схемы используют{' '}
+              {t('Здесь меняются значения только для этой схемы. Остальные схемы используют')}{' '}
               <Link to="/settings" target="_blank" rel="noreferrer">
-                глобальные настройки
+                {t('глобальные настройки')}{' '}
               </Link>
-              . Горячие клавиши теперь настраиваются там же.
+              {t('. Горячие клавиши теперь настраиваются там же.')}{' '}
             </p>
 
             <div className="settings-section">
-              <h3 className="settings-section__title">Размеры элементов</h3>
+              <h3 className="settings-section__title">{t('Размеры элементов')}</h3>
               <label className="settings-field settings-field--checkbox">
-                <span>Задачи, подпроцессы и комментарии тянутся за ручки</span>
+                <span>{t('Задачи, подпроцессы и комментарии тянутся за ручки')}</span>
                 <input
                   type="checkbox"
                   checked={resizeTasks}
@@ -274,7 +276,7 @@ export function SettingsDialog({
                 />
               </label>
               <label className="settings-field settings-field--checkbox">
-                <span>События, шлюзы и данные тянутся за ручки</span>
+                <span>{t('События, шлюзы и данные тянутся за ручки')}</span>
                 <input
                   type="checkbox"
                   checked={resizeOthers}
@@ -282,7 +284,7 @@ export function SettingsDialog({
                 />
               </label>
               <label className="settings-field settings-field--checkbox">
-                <span>Компактные граничные события (18×18 вместо 36×36)</span>
+                <span>{t('Компактные граничные события (18×18 вместо 36×36)')}</span>
                 <input
                   type="checkbox"
                   checked={compactBoundaryEvents}
@@ -292,8 +294,9 @@ export function SettingsDialog({
                 />
               </label>
               <p className="dialog__hint">
-                Разрешения действуют на эту схему и сохраняются вместе с ней. Компактность меняет
-                только новые граничные события — уже нарисованные остаются как есть.
+                {t(
+                  'Разрешения действуют на эту схему и сохраняются вместе с ней. Компактность меняет только новые граничные события — уже нарисованные остаются как есть.',
+                )}{' '}
               </p>
               <div className="settings-inline-action">
                 <button
@@ -301,35 +304,36 @@ export function SettingsDialog({
                   className="ghost-button ghost-button--small"
                   onClick={onSavePortalDefaults}
                 >
-                  Сделать значениями по умолчанию для новых схем
+                  {t('Сделать значениями по умолчанию для новых схем')}{' '}
                 </button>
               </div>
             </div>
 
             <div className="settings-section">
-              <h3 className="settings-section__title">Тема по умолчанию</h3>
+              <h3 className="settings-section__title">{t('Тема по умолчанию')}</h3>
               <label className="settings-field">
-                <span>Схемы без собственной темы открываются в теме</span>
+                <span>{t('Схемы без собственной темы открываются в теме')}</span>
                 <Select
                   value={defaultTheme}
                   onChange={(event) =>
                     onDefaultThemeChange(event.target.value === 'colored' ? 'colored' : 'mono')
                   }
                 >
-                  <option value="mono">Чёрно-белая</option>
-                  <option value="colored">Цветная</option>
+                  <option value="mono">{t('Чёрно-белая')}</option>
+                  <option value="colored">{t('Цветная')}</option>
                 </Select>
               </label>
               <p className="dialog__hint">
-                Действует на схемы, где тема не задана явно. Если тема выбрана в диалоге «Тема», она
-                важнее этой настройки.
+                {t(
+                  'Действует на схемы, где тема не задана явно. Если тема выбрана в диалоге «Тема», она важнее этой настройки.',
+                )}{' '}
               </p>
             </div>
 
             <div className="settings-section">
-              <h3 className="settings-section__title">Автосохранение</h3>
+              <h3 className="settings-section__title">{t('Автосохранение')}</h3>
               <label className="settings-field">
-                <span>Период сохранения на сервер, секунд</span>
+                <span>{t('Период сохранения на сервер, секунд')}</span>
                 <input
                   type="number"
                   min={AUTOSAVE_MIN_SECONDS}
@@ -346,43 +350,45 @@ export function SettingsDialog({
                 />
               </label>
               <p className="dialog__hint">
-                По умолчанию в глобальных настройках {AUTOSAVE_DEFAULT_SECONDS} с, допустимо от{' '}
-                {AUTOSAVE_MIN_SECONDS} до {AUTOSAVE_MAX_SECONDS} с. Локальный черновик пишется чаще
-                — он страхует от потери правок.
+                {t('По умолчанию в глобальных настройках')} {AUTOSAVE_DEFAULT_SECONDS}{' '}
+                {t('с, допустимо от')} {AUTOSAVE_MIN_SECONDS} {t('до')} {AUTOSAVE_MAX_SECONDS}{' '}
+                {t('с. Локальный черновик пишется чаще — он страхует от потери правок.')}{' '}
               </p>
             </div>
 
             <div className="settings-section">
-              <h3 className="settings-section__title">Проверка схемы</h3>
+              <h3 className="settings-section__title">{t('Проверка схемы')}</h3>
               <label className="settings-field">
-                <span>Когда проверять</span>
+                <span>{t('Когда проверять')}</span>
                 <Select
                   value={validationMode}
                   onChange={(event) => onValidationModeChange(event.target.value as ValidationMode)}
                 >
-                  <option value="after-save">После сохранения</option>
-                  <option value="manual">Только по требованию</option>
+                  <option value="after-save">{t('После сохранения')}</option>
+                  <option value="manual">{t('Только по требованию')}</option>
                 </Select>
               </label>
               <p className="dialog__hint">
-                «После сохранения» обновляет отчёт и маркеры автоматически. «Только по требованию»
-                запускает проверку кнопкой «Проверить» или горячей клавишей.
+                {t(
+                  '«После сохранения» обновляет отчёт и маркеры автоматически. «Только по требованию» запускает проверку кнопкой «Проверить» или горячей клавишей.',
+                )}{' '}
               </p>
             </div>
 
             <div className="settings-section">
-              <h3 className="settings-section__title">Редактор</h3>
+              <h3 className="settings-section__title">{t('Редактор')}</h3>
               <label className="settings-field settings-field--checkbox">
                 <input
                   type="checkbox"
                   checked={markdownToolbar}
                   onChange={(event) => onMarkdownToolbarChange(event.target.checked)}
                 />
-                <span>Markdown-панель в документации элемента</span>
+                <span>{t('Markdown-панель в документации элемента')}</span>
               </label>
               <p className="dialog__hint">
-                Включает панель форматирования (заголовки, списки, ссылки) и предпросмотр в
-                инспекторе. Выключите, чтобы вернуться к простому текстовому полю.
+                {t(
+                  'Включает панель форматирования (заголовки, списки, ссылки) и предпросмотр в инспекторе. Выключите, чтобы вернуться к простому текстовому полю.',
+                )}{' '}
               </p>
               <label className="settings-field settings-field--checkbox">
                 <input
@@ -390,25 +396,27 @@ export function SettingsDialog({
                   checked={typePalette}
                   onChange={(event) => onTypePaletteChange(event.target.checked)}
                 />
-                <span>Палитра смены типа сразу в ПКМ-меню</span>
+                <span>{t('Палитра смены типа сразу в ПКМ-меню')}</span>
               </label>
               <p className="dialog__hint">
-                Показывает палитру значков слева от ПКМ-меню сразу после правого клика по элементу.
-                Выключенная настройка прячет палитру, но оставляет пункт «Сменить тип» в меню.
+                {t(
+                  'Показывает палитру значков слева от ПКМ-меню сразу после правого клика по элементу. Выключенная настройка прячет палитру, но оставляет пункт «Сменить тип» в меню.',
+                )}{' '}
               </p>
               <label className="settings-field">
-                <span>Левая кнопка на пустом холсте</span>
+                <span>{t('Левая кнопка на пустом холсте')}</span>
                 <Select
                   value={mouseMode}
                   onChange={(event) => onMouseModeChange(event.target.value as CanvasMouseMode)}
                 >
-                  <option value="select">Выделение рамкой</option>
-                  <option value="pan">Перемещение холста</option>
+                  <option value="select">{t('Выделение рамкой')}</option>
+                  <option value="pan">{t('Перемещение холста')}</option>
                 </Select>
               </label>
               <p className="dialog__hint">
-                Средняя кнопка мыши всегда двигает холст. В режиме выделения рамка захватывает
-                элементы, целиком попавшие внутрь; Shift добавляет их к текущему выделению.
+                {t(
+                  'Средняя кнопка мыши всегда двигает холст. В режиме выделения рамка захватывает элементы, целиком попавшие внутрь; Shift добавляет их к текущему выделению.',
+                )}{' '}
               </p>
             </div>
 
@@ -418,16 +426,16 @@ export function SettingsDialog({
                 className="ghost-button"
                 onClick={onResetOverrides}
                 disabled={!hasOverrides}
-                title="Вернуть значения из глобальных настроек"
+                title={t('Вернуть значения из глобальных настроек')}
               >
-                Сбросить для схемы
+                {t('Сбросить для схемы')}{' '}
               </button>
               <button
                 type="button"
                 className="ghost-button ghost-button--primary"
                 onClick={onClose}
               >
-                Готово
+                {t('Готово')}{' '}
               </button>
             </footer>
           </div>

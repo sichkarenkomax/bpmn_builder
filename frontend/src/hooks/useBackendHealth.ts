@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 
 import { fetchHealth } from '../lib/api';
+import { t } from '../lib/i18n';
 
 export type BackendState =
   | { status: 'checking' }
@@ -21,7 +22,7 @@ export function useBackendHealth(): BackendState {
         }
         setState({
           status: 'offline',
-          reason: error instanceof Error ? error.message : 'неизвестная ошибка',
+          reason: error instanceof Error ? error.message : t('неизвестная ошибка'),
         });
       });
 

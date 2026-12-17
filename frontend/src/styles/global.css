@@ -6034,6 +6034,17 @@ code {
   cursor: pointer;
 }
 
+.auth-locale {
+  align-self: flex-end;
+  padding: 0;
+  border: none;
+  background: none;
+  color: var(--accent);
+  font: inherit;
+  font-size: var(--text-sm);
+  cursor: pointer;
+}
+
 .app-rail__account {
   display: flex;
   flex-direction: column;

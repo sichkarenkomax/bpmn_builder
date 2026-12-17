@@ -1,6 +1,7 @@
 import { useRef } from 'react';
 
 import type { LegendPosition } from '../lib/diagram-settings';
+import { t } from '../lib/i18n';
 
 export type LegendItem = {
   label: string;
@@ -85,7 +86,7 @@ export function DiagramLegend({
       className="canvas-legend"
       style={{ left: position.x, top: position.y }}
       role="complementary"
-      aria-label="Легенда схемы"
+      aria-label={t('Легенда схемы')}
     >
       <div
         className="canvas-legend__header"
@@ -94,8 +95,13 @@ export function DiagramLegend({
         onPointerUp={finishDrag}
         onPointerCancel={finishDrag}
       >
-        <span>Легенда</span>
-        <button type="button" className="canvas-legend__close" onClick={onClose} title="Скрыть">
+        <span>{t('Легенда')}</span>
+        <button
+          type="button"
+          className="canvas-legend__close"
+          onClick={onClose}
+          title={t('Скрыть')}
+        >
           ×
         </button>
       </div>

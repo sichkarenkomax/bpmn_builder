@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 
 import { MARKDOWN_HELP, MARKDOWN_TOOLS, PRIMARY_MARKDOWN_KINDS } from '../lib/markdown-tools';
 import type { FormatKind } from '../lib/markdown-toolbar';
+import { t } from '../lib/i18n';
 
 const primaryTools = MARKDOWN_TOOLS.filter((item) => PRIMARY_MARKDOWN_KINDS.includes(item.kind));
 const secondaryTools = MARKDOWN_TOOLS.filter((item) => !PRIMARY_MARKDOWN_KINDS.includes(item.kind));
@@ -50,7 +51,7 @@ export function MarkdownToolbar({
   };
 
   return (
-    <div className="md-toolbar" role="group" aria-label="Форматирование документации">
+    <div className="md-toolbar" role="group" aria-label={t('Форматирование документации')}>
       {primaryTools.map((item) => (
         <button
           key={item.kind}
@@ -74,10 +75,10 @@ export function MarkdownToolbar({
           disabled={disabled}
           onClick={() => setMoreOpen((current) => !current)}
         >
-          Ещё ▾
+          {t('Ещё ▾')}{' '}
         </button>
         {moreOpen ? (
-          <div className="md-toolbar__menu" role="menu" aria-label="Ещё форматирование">
+          <div className="md-toolbar__menu" role="menu" aria-label={t('Ещё форматирование')}>
             {secondaryTools.map((item) => (
               <button
                 key={item.kind}
@@ -99,7 +100,7 @@ export function MarkdownToolbar({
         <button
           type="button"
           className="docs-editor__tool md-toolbar__help-button"
-          aria-label="Справка по Markdown"
+          aria-label={t('Справка по Markdown')}
           aria-describedby="md-toolbar-help"
         >
           ?

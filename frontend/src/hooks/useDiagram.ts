@@ -8,6 +8,7 @@ import {
   fetchDiagramXml,
   fetchDiagrams,
 } from '../lib/api';
+import { t } from '../lib/i18n';
 
 export type Loadable<T> =
   | { state: 'loading' }
@@ -35,7 +36,10 @@ function useLoad<T>(
           setResult({ state: 'missing' });
           return;
         }
-        setResult({ state: 'error', message: error instanceof Error ? error.message : 'Ошибка' });
+        setResult({
+          state: 'error',
+          message: error instanceof Error ? error.message : t('Ошибка'),
+        });
       });
 
     return () => controller.abort();
@@ -60,7 +64,7 @@ export function useDiagram(id: string | null): Loadable<{ meta: DiagramSummary; 
   return useLoad(
     async (signal) => {
       if (id === null) {
-        throw new Error('диаграмма не выбрана');
+        throw new Error(t('диаграмма не выбрана'));
       }
       return {
         meta: await fetchDiagram(id, signal),

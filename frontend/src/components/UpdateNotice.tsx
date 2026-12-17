@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 
 import { fetchUpdates, type UpdateInfo } from '../lib/api';
+import { t } from '../lib/i18n';
 
 const DISMISS_KEY = 'floc.update-dismissed';
 
@@ -39,7 +40,8 @@ export function UpdateNotice() {
     <>
       <div className="update-notice" role="status">
         <span>
-          Доступна версия <strong>{update.latest_version}</strong> (сейчас {update.current_version})
+          {t('Доступна версия')} <strong>{update.latest_version}</strong> {t('(сейчас')}{' '}
+          {update.current_version})
         </span>
         <div className="update-notice__actions">
           <button
@@ -47,13 +49,13 @@ export function UpdateNotice() {
             className="ghost-button ghost-button--small"
             onClick={() => setOpen(true)}
           >
-            Что нового
+            {t('Что нового')}{' '}
           </button>
           <button
             type="button"
             className="ghost-button ghost-button--small"
-            aria-label="Скрыть уведомление об обновлении"
-            title="Скрыть"
+            aria-label={t('Скрыть уведомление об обновлении')}
+            title={t('Скрыть')}
             onClick={dismiss}
           >
             ×
@@ -67,38 +69,43 @@ export function UpdateNotice() {
             className="dialog dialog--wide"
             role="dialog"
             aria-modal="true"
-            aria-label={`Обновление ${update.latest_version}`}
+            aria-label={t('Обновление {0}', { 0: update.latest_version })}
             onMouseDown={(event) => event.stopPropagation()}
           >
             <header className="dialog__header">
-              <h2 className="dialog__title">Обновление {update.latest_version}</h2>
+              <h2 className="dialog__title">
+                {t('Обновление')} {update.latest_version}
+              </h2>
               <button type="button" className="ghost-button" onClick={() => setOpen(false)}>
-                Закрыть
+                {t('Закрыть')}{' '}
               </button>
             </header>
             <div className="dialog__body">
               <p className="dialog__hint">
-                Текущая версия {update.current_version}
+                {t('Текущая версия')} {update.current_version}
                 {update.published_at
-                  ? ` · релиз ${new Date(update.published_at).toLocaleDateString('ru-RU')}`
+                  ? t(' · релиз {0}', {
+                      0: new Date(update.published_at).toLocaleDateString('ru-RU'),
+                    })
                   : ''}
               </p>
               <pre className="update-notes">
-                {update.notes || 'Список изменений не опубликован.'}
+                {update.notes || t('Список изменений не опубликован.')}
               </pre>
               <p className="dialog__hint">
-                Обновление: <code>./scripts/update.sh {update.tag ?? update.latest_version}</code>.
-                Порядок отката описан в README.
+                {t('Обновление:')}{' '}
+                <code>./scripts/update.sh {update.tag ?? update.latest_version}</code>
+                {t('. Порядок отката описан в README.')}{' '}
               </p>
             </div>
             <footer className="dialog__footer">
               {update.url ? (
                 <a className="btn btn--primary" href={update.url} target="_blank" rel="noreferrer">
-                  Открыть релиз
+                  {t('Открыть релиз')}{' '}
                 </a>
               ) : null}
               <button type="button" className="ghost-button" onClick={() => setOpen(false)}>
-                Готово
+                {t('Готово')}{' '}
               </button>
             </footer>
           </section>

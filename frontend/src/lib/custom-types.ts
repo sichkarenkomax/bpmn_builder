@@ -1,4 +1,4 @@
-/**
+import { t } from './i18n'; /**
  * Пользовательские элементы (1.6.2). Тип — это сохранённый в браузере набор
  * правил: стандартный BPMN-узел, название, категория палитры, SVG-иконка и
  * шаблон расширений. На холсте остаётся обычный BPMN-узел с атрибутом
@@ -42,28 +42,28 @@ export interface CustomTypesParseResult {
 }
 
 export const CUSTOM_BASE_TYPES: readonly { value: string; label: string }[] = [
-  { value: 'bpmn:Task', label: 'Задача' },
-  { value: 'bpmn:UserTask', label: 'Пользовательская задача' },
-  { value: 'bpmn:ServiceTask', label: 'Сервисная задача' },
-  { value: 'bpmn:ScriptTask', label: 'Скрипт-задача' },
-  { value: 'bpmn:ManualTask', label: 'Ручная задача' },
-  { value: 'bpmn:BusinessRuleTask', label: 'Задача бизнес-правила' },
-  { value: 'bpmn:SendTask', label: 'Отправка сообщения' },
-  { value: 'bpmn:ReceiveTask', label: 'Получение сообщения' },
-  { value: 'bpmn:CallActivity', label: 'Вызов процесса' },
-  { value: 'bpmn:SubProcess', label: 'Подпроцесс' },
-  { value: 'bpmn:StartEvent', label: 'Стартовое событие' },
-  { value: 'bpmn:EndEvent', label: 'Завершающее событие' },
-  { value: 'bpmn:IntermediateCatchEvent', label: 'Промежуточное событие (ожидание)' },
-  { value: 'bpmn:IntermediateThrowEvent', label: 'Промежуточное событие (отправка)' },
-  { value: 'bpmn:ExclusiveGateway', label: 'Эксклюзивный шлюз' },
-  { value: 'bpmn:InclusiveGateway', label: 'Инклюзивный шлюз' },
-  { value: 'bpmn:ParallelGateway', label: 'Параллельный шлюз' },
-  { value: 'bpmn:EventBasedGateway', label: 'Шлюз по событию' },
-  { value: 'bpmn:DataObjectReference', label: 'Объект данных' },
-  { value: 'bpmn:DataStoreReference', label: 'Хранилище данных' },
-  { value: 'bpmn:TextAnnotation', label: 'Текстовая заметка' },
-  { value: 'bpmn:Group', label: 'Группа' },
+  { value: 'bpmn:Task', label: t('Задача') },
+  { value: 'bpmn:UserTask', label: t('Пользовательская задача') },
+  { value: 'bpmn:ServiceTask', label: t('Сервисная задача') },
+  { value: 'bpmn:ScriptTask', label: t('Скрипт-задача') },
+  { value: 'bpmn:ManualTask', label: t('Ручная задача') },
+  { value: 'bpmn:BusinessRuleTask', label: t('Задача бизнес-правила') },
+  { value: 'bpmn:SendTask', label: t('Отправка сообщения') },
+  { value: 'bpmn:ReceiveTask', label: t('Получение сообщения') },
+  { value: 'bpmn:CallActivity', label: t('Вызов процесса') },
+  { value: 'bpmn:SubProcess', label: t('Подпроцесс') },
+  { value: 'bpmn:StartEvent', label: t('Стартовое событие') },
+  { value: 'bpmn:EndEvent', label: t('Завершающее событие') },
+  { value: 'bpmn:IntermediateCatchEvent', label: t('Промежуточное событие (ожидание)') },
+  { value: 'bpmn:IntermediateThrowEvent', label: t('Промежуточное событие (отправка)') },
+  { value: 'bpmn:ExclusiveGateway', label: t('Эксклюзивный шлюз') },
+  { value: 'bpmn:InclusiveGateway', label: t('Инклюзивный шлюз') },
+  { value: 'bpmn:ParallelGateway', label: t('Параллельный шлюз') },
+  { value: 'bpmn:EventBasedGateway', label: t('Шлюз по событию') },
+  { value: 'bpmn:DataObjectReference', label: t('Объект данных') },
+  { value: 'bpmn:DataStoreReference', label: t('Хранилище данных') },
+  { value: 'bpmn:TextAnnotation', label: t('Текстовая заметка') },
+  { value: 'bpmn:Group', label: t('Группа') },
 ];
 
 const BASE_TYPE_VALUES = new Set(CUSTOM_BASE_TYPES.map((item) => item.value));
@@ -96,7 +96,7 @@ export function createCustomType(existing: readonly CustomType[]): CustomType {
   return {
     id: nextCustomTypeId(existing),
     name: '',
-    category: 'Свои элементы',
+    category: t('Свои элементы'),
     baseType: 'bpmn:Task',
     icon: '',
     template: { name: '', properties: [] },
@@ -146,32 +146,39 @@ function normalizeIcon(raw: unknown): string {
 export function normalizeCustomTypes(raw: unknown): CustomTypesParseResult {
   const warnings: string[] = [];
   if (!Array.isArray(raw)) {
-    return { types: [], warnings: ['Набор типов должен быть массивом.'] };
+    return { types: [], warnings: [t('Набор типов должен быть массивом.')] };
   }
   const types: CustomType[] = [];
   const used = new Set<string>();
   raw.forEach((item, index) => {
     if (!isRecord(item)) {
-      warnings.push(`Тип №${index + 1} пропущен: ожидался объект.`);
+      warnings.push(t('Тип №{0} пропущен: ожидался объект.', { 0: index + 1 }));
       return;
     }
     const name = cleanText(item['name'], MAX_NAME);
     if (!name) {
-      warnings.push(`Тип №${index + 1} пропущен: не указано название.`);
+      warnings.push(t('Тип №{0} пропущен: не указано название.', { 0: index + 1 }));
       return;
     }
     const baseType = cleanText(item['baseType'], 100);
     if (!BASE_TYPE_VALUES.has(baseType)) {
-      warnings.push(`Тип «${name}» пропущен: неизвестный базовый узел ${baseType || '(пусто)'}.`);
+      warnings.push(
+        t('Тип «{0}» пропущен: неизвестный базовый узел {1}.', {
+          0: name,
+          1: baseType || '(пусто)',
+        }),
+      );
       return;
     }
     const id = cleanText(item['id'], 80);
     if (!ID_PATTERN.test(id)) {
-      warnings.push(`Тип «${name}» пропущен: id должен состоять из латиницы, цифр и «-».`);
+      warnings.push(
+        t('Тип «{0}» пропущен: id должен состоять из латиницы, цифр и «-».', { 0: name }),
+      );
       return;
     }
     if (used.has(id)) {
-      warnings.push(`Тип «${name}» пропущен: id «${id}» уже занят.`);
+      warnings.push(t('Тип «{0}» пропущен: id «{1}» уже занят.', { 0: name, 1: id }));
       return;
     }
     const templateRaw = isRecord(item['template']) ? item['template'] : {};
@@ -179,7 +186,7 @@ export function normalizeCustomTypes(raw: unknown): CustomTypesParseResult {
     types.push({
       id,
       name,
-      category: cleanText(item['category'], MAX_CATEGORY) || 'Свои элементы',
+      category: cleanText(item['category'], MAX_CATEGORY) || t('Свои элементы'),
       baseType,
       icon: normalizeIcon(item['icon']),
       template: {
@@ -200,13 +207,13 @@ export function parseCustomTypeSet(raw: string | null): CustomTypesParseResult {
   try {
     parsed = JSON.parse(raw);
   } catch {
-    return { types: [], warnings: ['Файл набора типов не является корректным JSON.'] };
+    return { types: [], warnings: [t('Файл набора типов не является корректным JSON.')] };
   }
   if (Array.isArray(parsed)) {
     return normalizeCustomTypes(parsed);
   }
   if (!isRecord(parsed) || !Array.isArray(parsed['types'])) {
-    return { types: [], warnings: ['В файле нет массива types.'] };
+    return { types: [], warnings: [t('В файле нет массива types.')] };
   }
   return normalizeCustomTypes(parsed['types']);
 }

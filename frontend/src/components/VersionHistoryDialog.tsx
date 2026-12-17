@@ -12,6 +12,7 @@ import {
   type VersionDiff,
   type VersionSummary,
 } from '../lib/api';
+import { t } from '../lib/i18n';
 
 function formatDate(value: string): string {
   return new Date(value).toLocaleString('ru-RU', {
@@ -25,19 +26,19 @@ function formatDate(value: string): string {
 
 function formatSize(bytes: number): string {
   if (bytes >= 1024 * 1024) {
-    return `${(bytes / (1024 * 1024)).toFixed(1)} МБ`;
+    return t('{0} МБ', { 0: (bytes / (1024 * 1024)).toFixed(1) });
   }
-  return `${Math.max(1, Math.round(bytes / 1024))} КБ`;
+  return t('{0} КБ', { 0: Math.max(1, Math.round(bytes / 1024)) });
 }
 
 function reasonLabel(reason: string): string {
   return (
     {
-      initial: 'создание',
-      manual: 'вручную',
-      participant_left: 'выход участника',
-      restore: 'восстановление',
-      autosave: 'старое автосохранение',
+      initial: t('создание'),
+      manual: t('вручную'),
+      participant_left: t('выход участника'),
+      restore: t('восстановление'),
+      autosave: t('старое автосохранение'),
     }[reason] ?? reason
   );
 }
@@ -46,11 +47,13 @@ function authorLabel(version: VersionSummary): string {
   if (version.author_name) {
     return version.author_name;
   }
-  return version.message === 'Совместное редактирование' ? 'Совместное редактирование' : 'Система';
+  return version.message === 'Совместное редактирование'
+    ? t('Совместное редактирование')
+    : t('Система');
 }
 
 function fieldLabel(field: string): string {
-  return field.replace(/@/g, '').replace(/#text/g, 'текст') || 'значение';
+  return field.replace(/@/g, '').replace(/#text/g, t('текст')) || t('значение');
 }
 
 function short(value: string | null): string {
@@ -100,7 +103,7 @@ export function VersionHistoryDialog({
       .then(setVersions)
       .catch(() => {
         if (!controller.signal.aborted) {
-          setError('не удалось загрузить историю');
+          setError(t('не удалось загрузить историю'));
         }
       })
       .finally(() => {
@@ -145,7 +148,7 @@ export function VersionHistoryDialog({
       setDiff({ key, value });
       setError(null);
     } catch {
-      setError('не удалось сравнить версии');
+      setError(t('не удалось сравнить версии'));
     } finally {
       setDiffBusy(null);
     }
@@ -159,7 +162,7 @@ export function VersionHistoryDialog({
       setVersions(await fetchVersions(diagramId));
       setError(null);
     } catch {
-      setError('не удалось создать версию');
+      setError(t('не удалось создать версию'));
     } finally {
       setCreating(false);
     }
@@ -172,7 +175,7 @@ export function VersionHistoryDialog({
       setVersions((current) => current.map((item) => (item.id === updated.id ? updated : item)));
       setError(null);
     } catch {
-      setError('не удалось изменить закрепление');
+      setError(t('не удалось изменить закрепление'));
     } finally {
       setPinning(null);
     }
@@ -184,8 +187,9 @@ export function VersionHistoryDialog({
       await restoreVersion(diagramId, version.id);
       onRestored();
     } catch {
-      const message =
-        'не удалось восстановить версию: возможно, схема открыта для совместной правки';
+      const message = t(
+        'не удалось восстановить версию: возможно, схема открыта для совместной правки',
+      );
       setError(message);
       if (preview?.version.id === version.id) {
         setPreviewError(message);
@@ -203,7 +207,7 @@ export function VersionHistoryDialog({
       const xml = await fetchVersionXml(diagramId, version.id);
       setPreview((current) => (current?.version.id === version.id ? { version, xml } : current));
     } catch {
-      setPreviewError('не удалось загрузить версию');
+      setPreviewError(t('не удалось загрузить версию'));
     } finally {
       setPreviewLoading(false);
     }
@@ -215,30 +219,29 @@ export function VersionHistoryDialog({
         className="dialog dialog--history"
         role="dialog"
         aria-modal="true"
-        aria-label="История версий"
+        aria-label={t('История версий')}
         onMouseDown={(event) => event.stopPropagation()}
       >
         <header className="dialog__header">
-          <h2 className="dialog__title">История версий</h2>
+          <h2 className="dialog__title">{t('История версий')}</h2>
           <button type="button" className="ghost-button" onClick={onClose}>
-            Закрыть
+            {t('Закрыть')}{' '}
           </button>
         </header>
 
         <p className="dialog__hint">
-          Версия — это контрольная точка. Автосохранение обновляет рабочую копию и не создаёт
-          версию; снимок можно сделать вручную или при выходе участника. Чистка идёт дважды в сутки
-          по глобальной политике или переопределению схемы. Текущая и закреплённые версии не
-          удаляются; вручную версии не удаляются.
+          {t(
+            'Версия — это контрольная точка. Автосохранение обновляет рабочую копию и не создаёт версию; снимок можно сделать вручную или при выходе участника. Чистка идёт дважды в сутки по глобальной политике или переопределению схемы. Текущая и закреплённые версии не удаляются; вручную версии не удаляются.',
+          )}{' '}
         </p>
 
         <div className="version-create">
           <label className="version-create__field">
-            <span>Название версии</span>
+            <span>{t('Название версии')}</span>
             <input
               value={message}
-              placeholder="Например, «Перед согласованием»"
-              aria-label="Название версии"
+              placeholder={t('Например, «Перед согласованием»')}
+              aria-label={t('Название версии')}
               maxLength={255}
               onChange={(event) => setMessage(event.target.value)}
               onKeyDown={(event) => {
@@ -254,14 +257,14 @@ export function VersionHistoryDialog({
             disabled={creating}
             onClick={() => void create()}
           >
-            {creating ? 'Создаю…' : 'Создать версию'}
+            {creating ? t('Создаю…') : t('Создать версию')}
           </button>
         </div>
 
         {error ? <p className="dialog__error">{error}</p> : null}
-        {loading ? <p className="dialog__hint">Загружаю историю…</p> : null}
+        {loading ? <p className="dialog__hint">{t('Загружаю историю…')}</p> : null}
         {!loading && versions.length === 0 ? (
-          <p className="dialog__hint">Снимков пока нет.</p>
+          <p className="dialog__hint">{t('Снимков пока нет.')}</p>
         ) : null}
 
         <div className="version-list">
@@ -277,15 +280,21 @@ export function VersionHistoryDialog({
                 <div className="version__row">
                   <div className="version__main">
                     <strong className="version__time">{formatDate(version.created_at)}</strong>
-                    {version.is_current ? <span className="version__badge">текущая</span> : null}
+                    {version.is_current ? (
+                      <span className="version__badge">{t('текущая')}</span>
+                    ) : null}
                     <span className="version__author">{authorLabel(version)}</span>
                     <span className="version__reason">{reasonLabel(version.reason)}</span>
-                    {version.pinned ? <span className="version__badge">закреплена</span> : null}
+                    {version.pinned ? (
+                      <span className="version__badge">{t('закреплена')}</span>
+                    ) : null}
                   </div>
                   <span className="version__size">{formatSize(version.size)}</span>
                 </div>
                 <div className="version__row">
-                  <span className="version__message">{version.message ?? 'Ручное сохранение'}</span>
+                  <span className="version__message">
+                    {version.message ?? t('Ручное сохранение')}
+                  </span>
                   <div className="version__actions">
                     {previous ? (
                       <button
@@ -295,7 +304,11 @@ export function VersionHistoryDialog({
                         aria-expanded={active}
                         onClick={() => void compare(version, previous)}
                       >
-                        {diffBusy === key ? 'Сравниваю…' : active ? 'Скрыть diff' : 'Сравнить'}
+                        {diffBusy === key
+                          ? t('Сравниваю…')
+                          : active
+                            ? t('Скрыть diff')
+                            : t('Сравнить')}
                       </button>
                     ) : null}
                     <button
@@ -305,17 +318,17 @@ export function VersionHistoryDialog({
                       onClick={() => void togglePin(version)}
                     >
                       {pinning === version.id
-                        ? 'Сохраняю…'
+                        ? t('Сохраняю…')
                         : version.pinned
-                          ? 'Открепить'
-                          : 'Закрепить'}
+                          ? t('Открепить')
+                          : t('Закрепить')}
                     </button>
                     <button
                       type="button"
                       className="ghost-button ghost-button--small"
                       onClick={() => void previewVersion(version)}
                     >
-                      Предпросмотр
+                      {t('Предпросмотр')}{' '}
                     </button>
                     <button
                       type="button"
@@ -323,7 +336,7 @@ export function VersionHistoryDialog({
                       disabled={restoring !== null}
                       onClick={() => void restore(version)}
                     >
-                      {restoring === version.id ? 'Восстанавливаю…' : 'Восстановить'}
+                      {restoring === version.id ? t('Восстанавливаю…') : t('Восстановить')}
                     </button>
                   </div>
                 </div>
@@ -334,13 +347,13 @@ export function VersionHistoryDialog({
                       <span className="version-diff__added">+{diff.value.added.length}</span>
                       <span className="version-diff__removed">−{diff.value.removed.length}</span>
                       <span className="version-diff__changed">~{diff.value.changed.length}</span>
-                      {diff.value.truncated ? <span>показаны не все изменения</span> : null}
+                      {diff.value.truncated ? <span>{t('показаны не все изменения')}</span> : null}
                     </div>
                     {diff.value.added.length +
                       diff.value.removed.length +
                       diff.value.changed.length ===
                     0 ? (
-                      <p className="version-diff__empty">Схема не изменилась.</p>
+                      <p className="version-diff__empty">{t('Схема не изменилась.')}</p>
                     ) : (
                       <ul className="version-diff__list">
                         {diff.value.removed.map((item) => (
@@ -349,7 +362,7 @@ export function VersionHistoryDialog({
                               −
                             </span>
                             <span>
-                              Удалён <code>{item.id}</code>
+                              {t('Удалён')} <code>{item.id}</code>
                               {item.name ? ` · ${item.name}` : ''}
                             </span>
                           </li>
@@ -358,7 +371,7 @@ export function VersionHistoryDialog({
                           <li key={`added-${item.id}`} className="version-diff__item">
                             <span className="version-diff__mark version-diff__mark--added">+</span>
                             <span>
-                              Добавлен <code>{item.id}</code>
+                              {t('Добавлен')} <code>{item.id}</code>
                               {item.name ? ` · ${item.name}` : ''}
                             </span>
                           </li>
@@ -369,7 +382,7 @@ export function VersionHistoryDialog({
                               ~
                             </span>
                             <span>
-                              Изменён <code>{item.id}</code>
+                              {t('Изменён')} <code>{item.id}</code>
                               {item.name ? ` · ${item.name}` : ''}
                               <span className="version-diff__fields">
                                 {item.fields.slice(0, 6).map((field) => (
@@ -379,7 +392,9 @@ export function VersionHistoryDialog({
                                   </span>
                                 ))}
                                 {item.fields.length > 6 ? (
-                                  <span>ещё {item.fields.length - 6}</span>
+                                  <span>
+                                    {t('ещё')} {item.fields.length - 6}
+                                  </span>
                                 ) : null}
                               </span>
                             </span>

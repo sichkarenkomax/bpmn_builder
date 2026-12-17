@@ -16,13 +16,14 @@ import {
   type PublicShareCreated,
 } from '../lib/api';
 import { OwnerBadge } from './OwnerBadge';
+import { t } from '../lib/i18n';
 
 type Role = 'viewer' | 'commenter' | 'editor';
 
 const ROLE_LABELS: Record<Role, string> = {
-  viewer: 'Чтение',
-  commenter: 'Комментарии',
-  editor: 'Изменение',
+  viewer: t('Чтение'),
+  commenter: t('Комментарии'),
+  editor: t('Изменение'),
 };
 
 function localDateTime(value: Date): string {
@@ -114,7 +115,7 @@ export function ShareDialog({
       })
       .catch(() => {
         if (!controller.signal.aborted) {
-          setError('не удалось загрузить доступ');
+          setError(t('не удалось загрузить доступ'));
         }
       });
     return () => controller.abort();
@@ -144,7 +145,7 @@ export function ShareDialog({
       setExpiresAt('');
       setCopiedId(null);
     } catch (reason) {
-      setError(errorText('не удалось создать ссылку', reason));
+      setError(errorText(t('не удалось создать ссылку'), reason));
     } finally {
       setBusy(false);
     }
@@ -158,7 +159,7 @@ export function ShareDialog({
       setShares((current) => current.map((item) => (item.id === share.id ? updated : item)));
       setCopiedId(null);
     } catch (reason) {
-      setError(errorText('не удалось перевыпустить адрес', reason));
+      setError(errorText(t('не удалось перевыпустить адрес'), reason));
     } finally {
       setBusy(false);
     }
@@ -171,7 +172,7 @@ export function ShareDialog({
       setShares((current) => current.filter((share) => share.id !== id));
       setCreated((current) => (current?.id === id ? null : current));
     } catch {
-      setError('не удалось отозвать ссылку');
+      setError(t('не удалось отозвать ссылку'));
     } finally {
       setBusy(false);
     }
@@ -180,20 +181,20 @@ export function ShareDialog({
   const copy = async (share: PublicShare | PublicShareCreated) => {
     const url = shareUrl(share);
     if (!url) {
-      setError('у старой ссылки не сохранён адрес — создайте новую');
+      setError(t('у старой ссылки не сохранён адрес — создайте новую'));
       return;
     }
     if (await copyText(url)) {
       setCopiedId(share.id);
       setError(null);
     } else {
-      setError('не удалось скопировать, выделите ссылку вручную');
+      setError(t('не удалось скопировать, выделите ссылку вручную'));
     }
   };
 
   const grant = async () => {
     if (!grantUserId) {
-      setError('выберите пользователя из списка');
+      setError(t('выберите пользователя из списка'));
       return;
     }
     setBusy(true);
@@ -203,9 +204,9 @@ export function ShareDialog({
       const updated = await grantDiagramAccess(diagramId, grantUserId, role);
       setEntries(updated);
       setGrantUserId('');
-      setNotice('Доступ выдан');
+      setNotice(t('Доступ выдан'));
     } catch (reason) {
-      setError(errorText('не удалось выдать доступ', reason));
+      setError(errorText(t('не удалось выдать доступ'), reason));
     } finally {
       setBusy(false);
     }
@@ -217,9 +218,9 @@ export function ShareDialog({
     try {
       await revokeDiagramAccess(diagramId, userId);
       setEntries((current) => current.filter((entry) => entry.user_id !== userId));
-      setNotice('Доступ отозван');
+      setNotice(t('Доступ отозван'));
     } catch (reason) {
-      setError(errorText('не удалось отозвать доступ', reason));
+      setError(errorText(t('не удалось отозвать доступ'), reason));
     } finally {
       setBusy(false);
     }
@@ -228,12 +229,15 @@ export function ShareDialog({
   const transfer = async () => {
     const target = availableUsers.find((user) => user.id === transferUserId);
     if (!target) {
-      setError('выберите нового владельца из списка');
+      setError(t('выберите нового владельца из списка'));
       return;
     }
     if (
       !window.confirm(
-        `Передать владение схемой пользователю ${target.display_name || target.email}? Прежний владелец сохранит доступ только по общим правам.`,
+        t(
+          'Передать владение схемой пользователю {0}? Прежний владелец сохранит доступ только по общим правам.',
+          { 0: target.display_name || target.email },
+        ),
       )
     ) {
       return;
@@ -245,7 +249,7 @@ export function ShareDialog({
       onTransferred();
       onClose();
     } catch (reason) {
-      setError(errorText('не удалось передать владение', reason));
+      setError(errorText(t('не удалось передать владение'), reason));
     } finally {
       setBusy(false);
     }
@@ -265,13 +269,13 @@ export function ShareDialog({
         className="dialog dialog--wide"
         role="dialog"
         aria-modal="true"
-        aria-label="Доступ к схеме"
+        aria-label={t('Доступ к схеме')}
         onMouseDown={(event) => event.stopPropagation()}
       >
         <header className="dialog__header">
-          <h2 className="dialog__title">Доступ к схеме</h2>
+          <h2 className="dialog__title">{t('Доступ к схеме')}</h2>
           <button type="button" className="ghost-button" onClick={onClose}>
-            Закрыть
+            {t('Закрыть')}{' '}
           </button>
         </header>
 
@@ -284,19 +288,19 @@ export function ShareDialog({
           ) : null}
 
           <section className="share-dialog__section">
-            <h3 className="settings-section__title">Доступ пользователям</h3>
+            <h3 className="settings-section__title">{t('Доступ пользователям')}</h3>
             <p className="dialog__hint">
-              Выберите аккаунт из списка — email вводить не нужно. Владелец —{' '}
+              {t('Выберите аккаунт из списка — email вводить не нужно. Владелец —')}{' '}
               <OwnerBadge name={ownerName} deleted={ownerDeleted} />.
             </p>
             <div className="share-dialog__create">
               <label className="settings-field">
-                <span>Пользователь</span>
+                <span>{t('Пользователь')}</span>
                 <select
                   value={grantUserId}
                   onChange={(event) => setGrantUserId(event.target.value)}
                 >
-                  <option value="">Выберите аккаунт…</option>
+                  <option value="">{t('Выберите аккаунт…')}</option>
                   {availableUsers.map((user) => (
                     <option key={user.id} value={user.id}>
                       {user.display_name || user.email} ({user.email})
@@ -305,7 +309,7 @@ export function ShareDialog({
                 </select>
               </label>
               <label className="settings-field share-dialog__role">
-                <span>Роль</span>
+                <span>{t('Роль')}</span>
                 <select value={role} onChange={(event) => setRole(event.target.value as Role)}>
                   {(Object.keys(ROLE_LABELS) as Role[]).map((value) => (
                     <option key={value} value={value}>
@@ -320,7 +324,7 @@ export function ShareDialog({
                 disabled={busy || !grantUserId}
                 onClick={() => void grant()}
               >
-                Выдать доступ
+                {t('Выдать доступ')}{' '}
               </button>
             </div>
             <ul className="share-dialog__list">
@@ -331,7 +335,8 @@ export function ShareDialog({
                       {entry.display_name || entry.email || entry.user_id.slice(0, 8)}
                     </span>
                     <span className="share-dialog__meta">
-                      {entry.email ?? 'email неизвестен'} · {ROLE_LABELS[entry.role] ?? entry.role}
+                      {entry.email ?? t('email неизвестен')} ·{' '}
+                      {ROLE_LABELS[entry.role] ?? entry.role}
                     </span>
                   </div>
                   <button
@@ -340,45 +345,45 @@ export function ShareDialog({
                     disabled={busy}
                     onClick={() => void revokeEntry(entry.user_id)}
                   >
-                    Отозвать
+                    {t('Отозвать')}{' '}
                   </button>
                 </li>
               ))}
               {entries.length === 0 ? (
-                <li className="dialog__hint">Отдельный доступ никому не выдан.</li>
+                <li className="dialog__hint">{t('Отдельный доступ никому не выдан.')}</li>
               ) : null}
             </ul>
           </section>
 
           <section className="share-dialog__section">
-            <h3 className="settings-section__title">Публичные ссылки</h3>
+            <h3 className="settings-section__title">{t('Публичные ссылки')}</h3>
             <p className="dialog__hint">
-              Ссылка открывает схему только для чтения без входа. Адрес можно посмотреть и
-              скопировать в любой момент. Пароль и дату удаления выберите при создании; без даты
-              ссылка бессрочная.
+              {t(
+                'Ссылка открывает схему только для чтения без входа. Адрес можно посмотреть и скопировать в любой момент. Пароль и дату удаления выберите при создании; без даты ссылка бессрочная.',
+              )}{' '}
             </p>
             <div className="share-dialog__create share-dialog__create--stacked">
               <label className="settings-field">
-                <span>Название ссылки</span>
+                <span>{t('Название ссылки')}</span>
                 <input
                   value={label}
                   maxLength={120}
-                  placeholder="Например, для клиента"
+                  placeholder={t('Например, для клиента')}
                   onChange={(event) => setLabel(event.target.value)}
                 />
               </label>
               <label className="settings-field">
-                <span>Пароль (необязательно)</span>
+                <span>{t('Пароль (необязательно)')}</span>
                 <input
                   type="password"
                   value={password}
                   autoComplete="new-password"
-                  placeholder="минимум 4 символа"
+                  placeholder={t('минимум 4 символа')}
                   onChange={(event) => setPassword(event.target.value)}
                 />
               </label>
               <label className="settings-field share-dialog__role">
-                <span>Действует до (необязательно)</span>
+                <span>{t('Действует до (необязательно)')}</span>
                 <input
                   type="datetime-local"
                   value={expiresAt}
@@ -392,16 +397,16 @@ export function ShareDialog({
                 disabled={busy}
                 onClick={() => void create()}
               >
-                Создать
+                {t('Создать')}{' '}
               </button>
             </div>
 
             {created ? (
               <div className="share-dialog__created">
-                <span>Ссылка создана</span>
+                <span>{t('Ссылка создана')}</span>
                 <code>{shareUrl(created)}</code>
                 <button type="button" className="ghost-button" onClick={() => void copy(created)}>
-                  {copiedId === created.id ? 'Скопировано' : 'Скопировать'}
+                  {copiedId === created.id ? t('Скопировано') : t('Скопировать')}
                 </button>
               </div>
             ) : null}
@@ -412,7 +417,9 @@ export function ShareDialog({
                 return (
                   <li key={share.id} className="share-dialog__item share-dialog__item--share">
                     <div>
-                      <span className="share-dialog__label">{share.label || 'Без названия'}</span>
+                      <span className="share-dialog__label">
+                        {share.label || t('Без названия')}
+                      </span>
                       {url ? (
                         <a
                           className="share-dialog__url"
@@ -424,15 +431,17 @@ export function ShareDialog({
                         </a>
                       ) : (
                         <span className="share-dialog__meta">
-                          адрес не сохранён — создайте новую ссылку
+                          {t('адрес не сохранён — создайте новую ссылку')}{' '}
                         </span>
                       )}
                       <span className="share-dialog__meta">
                         {new Date(share.created_at).toLocaleString('ru-RU')}
-                        {share.has_password ? ' · с паролем' : ''}
+                        {share.has_password ? t(' · с паролем') : ''}
                         {share.expires_at
-                          ? ` · до ${new Date(share.expires_at).toLocaleString('ru-RU')}`
-                          : ' · бессрочная'}
+                          ? t(' · до {0}', {
+                              0: new Date(share.expires_at).toLocaleString('ru-RU'),
+                            })
+                          : t(' · бессрочная')}
                       </span>
                     </div>
                     <div className="share-dialog__actions">
@@ -442,7 +451,7 @@ export function ShareDialog({
                           className="ghost-button"
                           onClick={() => void copy(share)}
                         >
-                          {copiedId === share.id ? 'Скопировано' : 'Скопировать'}
+                          {copiedId === share.id ? t('Скопировано') : t('Скопировать')}
                         </button>
                       ) : (
                         <button
@@ -451,7 +460,7 @@ export function ShareDialog({
                           disabled={busy}
                           onClick={() => void reissue(share)}
                         >
-                          Перевыпустить
+                          {t('Перевыпустить')}{' '}
                         </button>
                       )}
                       <button
@@ -460,33 +469,34 @@ export function ShareDialog({
                         disabled={busy}
                         onClick={() => void revoke(share.id)}
                       >
-                        Отозвать
+                        {t('Отозвать')}{' '}
                       </button>
                     </div>
                   </li>
                 );
               })}
               {shares.length === 0 ? (
-                <li className="dialog__hint">Публичных ссылок пока нет.</li>
+                <li className="dialog__hint">{t('Публичных ссылок пока нет.')}</li>
               ) : null}
             </ul>
           </section>
 
           {canTransfer ? (
             <section className="share-dialog__section">
-              <h3 className="settings-section__title">Передача владения</h3>
+              <h3 className="settings-section__title">{t('Передача владения')}</h3>
               <p className="dialog__hint">
-                Выберите аккаунт из списка. Передача записывается в журнал аудита; имя прежнего
-                владельца сохранится в истории.
+                {t(
+                  'Выберите аккаунт из списка. Передача записывается в журнал аудита; имя прежнего владельца сохранится в истории.',
+                )}{' '}
               </p>
               <div className="share-dialog__create">
                 <label className="settings-field">
-                  <span>Новый владелец</span>
+                  <span>{t('Новый владелец')}</span>
                   <select
                     value={transferUserId}
                     onChange={(event) => setTransferUserId(event.target.value)}
                   >
-                    <option value="">Выберите аккаунт…</option>
+                    <option value="">{t('Выберите аккаунт…')}</option>
                     {availableUsers.map((user) => (
                       <option key={user.id} value={user.id}>
                         {user.display_name || user.email} ({user.email})
@@ -500,7 +510,7 @@ export function ShareDialog({
                   disabled={busy || !transferUserId}
                   onClick={() => void transfer()}
                 >
-                  Передать
+                  {t('Передать')}{' '}
                 </button>
               </div>
             </section>
@@ -509,7 +519,7 @@ export function ShareDialog({
 
         <footer className="dialog__footer">
           <button type="button" className="ghost-button" onClick={onClose}>
-            Готово
+            {t('Готово')}{' '}
           </button>
         </footer>
       </section>

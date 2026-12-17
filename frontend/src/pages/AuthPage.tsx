@@ -4,6 +4,7 @@ import { Link, useNavigate } from 'react-router-dom';
 import { login, register, type AuthSession } from '../lib/api';
 import { saveSession } from '../lib/auth';
 import { hydratePreferencesFromAccount } from '../lib/preferences';
+import { getLocale, setLocale, t } from '../lib/i18n';
 
 type Mode = 'login' | 'register';
 
@@ -20,7 +21,7 @@ function errorMessage(error: unknown): string {
       return String((detail as { message: unknown }).message);
     }
   }
-  return error instanceof Error ? error.message : 'Не удалось выполнить вход';
+  return error instanceof Error ? error.message : t('Не удалось выполнить вход');
 }
 
 export function AuthPage() {
@@ -43,7 +44,12 @@ export function AuthPage() {
           : await register(email.trim(), password, displayName.trim());
       saveSession(session.token, session.user);
       // 4.18: после входа подтягиваем личные настройки этой учётной записи.
+      const localeBefore = getLocale();
       await hydratePreferencesFromAccount();
+      if (getLocale() !== localeBefore) {
+        window.location.assign('/');
+        return;
+      }
       navigate('/');
     } catch (exc) {
       setError(errorMessage(exc));
@@ -55,13 +61,23 @@ export function AuthPage() {
   return (
     <section className="page page--centered auth-page">
       <div className="auth-card">
+        <button
+          type="button"
+          className="auth-locale"
+          onClick={() => {
+            setLocale(getLocale() === 'ru' ? 'en' : 'ru');
+            window.location.reload();
+          }}
+        >
+          {getLocale() === 'ru' ? 'English' : 'Русский'}
+        </button>
         <header className="auth-card__head">
           <span className="page-head__eyebrow">FLOC — Flow Composer</span>
-          <h1 className="page-head__title">{mode === 'login' ? 'Вход' : 'Регистрация'}</h1>
+          <h1 className="page-head__title">{mode === 'login' ? t('Вход') : t('Регистрация')}</h1>
           <p className="page-head__subtitle">
             {mode === 'login'
-              ? 'Войдите, чтобы открыть свои и расшаренные диаграммы.'
-              : 'Первый зарегистрированный пользователь становится администратором.'}
+              ? t('Войдите, чтобы открыть свои и расшаренные диаграммы.')
+              : t('Первый зарегистрированный пользователь становится администратором.')}
           </p>
         </header>
 
@@ -79,7 +95,7 @@ export function AuthPage() {
 
           {mode === 'register' && (
             <label className="auth-field">
-              <span>Имя</span>
+              <span>{t('Имя')}</span>
               <input
                 type="text"
                 autoComplete="name"
@@ -91,7 +107,7 @@ export function AuthPage() {
           )}
 
           <label className="auth-field">
-            <span>Пароль</span>
+            <span>{t('Пароль')}</span>
             <input
               type="password"
               autoComplete={mode === 'login' ? 'current-password' : 'new-password'}
@@ -109,7 +125,7 @@ export function AuthPage() {
           )}
 
           <button className="btn btn--primary auth-submit" type="submit" disabled={busy}>
-            {busy ? 'Подождите…' : mode === 'login' ? 'Войти' : 'Зарегистрироваться'}
+            {busy ? t('Подождите…') : mode === 'login' ? t('Войти') : t('Зарегистрироваться')}
           </button>
         </form>
 
@@ -121,10 +137,12 @@ export function AuthPage() {
             setError(null);
           }}
         >
-          {mode === 'login' ? 'Нет учётной записи? Зарегистрироваться' : 'Уже есть вход? Войти'}
+          {mode === 'login'
+            ? t('Нет учётной записи? Зарегистрироваться')
+            : t('Уже есть вход? Войти')}
         </button>
         <Link className="auth-about" to="/about">
-          О программе и лицензиях
+          {t('О программе и лицензиях')}{' '}
         </Link>
       </div>
     </section>

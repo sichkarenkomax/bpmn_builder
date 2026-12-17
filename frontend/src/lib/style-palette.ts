@@ -1,3 +1,4 @@
+import { t } from './i18n';
 export interface ColorSwatch {
   name: string;
   value: string;
@@ -11,23 +12,23 @@ export interface ElementStyle {
 export const STYLE_DEFAULTS_STORAGE_KEY = 'bpmn-studio.default-style';
 
 export const FILL_SWATCHES: readonly ColorSwatch[] = [
-  { name: 'Белый', value: '#ffffff' },
-  { name: 'Светло-серый', value: '#eef1f5' },
-  { name: 'Голубой', value: '#dbeafe' },
-  { name: 'Зелёный', value: '#dcfce7' },
-  { name: 'Жёлтый', value: '#fef3c7' },
-  { name: 'Оранжевый', value: '#ffedd5' },
-  { name: 'Красный', value: '#fee2e2' },
-  { name: 'Сиреневый', value: '#ede9fe' },
+  { name: t('Белый'), value: '#ffffff' },
+  { name: t('Светло-серый'), value: '#eef1f5' },
+  { name: t('Голубой'), value: '#dbeafe' },
+  { name: t('Зелёный'), value: '#dcfce7' },
+  { name: t('Жёлтый'), value: '#fef3c7' },
+  { name: t('Оранжевый'), value: '#ffedd5' },
+  { name: t('Красный'), value: '#fee2e2' },
+  { name: t('Сиреневый'), value: '#ede9fe' },
 ];
 
 export const STROKE_SWATCHES: readonly ColorSwatch[] = [
-  { name: 'Тёмный', value: '#22242a' },
-  { name: 'Синий', value: '#2f6feb' },
-  { name: 'Зелёный', value: '#1f8a4c' },
-  { name: 'Оранжевый', value: '#b45309' },
-  { name: 'Красный', value: '#c0392b' },
-  { name: 'Сиреневый', value: '#6b21a8' },
+  { name: t('Тёмный'), value: '#22242a' },
+  { name: t('Синий'), value: '#2f6feb' },
+  { name: t('Зелёный'), value: '#1f8a4c' },
+  { name: t('Оранжевый'), value: '#b45309' },
+  { name: t('Красный'), value: '#c0392b' },
+  { name: t('Сиреневый'), value: '#6b21a8' },
 ];
 
 const HEX_PATTERN = /^#[0-9a-f]{6}$/i;
@@ -107,10 +108,10 @@ export function clearDefaultStyle(defaults: StyleDefaults, elementType: string):
 export function styleLabel(style: ElementStyle): string {
   const parts: string[] = [];
   if (style.fill) {
-    parts.push(`заливка ${style.fill}`);
+    parts.push(t('заливка {0}', { 0: style.fill }));
   }
   if (style.stroke) {
-    parts.push(`обводка ${style.stroke}`);
+    parts.push(t('обводка {0}', { 0: style.stroke }));
   }
   return parts.join(', ');
 }

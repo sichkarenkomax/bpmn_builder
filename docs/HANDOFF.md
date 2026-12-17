@@ -60,6 +60,22 @@ PY
 
 ## Текущее состояние проекта (обновлено 2026-12-05, Freebuff/Buffy + OpenCode)
 
+- **17.12.2026 (админка, i18n, зависимости, удаление, README, Buffy):**
+  админка без скруглений (`.admin-page, .admin-page * { border-radius: 0 !important; }`).
+  Локализация ru/en: `src/lib/i18n.ts` (`t`, `getLocale`, `setLocale`,
+  `applyLocale`), словарь `src/lib/i18n-en.ts`, переключатель на `/auth` и в
+  настройках; выбор хранится в `bpmn-studio.locale` и в настройках аккаунта
+  (`preferences.ts`), смена языка из аккаунта перезагружает страницу. Нотации,
+  правила валидации и подсказки обёрнуты в `t()`. `scripts/install.sh` проверяет
+  и предлагает установить зависимости (`curl`, `python3`/`openssl`, Docker Engine,
+  Docker Compose; `FLOC_INSTALL_DEPS=yes|no`). Добавлен `scripts/uninstall.sh`
+  (`--yes`, `--keep-data`, `--keep-files`, `--keep-images`; защита от удаления
+  каталога без `.env.production`). `README.md` — основной английский, русский
+  раздел ниже; `frontend/scripts/demo-gif.mjs` обновлён под текущий UI и
+  авторизацию (регистрирует демо-пользователя или берёт `FLOC_EMAIL`/
+  `FLOC_PASSWORD`), `docs/assets/demo.gif` пересобран. Проверки: tsc/eslint/
+  prettier, 312 vitest, сборка; английский UI и админка проверены скриншотами.
+
 - **17.12.2026 (рельс и пилотный модуль, Buffy):** исправлены значки рельса —
   SVG рисуются контуром цвета текста (`fill: none; stroke: currentColor;
   stroke-width: 1.7`), тёмный рельс снова их показывает. Пилотный модуль

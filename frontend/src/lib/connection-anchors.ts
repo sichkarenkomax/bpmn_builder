@@ -1,12 +1,12 @@
-/** Четыре точки примыкания связи: сверху, справа, снизу, слева. */
+import { t } from './i18n'; /** Четыре точки примыкания связи: сверху, справа, снизу, слева. */
 
 export type AnchorSide = 'top' | 'right' | 'bottom' | 'left';
 
 export const ANCHOR_SIDES: { id: AnchorSide; label: string }[] = [
-  { id: 'top', label: 'Сверху' },
-  { id: 'right', label: 'Справа' },
-  { id: 'bottom', label: 'Снизу' },
-  { id: 'left', label: 'Слева' },
+  { id: 'top', label: t('Сверху') },
+  { id: 'right', label: t('Справа') },
+  { id: 'bottom', label: t('Снизу') },
+  { id: 'left', label: t('Слева') },
 ];
 
 interface Bounds {

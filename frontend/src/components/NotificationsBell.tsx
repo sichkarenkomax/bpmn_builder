@@ -10,6 +10,7 @@ import {
 import { getStoredUser } from '../lib/auth';
 import { formatCommentTime } from '../lib/comments';
 import { useNotificationsLive } from '../hooks/useLiveUpdates';
+import { t } from '../lib/i18n';
 
 /** Колокольчик: комментарии (4.5) и события модулей (5.5.4). */
 export function NotificationsBell() {
@@ -33,7 +34,7 @@ export function NotificationsBell() {
       setUnread(page.unread);
       setError(null);
     } catch {
-      setError('не удалось загрузить уведомления');
+      setError(t('не удалось загрузить уведомления'));
     } finally {
       setLoading(false);
     }
@@ -97,8 +98,10 @@ export function NotificationsBell() {
       <button
         type="button"
         className="app-icon-button notifications__trigger"
-        title="Уведомления"
-        aria-label={unread > 0 ? `Уведомления, непрочитанных: ${unread}` : 'Уведомления'}
+        title={t('Уведомления')}
+        aria-label={
+          unread > 0 ? t('Уведомления, непрочитанных: {0}', { 0: unread }) : t('Уведомления')
+        }
         aria-expanded={open}
         onClick={() => setOpen((value) => !value)}
       >
@@ -112,9 +115,9 @@ export function NotificationsBell() {
       </button>
 
       {open ? (
-        <section className="notifications__panel" aria-label="Уведомления">
+        <section className="notifications__panel" aria-label={t('Уведомления')}>
           <header className="notifications__header">
-            <strong>Уведомления</strong>
+            <strong>{t('Уведомления')}</strong>
             <div className="notifications__actions">
               {unread > 0 ? (
                 <button
@@ -122,14 +125,14 @@ export function NotificationsBell() {
                   className="ghost-button ghost-button--small"
                   onClick={markAll}
                 >
-                  Прочитать все
+                  {t('Прочитать все')}{' '}
                 </button>
               ) : null}
               <button
                 type="button"
                 className="ghost-button ghost-button--small"
-                aria-label="Закрыть уведомления"
-                title="Закрыть"
+                aria-label={t('Закрыть уведомления')}
+                title={t('Закрыть')}
                 onClick={() => setOpen(false)}
               >
                 ×
@@ -139,7 +142,7 @@ export function NotificationsBell() {
 
           {error ? <p className="notifications__error">{error}</p> : null}
           {!error && items.length === 0 && !loading ? (
-            <p className="notifications__hint">Пока нет уведомлений.</p>
+            <p className="notifications__hint">{t('Пока нет уведомлений.')}</p>
           ) : null}
 
           <div className="notifications__list">
@@ -149,18 +152,18 @@ export function NotificationsBell() {
                 <>
                   <span className="notification__kind">
                     {item.kind === 'mention'
-                      ? 'Вас упомянули'
+                      ? t('Вас упомянули')
                       : item.kind === 'comment'
-                        ? 'Новый ответ в ветке'
-                        : `Событие модуля${item.module ? ` «${item.module}»` : ''}`}
+                        ? t('Новый ответ в ветке')
+                        : t('Событие модуля{0}', { 0: item.module ? ` «${item.module}»` : '' })}
                   </span>
                   <span className="notification__title">
-                    {item.title ?? item.diagram_title ?? 'Уведомление'}
+                    {item.title ?? item.diagram_title ?? t('Уведомление')}
                   </span>
                   <span className="notification__meta">
                     {item.kind === 'module'
                       ? formatCommentTime(item.created_at)
-                      : `${item.author_name ?? 'Коллега'} · ${formatCommentTime(item.created_at)}`}
+                      : `${item.author_name ?? t('Коллега')} · ${formatCommentTime(item.created_at)}`}
                   </span>
                   <span className="notification__body">{item.body}</span>
                 </>

@@ -3,6 +3,7 @@ import { useDeferredValue, useEffect, useRef, useState } from 'react';
 import { applyFormat, type FormatKind, type TextSelection } from '../lib/markdown-toolbar';
 import { MarkdownView } from './MarkdownView';
 import { MarkdownToolbar } from './MarkdownToolbar';
+import { t } from '../lib/i18n';
 
 /** Большое окно документации (1.3.23): поле ввода и предпросмотр рядом. */
 export function MarkdownWindow({
@@ -97,24 +98,26 @@ export function MarkdownWindow({
         className="dialog dialog--markdown"
         role="dialog"
         aria-modal="true"
-        aria-label="Документация элемента"
+        aria-label={t('Документация элемента')}
         style={size ?? undefined}
         onMouseDown={(event) => event.stopPropagation()}
       >
         <header className="dialog__header">
-          <h2 className="dialog__title">Документация: {title}</h2>
+          <h2 className="dialog__title">
+            {t('Документация:')} {title}
+          </h2>
           <div className="docs-window__actions">
             <button
               type="button"
               className={showPreview ? 'ghost-button ghost-button--active' : 'ghost-button'}
               aria-pressed={showPreview}
-              title="Показать или скрыть предпросмотр"
+              title={t('Показать или скрыть предпросмотр')}
               onClick={() => setShowPreview((current) => !current)}
             >
-              Предпросмотр
+              {t('Предпросмотр')}{' '}
             </button>
             <button type="button" className="ghost-button" onClick={onClose}>
-              Закрыть
+              {t('Закрыть')}{' '}
             </button>
           </div>
         </header>
@@ -132,18 +135,20 @@ export function MarkdownWindow({
             <span className="docs-window__caption">Markdown</span>
             <textarea
               ref={textareaRef}
-              aria-label="Текст документации"
+              aria-label={t('Текст документации')}
               value={draft}
               onChange={(event) => {
                 dirtyRef.current = true;
                 setDraft(event.target.value);
               }}
-              placeholder="# Заголовок&#10;&#10;- пункт списка&#10;&#10;**жирный**, *курсив*, `код`, [ссылка](https://example.com)"
+              placeholder={t(
+                '# Заголовок&#10;&#10;- пункт списка&#10;&#10;**жирный**, *курсив*, `код`, [ссылка](https://example.com)',
+              )}
             />
           </label>
           {showPreview ? (
             <div className="docs-window__pane">
-              <span className="docs-window__caption">Предпросмотр</span>
+              <span className="docs-window__caption">{t('Предпросмотр')}</span>
               <div className="docs-window__preview">
                 <MarkdownView text={previewText} />
               </div>
@@ -153,7 +158,7 @@ export function MarkdownWindow({
 
         <footer className="dialog__footer">
           <button type="button" className="ghost-button" onClick={onClose}>
-            Отмена
+            {t('Отмена')}{' '}
           </button>
           <button
             type="button"
@@ -163,14 +168,14 @@ export function MarkdownWindow({
               onClose();
             }}
           >
-            Применить
+            {t('Применить')}{' '}
           </button>
         </footer>
         <button
           type="button"
           className="dialog-resize-handle"
-          aria-label="Изменить размер окна стрелками, Shift — крупнее"
-          title="Размер: стрелки, Shift — крупнее"
+          aria-label={t('Изменить размер окна стрелками, Shift — крупнее')}
+          title={t('Размер: стрелки, Shift — крупнее')}
           onKeyDown={(event) => {
             const step = event.shiftKey ? 60 : 20;
             const moves: Record<string, [number, number]> = {
