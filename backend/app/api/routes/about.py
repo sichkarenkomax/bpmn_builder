@@ -15,7 +15,7 @@ async def about(settings: Settings = Depends(get_settings)) -> AboutRead:
         name="FLOC — Flow Composer",
         version=settings.app_version,
         tagline="Редактор BPMN 2.0 с совместной работой, проверками и симуляцией",
-        repository="https://github.com/sichkarenkomax/bpmn_builder",
+        repository="https://github.com/sichkarenkomax/floc_bpmn",
         groups=[
             AboutGroup(
                 title="Frontend",

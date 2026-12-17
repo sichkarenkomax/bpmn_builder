@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 # 6.6: установка FLOC одной командой на чистую машину с Docker.
-# Пример: curl -fsSL https://raw.githubusercontent.com/sichkarenkomax/bpmn_builder/main/scripts/install.sh | bash
+# Пример: curl -fsSL https://raw.githubusercontent.com/sichkarenkomax/floc_bpmn/main/scripts/install.sh | bash
 set -euo pipefail
 
-REPOSITORY="${FLOC_REPOSITORY:-sichkarenkomax/bpmn_builder}"
+REPOSITORY="${FLOC_REPOSITORY:-sichkarenkomax/floc_bpmn}"
 VERSION="${1:-${FLOC_VERSION:-latest}}"
 INSTALL_DIR="${FLOC_DIR:-$HOME/floc}"
 

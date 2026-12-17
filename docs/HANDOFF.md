@@ -60,6 +60,14 @@ PY
 
 ## Текущее состояние проекта (обновлено 2026-12-05, Freebuff/Buffy + OpenCode)
 
+- **17.12.2026 (переименование репозитория, Buffy):** GitHub-репозиторий
+  переименован `bpmn_builder` → `floc_bpmn`
+  (https://github.com/sichkarenkomax/floc_bpmn). Ссылки обновлены в `README.md`,
+  `scripts/install.sh`, `scripts/update.sh`, `backend/app/core/config.py`
+  (`update_repository`), `backend/app/api/routes/about.py`, `docs/HANDOFF.md`;
+  локальный remote — `git@github.com:sichkarenkomax/floc_bpmn.git`. Старые
+  адреса GitHub перенаправляет.
+
 - **17.12.2026 (админка, i18n, зависимости, удаление, README, Buffy):**
   админка без скруглений (`.admin-page, .admin-page * { border-radius: 0 !important; }`).
   Локализация ru/en: `src/lib/i18n.ts` (`t`, `getLocale`, `setLocale`,
@@ -422,7 +430,7 @@ PY
   `feature/global-settings` готова к push/PR.
 - **27.11.2026 (PR #30 и старт 4.0):** ветка `feature/shell-redesign`
   запушена и открыт PR #30 → `main`
-  (https://github.com/sichkarenkomax/bpmn_builder/pull/30). По итогам
+  (https://github.com/sichkarenkomax/floc_bpmn/pull/30). По итогам
   визуальной проверки экспорта, панели проблем и окна документации исправлены
   два дефекта: `.dialog-form--inline` оставался колоночным (поля растягивались
   до 180 px и диалог экспорта пустовал) и панель проблем печатала сырое
