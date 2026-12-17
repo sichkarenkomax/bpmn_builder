@@ -38,7 +38,7 @@ dev = [
     "lxml-stubs>=0.5.1",
     "pip-audit>=2.10.1",
     "pytest-cov>=7.1.0",
-    "types-networkx>=3.6.1.20261117",
+    "types-networkx>=3.6.1.20261204",
     "fakeredis>=2.41.0",
 ]
 
