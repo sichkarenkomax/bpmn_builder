@@ -40,7 +40,7 @@ def _is_module(path: Path) -> bool:
 
 
 def _module_name(path: Path) -> str:
-    """`app/modules/pilot/routes.py` → `pilot`."""
+    """`app/modules/<name>/routes.py` → `<name>`."""
     return path.relative_to(MODULES).parts[0]
 
 
