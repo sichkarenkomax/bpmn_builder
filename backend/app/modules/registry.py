@@ -22,16 +22,9 @@ __all__ = [
 ModuleFactory = Callable[[], ModuleSpec]
 
 
-def _pilot() -> ModuleSpec:
-    from app.modules.pilot import module
-
-    return module
-
-
 #: Доступные модули. Новый модуль добавляется здесь одной записью.
-MODULE_REGISTRY: dict[str, ModuleFactory] = {
-    "pilot": _pilot,
-}
+#: Пилотный модуль `pilot` убран из релиза.
+MODULE_REGISTRY: dict[str, ModuleFactory] = {}
 
 
 class ModuleConfigurationError(ValueError):

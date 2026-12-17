@@ -12,14 +12,8 @@ export type FrontendModule = {
   load: () => Promise<{ default: ComponentType }>;
 };
 
-export const FRONTEND_MODULES: FrontendModule[] = [
-  {
-    name: 'pilot',
-    title: 'Пилотный модуль',
-    path: '/modules/pilot',
-    load: () => import('./pilot/PilotPage').then((module) => ({ default: module.PilotPage })),
-  },
-];
+//: Пилотный модуль `pilot` убран из релиза; каркас модулей остаётся.
+export const FRONTEND_MODULES: FrontendModule[] = [];
 
 export function moduleByName(name: string): FrontendModule | undefined {
   return FRONTEND_MODULES.find((module) => module.name === name);

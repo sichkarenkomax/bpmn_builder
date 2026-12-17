@@ -100,15 +100,15 @@ async def test_notify_deduplicates_and_appears_in_center(env: Any) -> None:
         first = await notify(
             session,
             user_id=user["user"]["id"],
-            module="pilot",
+            module="tasks",
             title="Задача согласована",
-            url="/modules/pilot/tasks/1",
+            url="/modules/tasks/tasks/1",
             dedupe_key="task-1-approved",
         )
         second = await notify(
             session,
             user_id=user["user"]["id"],
-            module="pilot",
+            module="tasks",
             title="Задача согласована",
             dedupe_key="task-1-approved",
         )
@@ -121,9 +121,9 @@ async def test_notify_deduplicates_and_appears_in_center(env: Any) -> None:
     assert page.status_code == 200, page.text
     item = page.json()["items"][0]
     assert item["kind"] == "module"
-    assert item["module"] == "pilot"
+    assert item["module"] == "tasks"
     assert item["title"] == "Задача согласована"
-    assert item["url"] == "/modules/pilot/tasks/1"
+    assert item["url"] == "/modules/tasks/tasks/1"
 
 
 async def test_public_share_shows_url_password_and_expiry(env: Any) -> None:
@@ -214,9 +214,10 @@ async def test_notations_are_extensible_without_core_changes() -> None:
     assert detect_notation.__name__ == "detect_notation"
 
 
-def test_module_migration_is_discovered_by_alembic() -> None:
+def test_migration_chain_keeps_legacy_module_revision() -> None:
     config = Config("alembic.ini")
     script = ScriptDirectory.from_config(config)
     revision = script.get_revision("0005")
     assert revision is not None
-    assert "app/modules/pilot/migrations/versions" in str(revision.path)
+    assert revision.down_revision == "0004"
+    assert "migrations/versions" in str(revision.path).replace("\\", "/")
