@@ -127,8 +127,6 @@ def start_job(version: str, install_dir: Path) -> dict[str, Any]:
             host_dir,
             "-e",
             f"FLOC_JOB_ROOT={host_dir}",
-            "-e",
-            f"FLOC_JOB_VERSION={version}",
             image,
             "python",
             "/app/updater.py",
@@ -140,7 +138,11 @@ def start_job(version: str, install_dir: Path) -> dict[str, Any]:
 
 def run_job() -> int:
     root = Path(os.environ.get("FLOC_JOB_ROOT") or os.getcwd())
-    version = os.environ.get("FLOC_JOB_VERSION", "")
+    # Версия записана сервером в файл состояния: команда docker run её не передаёт.
+    version = str(read_state(root).get("version") or "")
+    if not _TAG_RE.match(version):
+        print("Некорректная версия в файле состояния", file=sys.stderr)
+        return 1
     started = _now()
     state: dict[str, Any] = {
         "state": "running",

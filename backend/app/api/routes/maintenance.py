@@ -61,10 +61,12 @@ def _pg_env(settings: Settings) -> dict[str, str] | None:
 
 
 def _list_backups(directory: Path) -> list[BackupRead]:
-    if not directory.is_dir():
-        return []
     rows: list[BackupRead] = []
-    for entry in directory.iterdir():
+    try:
+        entries = list(directory.iterdir())
+    except OSError:
+        return []
+    for entry in entries:
         if not entry.is_file() or not _BACKUP_NAME_RE.match(entry.name):
             continue
         stat = entry.stat()
@@ -77,6 +79,20 @@ def _list_backups(directory: Path) -> list[BackupRead]:
         )
     rows.sort(key=lambda item: item.name, reverse=True)
     return rows
+
+
+def _find_backup(settings: Settings, name: str) -> Path | None:
+    """Ищет файл бэкапа в каталоге по точному имени (без сборки пути из ввода)."""
+    if not _BACKUP_NAME_RE.match(name):
+        return None
+    directory = _backup_dir(settings)
+    try:
+        for entry in directory.iterdir():
+            if entry.name == name and entry.is_file() and _BACKUP_NAME_RE.match(entry.name):
+                return entry
+    except OSError:
+        return None
+    return None
 
 
 def _dump_sync(settings: Settings, target: Path) -> None:
@@ -169,12 +185,10 @@ async def download_backup(
     name: str,
     settings: Settings = Depends(get_settings),
 ) -> FileResponse:
-    if not _BACKUP_NAME_RE.match(name):
+    path = _find_backup(settings, name)
+    if path is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="бэкап не найден")
-    path = _backup_dir(settings) / name
-    if not path.is_file():
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="бэкап не найден")
-    return FileResponse(path, media_type="application/gzip", filename=name)
+    return FileResponse(path, media_type="application/gzip", filename=path.name)
 
 
 @router.delete("/backups/{name}", status_code=status.HTTP_204_NO_CONTENT)
@@ -184,12 +198,12 @@ async def delete_backup(
     session: AsyncSession = Depends(get_session),
     settings: Settings = Depends(get_settings),
 ) -> Response:
-    if not _BACKUP_NAME_RE.match(name):
+    path = _find_backup(settings, name)
+    if path is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="бэкап не найден")
-    path = _backup_dir(settings) / name
     try:
         path.unlink()
-    except FileNotFoundError as exc:
+    except OSError as exc:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND, detail="бэкап не найден"
         ) from exc
@@ -198,7 +212,7 @@ async def delete_backup(
         admin,
         action="backup.delete",
         subject_type="backup",
-        subject_id=name,
+        subject_id=path.name,
     )
     await session.commit()
     return Response(status_code=status.HTTP_204_NO_CONTENT)

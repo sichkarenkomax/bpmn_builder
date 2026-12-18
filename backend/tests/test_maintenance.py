@@ -41,8 +41,13 @@ async def _app_client(settings: Settings | None = None) -> AsyncIterator[AsyncCl
 
 
 @pytest.fixture
-async def client() -> AsyncIterator[AsyncClient]:
-    async with _app_client() as async_client:
+async def client(tmp_path: Any) -> AsyncIterator[AsyncClient]:
+    settings = Settings(
+        environment="test",
+        auth_allow_anonymous=True,
+        backup_dir=str(tmp_path),
+    )
+    async with _app_client(settings) as async_client:
         yield async_client
 
 
