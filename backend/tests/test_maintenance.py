@@ -46,6 +46,7 @@ async def client(tmp_path: Any) -> AsyncIterator[AsyncClient]:
         environment="test",
         auth_allow_anonymous=True,
         backup_dir=str(tmp_path),
+        database_url="sqlite+aiosqlite://",
     )
     async with _app_client(settings) as async_client:
         yield async_client
