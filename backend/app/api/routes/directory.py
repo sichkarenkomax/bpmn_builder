@@ -28,12 +28,19 @@ async def list_directory_users(
     needle = query.strip().lower()
     if needle:
         statement = statement.where(
-            User.display_name.ilike(f"%{needle}%") | User.email.ilike(f"%{needle}%")
+            User.display_name.ilike(f"%{needle}%")
+            | User.email.ilike(f"%{needle}%")
+            | User.username.ilike(f"%{needle}%")
         )
     users = (await session.scalars(statement.order_by(User.display_name, User.email))).all()
     _ = principal
     return [
-        DirectoryUserRead(id=user.id, email=user.email, display_name=user.display_name)
+        DirectoryUserRead(
+            id=user.id,
+            email=user.email,
+            username=user.username,
+            display_name=user.display_name,
+        )
         for user in users
     ]
 

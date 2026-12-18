@@ -1,0 +1,10 @@
+FROM python:3.12-alpine
+
+# docker CLI + compose нужны, чтобы запускать scripts/update.sh с хостовым Docker.
+RUN apk add --no-cache docker-cli docker-cli-compose bash
+
+COPY scripts/updater.py /app/updater.py
+
+EXPOSE 8090
+
+CMD ["python", "/app/updater.py", "serve"]

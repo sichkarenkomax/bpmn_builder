@@ -12,8 +12,20 @@ WORKDIR /app
 COPY --from=ghcr.io/astral-sh/uv:0.12.7 /uv /uvx /bin/
 
 RUN useradd --create-home --uid 10001 appuser \
-    && mkdir -p /app \
-    && chown appuser:appuser /app
+    && mkdir -p /app /backups \
+    && chown appuser:appuser /app /backups
+
+# pg_dump 16 нужен для резервных копий БД из интерфейса (сервер PostgreSQL 16).
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends ca-certificates curl gnupg \
+    && install -d /usr/share/postgresql-common/pgdg \
+    && curl -fsSL https://www.postgresql.org/media/keys/ACCC4CF8.asc \
+       -o /usr/share/postgresql-common/pgdg/apt.postgresql.org.asc \
+    && echo "deb [signed-by=/usr/share/postgresql-common/pgdg/apt.postgresql.org.asc] https://apt.postgresql.org/pub/repos/apt $(. /etc/os-release && echo "$VERSION_CODENAME")-pgdg main" \
+       > /etc/apt/sources.list.d/pgdg.list \
+    && apt-get update \
+    && apt-get install -y --no-install-recommends postgresql-client-16 \
+    && rm -rf /var/lib/apt/lists/*
 
 COPY --chown=appuser:appuser pyproject.toml uv.lock ./
 

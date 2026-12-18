@@ -1,7 +1,10 @@
 """Создаёт администратора при установке с закрытой регистрацией.
 
 Запуск внутри backend-контейнера:
-    FLOC_ADMIN_EMAIL=... FLOC_ADMIN_PASSWORD=... python -m app.bootstrap_admin
+    FLOC_ADMIN_LOGIN=admin FLOC_ADMIN_PASSWORD=... python -m app.bootstrap_admin
+    FLOC_ADMIN_EMAIL=admin@example.com FLOC_ADMIN_PASSWORD=... python -m app.bootstrap_admin
+
+Логин может быть обычным именем входа или email (если содержит «@»).
 """
 
 from __future__ import annotations
@@ -15,50 +18,98 @@ from sqlalchemy import select
 from app.core.db import dispose_engine, get_session_factory
 from app.core.security import hash_password
 from app.db.models import User
+from app.schemas.auth import _EMAIL_RE, normalize_username
 
 _EMAIL_MIN = 3
 _PASSWORD_MIN = 8
 
 
-async def create_admin(email: str, password: str) -> str:
+def _split_login(login: str) -> tuple[str | None, str | None]:
+    """Возвращает (username, email) из введённого логина."""
+    normalized = login.strip().lower()
+    if not normalized:
+        msg = "нужен логин администратора"
+        raise ValueError(msg)
+    if "@" in normalized:
+        if len(normalized) < _EMAIL_MIN or not _EMAIL_RE.match(normalized):
+            msg = "нужен корректный email"
+            raise ValueError(msg)
+        return None, normalized
+    return normalize_username(normalized), None
+
+
+async def create_admin(login: str, password: str, email: str | None = None) -> tuple[str, str]:
     """Создаёт администратора или обновляет существующего пользователя."""
-    normalized = email.strip().lower()
-    if "@" not in normalized or len(normalized) < _EMAIL_MIN:
+    username, parsed_email = _split_login(login)
+    normalized_email = (email or "").strip().lower() or parsed_email
+    if normalized_email is not None and (
+        len(normalized_email) < _EMAIL_MIN or not _EMAIL_RE.match(normalized_email)
+    ):
         msg = "нужен корректный email"
+        raise ValueError(msg)
+    if username is None and normalized_email is None:
+        msg = "нужен логин или email администратора"
         raise ValueError(msg)
     if len(password) < _PASSWORD_MIN:
         msg = "пароль короче 8 символов"
         raise ValueError(msg)
 
     async with get_session_factory()() as session:
-        user = await session.scalar(select(User).where(User.email == normalized))
+        user: User | None = None
+        if username is not None:
+            user = await session.scalar(select(User).where(User.username == username))
+        if user is None and normalized_email is not None:
+            user = await session.scalar(select(User).where(User.email == normalized_email))
         if user is None:
             user = User(
-                email=normalized,
-                display_name=normalized.split("@")[0],
+                email=normalized_email,
+                username=username,
+                display_name=username or (normalized_email or "").split("@")[0],
                 password_hash=hash_password(password),
                 is_admin=True,
             )
             session.add(user)
             action = "создан"
         else:
+            if username is not None and user.username != username:
+                taken = await session.scalar(
+                    select(User.id).where(User.username == username, User.id != user.id)
+                )
+                if taken is not None:
+                    msg = "пользователь с таким логином уже есть"
+                    raise ValueError(msg)
+                user.username = username
+            if normalized_email is not None and user.email != normalized_email:
+                taken = await session.scalar(
+                    select(User.id).where(User.email == normalized_email, User.id != user.id)
+                )
+                if taken is not None:
+                    msg = "пользователь с таким email уже есть"
+                    raise ValueError(msg)
+                user.email = normalized_email
             user.is_admin = True
             user.is_active = True
             user.password_hash = hash_password(password)
             action = "обновлён"
         await session.commit()
-    return action
+        identifier = username or normalized_email or login.strip().lower()
+    return action, identifier
 
 
 async def _main() -> int:
+    login = os.environ.get("FLOC_ADMIN_LOGIN") or os.environ.get("FLOC_ADMIN_USERNAME") or ""
     email = os.environ.get("FLOC_ADMIN_EMAIL", "")
+    if not login:
+        # Старый вызов с одним email.
+        login = email
+        email = ""
     password = os.environ.get("FLOC_ADMIN_PASSWORD", "")
     try:
-        action = await create_admin(email, password)
+        action, identifier = await create_admin(login, password, email or None)
     except ValueError as exc:
         print(f"Ошибка: {exc}", file=sys.stderr)
         return 1
-    print(f"Администратор {email.strip().lower()} {action}.")
+    print(f"Администратор {identifier} {action}.")
     return 0
 
 

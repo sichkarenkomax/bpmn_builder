@@ -302,19 +302,21 @@ case "$REGISTRATION" in
     ;;
 esac
 
+ADMIN_LOGIN=""
 ADMIN_EMAIL=""
 ADMIN_PASSWORD=""
 if [ "$REGISTRATION" = "false" ]; then
+  ADMIN_LOGIN="${FLOC_ADMIN_LOGIN:-${FLOC_ADMIN_USERNAME:-${FLOC_ADMIN_EMAIL:-}}}"
   ADMIN_EMAIL="${FLOC_ADMIN_EMAIL:-}"
   ADMIN_PASSWORD="${FLOC_ADMIN_PASSWORD:-}"
-  if [ -z "$ADMIN_EMAIL" ]; then
-    ADMIN_EMAIL="$(ask "Email администратора: " "")"
+  if [ -z "$ADMIN_LOGIN" ]; then
+    ADMIN_LOGIN="$(ask "Логин администратора (латиница, цифры, . _ -; можно email): " "")"
   fi
   if [ -z "$ADMIN_PASSWORD" ]; then
     ADMIN_PASSWORD="$(ask_secret "Пароль администратора (минимум 8 символов): ")"
   fi
-  if [ -z "$ADMIN_EMAIL" ] || [ "${#ADMIN_PASSWORD}" -lt 8 ]; then
-    echo "Нужны email администратора и пароль не короче 8 символов." >&2
+  if [ -z "$ADMIN_LOGIN" ] || [ "${#ADMIN_PASSWORD}" -lt 8 ]; then
+    echo "Нужны логин администратора и пароль не короче 8 символов." >&2
     exit 1
   fi
 fi
@@ -331,6 +333,7 @@ POSTGRES_PASSWORD="${FLOC_POSTGRES_PASSWORD:-$(random_secret)}"
 REDIS_PASSWORD="${FLOC_REDIS_PASSWORD:-$(random_secret)}"
 S3_ACCESS_KEY="${FLOC_S3_ACCESS_KEY:-$(random_secret)}"
 S3_SECRET_KEY="${FLOC_S3_SECRET_KEY:-$(random_secret)}"
+UPDATE_TOKEN="${FLOC_UPDATE_TOKEN:-$(random_secret)}"
 BIND_ADDRESS="${FLOC_BIND_ADDRESS:-127.0.0.1}"
 
 umask 077
@@ -342,6 +345,7 @@ REDIS_PASSWORD=${REDIS_PASSWORD}
 S3_ACCESS_KEY=${S3_ACCESS_KEY}
 S3_SECRET_KEY=${S3_SECRET_KEY}
 S3_BUCKET=bpmn-studio
+UPDATE_TOKEN=${UPDATE_TOKEN}
 PUBLIC_ORIGIN=${PUBLIC_ORIGIN}
 REGISTRATION_ENABLED=${REGISTRATION}
 BIND_ADDRESS=${BIND_ADDRESS}
@@ -356,7 +360,8 @@ if [ "$REGISTRATION" = "false" ]; then
   echo "Создаю администратора…"
   for _ in 1 2 3 4 5 6 7 8 9 10; do
     if docker compose --env-file .env.production -f docker-compose.production.yml \
-      exec -T -e FLOC_ADMIN_EMAIL="$ADMIN_EMAIL" \
+      exec -T -e FLOC_ADMIN_LOGIN="$ADMIN_LOGIN" \
+      -e FLOC_ADMIN_EMAIL="$ADMIN_EMAIL" \
       -e FLOC_ADMIN_PASSWORD="$ADMIN_PASSWORD" backend \
       python -m app.bootstrap_admin; then
       break
@@ -372,6 +377,6 @@ echo "Каталог установки: ${INSTALL_DIR}"
 if [ "$REGISTRATION" = "true" ]; then
   echo "Регистрация открыта: первый зарегистрированный пользователь станет администратором."
 else
-  echo "Регистрация закрыта. Вход: ${ADMIN_EMAIL}"
+  echo "Регистрация закрыта. Вход: ${ADMIN_LOGIN}"
 fi
 echo "Обновление: curl -fsSL https://raw.githubusercontent.com/${REPOSITORY}/main/scripts/update.sh | bash"

@@ -1,0 +1,282 @@
+"""Сервис обновления FLOC для production-профиля.
+
+Два режима:
+  updater.py serve — HTTP-сервер на 8090 внутри контейнера `updater`;
+  updater.py job   — одноразовый контейнер, который выполняет scripts/update.sh.
+
+HTTP-сервер принимает только запросы с токеном UPDATE_TOKEN и доступен лишь
+во внутренней сети Docker. Обновление идёт в отдельном контейнере, поэтому
+пересоздание сервисов стека не прерывает саму установку.
+"""
+
+from __future__ import annotations
+
+import hmac
+import json
+import os
+import re
+import subprocess
+import sys
+import time
+from datetime import UTC, datetime
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from typing import Any
+
+STATE_NAME = ".floc-update-state.json"
+_TAG_RE = re.compile(r"^v?\d+\.\d+(?:\.\d+)?(?:[-+][0-9A-Za-z.-]+)?$")
+_LOG_LIMIT = 6000
+
+
+def _now() -> str:
+    return datetime.now(UTC).isoformat()
+
+
+def _state_path(install_dir: Path) -> Path:
+    return install_dir / STATE_NAME
+
+
+def read_state(install_dir: Path) -> dict[str, Any]:
+    path = _state_path(install_dir)
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {"state": "idle"}
+    return data if isinstance(data, dict) else {"state": "idle"}
+
+
+def write_state(install_dir: Path, payload: dict[str, Any]) -> None:
+    path = _state_path(install_dir)
+    tmp = path.with_suffix(".tmp")
+    tmp.write_text(json.dumps(payload, ensure_ascii=False), encoding="utf-8")
+    tmp.replace(path)
+
+
+def _run(cmd: list[str], *, cwd: Path | None = None) -> str:
+    result = subprocess.run(  # noqa: S603
+        cmd, cwd=cwd, capture_output=True, text=True, check=False
+    )
+    if result.returncode != 0:
+        raise RuntimeError((result.stderr or result.stdout).strip()[:500])
+    return result.stdout.strip()
+
+
+def _self_container_id() -> str:
+    return os.environ.get("HOSTNAME") or _run(["hostname"])
+
+
+def _host_install_dir() -> Path:
+    container = _self_container_id()
+    fmt = '{{index .Config.Labels "com.docker.compose.project.working_dir"}}'
+    value = _run(["docker", "inspect", "--format", fmt, container])
+    if not value:
+        msg = "не удалось определить каталог установки из меток Docker"
+        raise RuntimeError(msg)
+    return Path(value)
+
+
+def _self_image() -> str:
+    container = _self_container_id()
+    value = _run(["docker", "inspect", "--format", "{{.Config.Image}}", container])
+    if not value:
+        msg = "не удалось определить образ updater"
+        raise RuntimeError(msg)
+    return value
+
+
+def _job_running() -> bool:
+    result = subprocess.run(  # noqa: S603
+        ["docker", "ps", "--filter", "name=floc-updater-job-", "--format", "{{.ID}}"],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    return bool(result.stdout.strip())
+
+
+def start_job(version: str, install_dir: Path) -> dict[str, Any]:
+    if _job_running():
+        msg = "обновление уже выполняется"
+        raise RuntimeError(msg)
+    image = _self_image()
+    host_dir = str(install_dir)
+    name = f"floc-updater-job-{int(time.time())}"
+    write_state(
+        install_dir,
+        {
+            "state": "starting",
+            "version": version,
+            "started_at": _now(),
+            "message": "запуск обновления",
+            "log": "",
+        },
+    )
+    _run(
+        [
+            "docker",
+            "run",
+            "-d",
+            "--rm",
+            "--name",
+            name,
+            "-v",
+            "/var/run/docker.sock:/var/run/docker.sock",
+            "-v",
+            f"{host_dir}:{host_dir}",
+            "-w",
+            host_dir,
+            "-e",
+            f"FLOC_JOB_ROOT={host_dir}",
+            "-e",
+            f"FLOC_JOB_VERSION={version}",
+            image,
+            "python",
+            "/app/updater.py",
+            "job",
+        ]
+    )
+    return read_state(install_dir)
+
+
+def run_job() -> int:
+    root = Path(os.environ.get("FLOC_JOB_ROOT") or os.getcwd())
+    version = os.environ.get("FLOC_JOB_VERSION", "")
+    started = _now()
+    state: dict[str, Any] = {
+        "state": "running",
+        "version": version,
+        "started_at": started,
+        "message": f"установка {version}",
+        "log": "",
+    }
+    write_state(root, state)
+    script = root / "scripts" / "update.sh"
+    try:
+        script_text = script.read_text(encoding="utf-8")
+    except OSError as exc:
+        state.update(
+            state="failed",
+            finished_at=_now(),
+            message=f"не найден scripts/update.sh: {exc}",
+        )
+        write_state(root, state)
+        return 1
+    env = os.environ.copy()
+    env["FLOC_DIR"] = str(root)
+    process = subprocess.run(  # noqa: S603
+        ["bash", "-s", "--", version],
+        input=script_text,
+        cwd=root,
+        env=env,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    output = "\n".join(part for part in (process.stdout, process.stderr) if part).strip()
+    ok = process.returncode == 0
+    state.update(
+        state="done" if ok else "failed",
+        finished_at=_now(),
+        message=f"обновлено до {version}" if ok else f"ошибка обновления (код {process.returncode})",
+        log=output[-_LOG_LIMIT:],
+    )
+    write_state(root, state)
+    return 0 if ok else 1
+
+
+class Handler(BaseHTTPRequestHandler):
+    server_version = "floc-updater/1"
+
+    def log_message(self, format: str, *args: object) -> None:  # noqa: A002
+        return
+
+    def _send(self, code: int, payload: dict[str, Any]) -> None:
+        body = json.dumps(payload, ensure_ascii=False).encode("utf-8")
+        self.send_response(code)
+        self.send_header("Content-Type", "application/json; charset=utf-8")
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+    def _authorized(self) -> bool:
+        token = os.environ.get("UPDATE_TOKEN", "")
+        provided = self.headers.get("X-Update-Token", "")
+        return bool(token) and hmac.compare_digest(token, provided)
+
+    def _install_dir(self) -> Path:
+        return Path(os.environ.get("INSTALL_DIR") or "/install")
+
+    def do_GET(self) -> None:  # noqa: N802
+        if self.path == "/health":
+            self._send(200, {"status": "ok"})
+            return
+        if self.path == "/status":
+            if not self._authorized():
+                self._send(401, {"error": "unauthorized"})
+                return
+            state = read_state(self._install_dir())
+            if state.get("state") in {"starting", "running"} and not _job_running():
+                # Контейнер задания уже завершился, но не успел записать итог.
+                if state.get("state") == "starting":
+                    state = {
+                        **state,
+                        "state": "failed",
+                        "finished_at": _now(),
+                        "message": "задание обновления не запустилось",
+                    }
+            self._send(200, {"available": True, **state})
+            return
+        self._send(404, {"error": "not found"})
+
+    def do_POST(self) -> None:  # noqa: N802
+        if self.path != "/run":
+            self._send(404, {"error": "not found"})
+            return
+        if not self._authorized():
+            self._send(401, {"error": "unauthorized"})
+            return
+        try:
+            length = int(self.headers.get("Content-Length", "0"))
+        except ValueError:
+            length = 0
+        raw = self.rfile.read(min(length, 4096))
+        try:
+            payload = json.loads(raw.decode("utf-8") or "{}")
+        except ValueError:
+            self._send(400, {"error": "bad json"})
+            return
+        version = str(payload.get("version") or "").strip()
+        if not _TAG_RE.match(version):
+            self._send(400, {"error": "bad version"})
+            return
+        if not version.startswith("v"):
+            version = f"v{version}"
+        try:
+            state = start_job(version, _host_install_dir())
+        except RuntimeError as exc:
+            message = str(exc)
+            code = 409 if "уже выполняется" in message else 500
+            self._send(code, {"error": message})
+            return
+        self._send(200, {"available": True, **state})
+
+
+def serve() -> int:
+    port = int(os.environ.get("UPDATER_PORT", "8090"))
+    server = ThreadingHTTPServer(("0.0.0.0", port), Handler)
+    server.serve_forever()
+    return 0
+
+
+def main() -> int:
+    command = sys.argv[1] if len(sys.argv) > 1 else "serve"
+    if command == "job":
+        return run_job()
+    if command == "serve":
+        return serve()
+    print(f"Неизвестная команда: {command}", file=sys.stderr)
+    return 2
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

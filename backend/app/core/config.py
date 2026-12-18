@@ -17,7 +17,7 @@ class Settings(BaseSettings):
     )
 
     app_name: str = "bpmn-studio"
-    app_version: str = "0.4.0"
+    app_version: str = "0.5.0"
     environment: Literal["local", "test", "staging", "production"] = "local"
     debug: bool = False
     api_prefix: str = "/api/v1"
@@ -51,6 +51,12 @@ class Settings(BaseSettings):
     #: 6.6: проверка релизов GitHub и ссылка на обновление.
     update_check_enabled: bool = True
     update_repository: str = "sichkarenkomax/floc_bpmn"
+    #: Обновление из интерфейса: внутренний адрес сервиса updater и его токен.
+    #: Пусто — кнопка обновления недоступна (локальная разработка и тесты).
+    update_updater_url: str | None = None
+    update_updater_token: str = ""
+    #: Резервные копии БД: каталог файлов (pg_dump).
+    backup_dir: str = "/backups"
 
     rate_limit_enabled: bool = True
     rate_limit_per_minute: int = 600

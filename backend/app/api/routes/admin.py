@@ -77,7 +77,7 @@ async def _group_read(
     paths = paths or await _folder_paths(session)
     members = (
         await session.execute(
-            select(User.id, User.email, User.display_name)
+            select(User.id, User.email, User.username, User.display_name)
             .join(AccessGroupMember, AccessGroupMember.user_id == User.id)
             .where(AccessGroupMember.group_id == group.id)
             .order_by(User.display_name, User.email)
@@ -96,8 +96,8 @@ async def _group_read(
         parent_id=group.parent_id,
         created_at=group.created_at,
         members=[
-            GroupMemberRead(id=member_id, email=email, display_name=name)
-            for member_id, email, name in members
+            GroupMemberRead(id=member_id, email=email, username=username, display_name=name)
+            for member_id, email, username, name in members
         ],
         folders=[
             FolderGrantRead(
@@ -124,6 +124,7 @@ async def list_users(
         statement = statement.where(
             or_(
                 func.lower(User.email).contains(term),
+                func.lower(User.username).contains(term),
                 func.lower(User.display_name).contains(term),
             )
         )
@@ -155,6 +156,7 @@ async def list_users(
         AdminUserRead(
             id=user.id,
             email=user.email,
+            username=user.username,
             display_name=user.display_name,
             is_admin=user.is_admin,
             is_active=user.is_active,
@@ -205,6 +207,7 @@ async def update_user(
     return AdminUserRead(
         id=user.id,
         email=user.email,
+        username=user.username,
         display_name=user.display_name,
         is_admin=user.is_admin,
         is_active=user.is_active,

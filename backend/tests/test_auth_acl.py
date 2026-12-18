@@ -99,6 +99,53 @@ async def test_register_login_me_and_logout(client: AsyncClient) -> None:
     assert broken.status_code == 401
 
 
+async def test_login_by_username(client: AsyncClient) -> None:
+    created = await client.post(
+        f"{API}/auth/register",
+        json={
+            "email": "first@example.com",
+            "username": "First.Admin",
+            "password": PASSWORD,
+            "display_name": "Первый",
+        },
+    )
+    assert created.status_code == 201, created.text
+    user = created.json()["user"]
+    assert user["username"] == "first.admin"
+
+    duplicate = await client.post(
+        f"{API}/auth/register",
+        json={
+            "email": "second@example.com",
+            "username": "first.admin",
+            "password": PASSWORD,
+        },
+    )
+    assert duplicate.status_code == 409
+
+    bad = await client.post(
+        f"{API}/auth/register",
+        json={"email": "third@example.com", "username": "a b", "password": PASSWORD},
+    )
+    assert bad.status_code == 422
+
+    by_username = await client.post(
+        f"{API}/auth/login",
+        json={"email": "FIRST.ADMIN", "password": PASSWORD},
+    )
+    assert by_username.status_code == 200, by_username.text
+    assert by_username.json()["user"]["id"] == user["id"]
+
+    by_email = await client.post(
+        f"{API}/auth/login",
+        json={"email": "first@example.com", "password": PASSWORD},
+    )
+    assert by_email.status_code == 200
+
+    me = await client.get(f"{API}/auth/me", headers=_bearer(by_username.json()["token"]))
+    assert me.json()["username"] == "first.admin"
+
+
 async def test_local_requires_login_even_with_legacy_flag() -> None:
     async with _app_client(Settings(environment="local", auth_allow_anonymous=True)) as local:
         assert (await local.get(f"{API}/diagrams")).status_code == 401

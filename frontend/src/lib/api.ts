@@ -138,6 +138,7 @@ export interface ValidationOptions {
 export interface AuthUser {
   id: string;
   email: string | null;
+  username?: string | null;
   display_name: string;
   is_admin: boolean;
   is_anonymous: boolean;
@@ -230,11 +231,11 @@ async function requestNoContent(path: string, init?: RequestInit): Promise<void>
   }
 }
 
-export function login(email: string, password: string): Promise<AuthSession> {
+export function login(login: string, password: string): Promise<AuthSession> {
   return request<AuthSession>('/auth/login', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ email, password }),
+    body: JSON.stringify({ email: login, password }),
   });
 }
 
@@ -242,11 +243,17 @@ export function register(
   email: string,
   password: string,
   displayName: string,
+  username = '',
 ): Promise<AuthSession> {
   return request<AuthSession>('/auth/register', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ email, password, display_name: displayName || null }),
+    body: JSON.stringify({
+      email,
+      password,
+      display_name: displayName || null,
+      username: username || null,
+    }),
   });
 }
 
@@ -1024,7 +1031,8 @@ export function fetchNotations(signal?: AbortSignal): Promise<NotationInfo[]> {
 
 export interface DirectoryUser {
   id: string;
-  email: string;
+  email: string | null;
+  username?: string | null;
   display_name: string;
 }
 
@@ -1077,8 +1085,59 @@ export interface UpdateInfo {
   checked: boolean;
 }
 
-export function fetchUpdates(signal?: AbortSignal): Promise<UpdateInfo> {
-  return request<UpdateInfo>('/updates', { signal });
+export function fetchUpdates(signal?: AbortSignal, refresh = false): Promise<UpdateInfo> {
+  return request<UpdateInfo>(refresh ? '/updates?refresh=true' : '/updates', { signal });
+}
+
+export interface BackupInfo {
+  name: string;
+  size_bytes: number;
+  created_at: string;
+}
+
+export function fetchBackups(signal?: AbortSignal): Promise<BackupInfo[]> {
+  return request<BackupInfo[]>('/admin/backups', { signal });
+}
+
+export function createBackup(): Promise<BackupInfo> {
+  return request<BackupInfo>('/admin/backups', { method: 'POST' });
+}
+
+export function deleteBackup(name: string): Promise<void> {
+  return requestNoContent(`/admin/backups/${encodeURIComponent(name)}`, { method: 'DELETE' });
+}
+
+export async function downloadBackupBlob(name: string): Promise<Blob> {
+  const path = `/admin/backups/${encodeURIComponent(name)}/download`;
+  const response = await fetch(`${API_BASE}${path}`, withAuth());
+  if (!response.ok) {
+    handleUnauthorized(path, response.status);
+    throw new ApiError(response.status, t('Не удалось скачать бэкап: {0}', { 0: response.status }));
+  }
+  return response.blob();
+}
+
+export interface UpdateStatus {
+  available: boolean;
+  running: boolean;
+  state: string;
+  version: string | null;
+  message: string | null;
+  started_at: string | null;
+  finished_at: string | null;
+  log: string;
+}
+
+export function fetchUpdateStatus(signal?: AbortSignal): Promise<UpdateStatus> {
+  return request<UpdateStatus>('/admin/update/status', { signal });
+}
+
+export function runUpdate(version?: string): Promise<UpdateStatus> {
+  return request<UpdateStatus>('/admin/update', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ version: version ?? null }),
+  });
 }
 
 /* --- 4.9: публичные ссылки ------------------------------------------------ */
@@ -1259,7 +1318,8 @@ export function saveSharedPropertiesLayout(
 
 export interface AdminUser {
   id: string;
-  email: string;
+  email: string | null;
+  username?: string | null;
   display_name: string;
   is_admin: boolean;
   is_active: boolean;
@@ -1276,7 +1336,8 @@ export interface AdminFolder {
 
 export interface GroupMember {
   id: string;
-  email: string;
+  email: string | null;
+  username?: string | null;
   display_name: string;
 }
 

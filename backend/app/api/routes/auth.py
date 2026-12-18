@@ -30,6 +30,7 @@ def _user_read(user: User) -> UserRead:
     return UserRead(
         id=user.id,
         email=user.email,
+        username=user.username,
         display_name=user.display_name,
         is_admin=user.is_admin,
     )
@@ -39,6 +40,7 @@ def _principal_read(principal: Principal) -> UserRead:
     return UserRead(
         id=principal.id,
         email=principal.email,
+        username=principal.username,
         display_name=principal.display_name,
         is_admin=principal.is_admin,
         is_anonymous=principal.is_anonymous,
@@ -77,12 +79,23 @@ async def register(
             status_code=status.HTTP_409_CONFLICT,
             detail={"code": "EmailTaken", "message": "пользователь с таким email уже есть"},
         )
+    if payload.username is not None:
+        taken = await session.scalar(select(User.id).where(User.username == payload.username))
+        if taken is not None:
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail={
+                    "code": "UsernameTaken",
+                    "message": "пользователь с таким логином уже есть",
+                },
+            )
     # Первый зарегистрировавшийся становится администратором: иначе в чистой
     # установке некому выдать первую роль.
     is_first = (await session.scalar(select(func.count()).select_from(User))) == 0
     user = User(
         email=payload.email,
-        display_name=payload.display_name or payload.email.split("@")[0],
+        username=payload.username,
+        display_name=payload.display_name or payload.username or payload.email.split("@")[0],
         password_hash=hash_password(payload.password),
         is_admin=is_first,
     )
@@ -101,7 +114,11 @@ async def login(
     payload: LoginRequest,
     session: AsyncSession = Depends(get_session),
 ) -> TokenRead:
-    user = await session.scalar(select(User).where(User.email == payload.email))
+    identifier = payload.email
+    if "@" in identifier:
+        user = await session.scalar(select(User).where(User.email == identifier))
+    else:
+        user = await session.scalar(select(User).where(User.username == identifier))
     if (
         user is None
         or not user.is_active
@@ -109,7 +126,10 @@ async def login(
     ):
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
-            detail={"code": "InvalidCredentials", "message": "неверный email или пароль"},
+            detail={
+                "code": "InvalidCredentials",
+                "message": "неверный email, логин или пароль",
+            },
             headers={"WWW-Authenticate": "Bearer"},
         )
     settings: Settings = request.app.state.settings

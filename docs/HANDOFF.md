@@ -60,6 +60,19 @@ PY
 
 ## Текущее состояние проекта (обновлено 2026-12-05, Freebuff/Buffy + OpenCode)
 
+- **18.12.2026 (выпуск `v0.5`, Buffy):** версия 0.5.0, релиз-ноты
+  `docs/releases/v0.5.md`. В `docker-compose.production.yml` и
+  `docker-compose.yml` образ `minio/minio` (удалён с Docker Hub) заменён на
+  `pgsty/silo` с тем же S3 API. Добавлен вход по логину:
+  `user_account.username` (миграция `0020`), email необязателен, логин
+  задаётся при регистрации или установке (`FLOC_ADMIN_LOGIN` в
+  `install.sh`/`bootstrap_admin`), `POST /auth/login` принимает email или
+  логин. В админке — разделы «Бэкапы» (`/admin/backups`, `pg_dump` в образе
+  backend, том `backupdata`) и «Обновления» (`/admin/update*`, прокси на
+  внутренний сервис `updater`: `infra/updater/Dockerfile`, `scripts/updater.py`,
+  токен `UPDATE_TOKEN`, одноразовое задание через хостовый Docker).
+  Уведомление об обновлении проверяет GitHub каждые 10 минут.
+
 - **17.12.2026 (выпуск `v0.4`, Buffy):** версия 0.4.0, релиз-ноты
   `docs/releases/v0.4.md`, README обновлён (EN/RU). В
   `docker-compose.production.yml` добавлен MinIO (`miniodata`) и `S3_*` для
