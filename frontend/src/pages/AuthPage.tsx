@@ -28,6 +28,7 @@ export function AuthPage() {
   const navigate = useNavigate();
   const [mode, setMode] = useState<Mode>('login');
   const [email, setEmail] = useState('');
+  const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [displayName, setDisplayName] = useState('');
   const [error, setError] = useState<string | null>(null);
@@ -41,7 +42,7 @@ export function AuthPage() {
       const session: AuthSession =
         mode === 'login'
           ? await login(email.trim(), password)
-          : await register(email.trim(), password, displayName.trim());
+          : await register(email.trim(), password, displayName.trim(), username.trim());
       saveSession(session.token, session.user);
       // 4.18: после входа подтягиваем личные настройки этой учётной записи.
       const localeBefore = getLocale();
@@ -83,15 +84,29 @@ export function AuthPage() {
 
         <form className="auth-form" onSubmit={submit}>
           <label className="auth-field">
-            <span>Email</span>
+            <span>{mode === 'login' ? t('Email или логин') : 'Email'}</span>
             <input
-              type="email"
-              autoComplete="email"
+              type={mode === 'login' ? 'text' : 'email'}
+              autoComplete={mode === 'login' ? 'username' : 'email'}
               required
               value={email}
               onChange={(event) => setEmail(event.target.value)}
             />
           </label>
+
+          {mode === 'register' && (
+            <label className="auth-field">
+              <span>{t('Логин (необязательно)')}</span>
+              <input
+                type="text"
+                autoComplete="username"
+                maxLength={64}
+                pattern="[A-Za-z0-9][A-Za-z0-9._-]{2,63}"
+                value={username}
+                onChange={(event) => setUsername(event.target.value)}
+              />
+            </label>
+          )}
 
           {mode === 'register' && (
             <label className="auth-field">

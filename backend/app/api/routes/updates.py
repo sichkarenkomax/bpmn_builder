@@ -16,7 +16,7 @@ from fastapi import APIRouter, Depends
 
 router = APIRouter(tags=["updates"])
 
-_CACHE_TTL_SECONDS = 3600.0
+_CACHE_TTL_SECONDS = 600.0
 _cache: dict[str, tuple[float, dict[str, Any] | None]] = {}
 
 
@@ -51,10 +51,10 @@ def _fetch_latest_sync(repository: str) -> dict[str, Any] | None:
     return payload if isinstance(payload, dict) else None
 
 
-async def _fetch_latest(settings: Settings) -> dict[str, Any] | None:
+async def _fetch_latest(settings: Settings, *, refresh: bool = False) -> dict[str, Any] | None:
     now = time.monotonic()
     cached = _cache.get(settings.update_repository)
-    if cached is not None and now - cached[0] < _CACHE_TTL_SECONDS:
+    if not refresh and cached is not None and now - cached[0] < _CACHE_TTL_SECONDS:
         return cached[1]
     payload = await asyncio.to_thread(_fetch_latest_sync, settings.update_repository)
     _cache[settings.update_repository] = (now, payload)
@@ -62,12 +62,15 @@ async def _fetch_latest(settings: Settings) -> dict[str, Any] | None:
 
 
 @router.get("/updates", response_model=UpdateRead, summary="Проверить обновление")
-async def check_updates(settings: Settings = Depends(get_settings)) -> UpdateRead:
+async def check_updates(
+    refresh: bool = False,
+    settings: Settings = Depends(get_settings),
+) -> UpdateRead:
     current = settings.app_version
     if not settings.update_check_enabled:
         return UpdateRead(current_version=current, latest_version=current, checked=False)
 
-    payload = await _fetch_latest(settings)
+    payload = await _fetch_latest(settings, refresh=refresh)
     if payload is None:
         return UpdateRead(current_version=current, latest_version=current, checked=False)
 

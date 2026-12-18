@@ -58,13 +58,15 @@ class PublicDiagramRead(BaseModel):
 
 class DirectoryUserRead(BaseModel):
     id: str
-    email: str
+    email: str | None
+    username: str | None = None
     display_name: str
 
 
 class AdminUserRead(BaseModel):
     id: str
-    email: str
+    email: str | None
+    username: str | None = None
     display_name: str
     is_admin: bool
     is_active: bool
@@ -86,7 +88,8 @@ class AdminFolderRead(BaseModel):
 
 class GroupMemberRead(BaseModel):
     id: str
-    email: str
+    email: str | None
+    username: str | None = None
     display_name: str
 
 

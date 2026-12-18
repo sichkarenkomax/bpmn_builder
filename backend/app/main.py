@@ -23,6 +23,7 @@ from app.api.routes import (
     folders,
     health,
     live,
+    maintenance,
     modules,
     notations,
     notifications,
@@ -127,6 +128,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(notations.router, prefix=settings.api_prefix)
     app.include_router(notifications.router, prefix=settings.api_prefix)
     app.include_router(admin.router, prefix=settings.api_prefix)
+    app.include_router(maintenance.router, prefix=settings.api_prefix)
     app.include_router(settings_routes.router, prefix=settings.api_prefix)
     app.include_router(shares.router, prefix=settings.api_prefix)
     app.include_router(shares.public_router, prefix=settings.api_prefix)

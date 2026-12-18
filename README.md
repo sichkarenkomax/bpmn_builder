@@ -70,13 +70,13 @@ Options can be passed as environment variables:
 ```bash
 curl -fsSL https://raw.githubusercontent.com/sichkarenkomax/floc_bpmn/main/scripts/install.sh \
   | FLOC_DIR="$HOME/floc" FLOC_ORIGIN="https://bpmn.example.com" \
-    FLOC_REGISTRATION=closed FLOC_ADMIN_EMAIL="admin@example.com" \
+    FLOC_REGISTRATION=closed FLOC_ADMIN_LOGIN="admin" \
     FLOC_ADMIN_PASSWORD="long-password" bash -s -- latest
 ```
 
 What the script does:
 
-- downloads the release (default `latest`, or a tag such as `v0.4`);
+- downloads the release (default `latest`, or a tag such as `v0.5`);
 - asks for the public site URL and registration mode (`y/N`, closed by default);
 - generates long Postgres, Redis and S3/MinIO passwords in `.env.production`;
 - builds the production profile and starts containers on `127.0.0.1:8080`;
@@ -85,10 +85,18 @@ What the script does:
 
 Variables: `FLOC_DIR` (install directory, default `~/floc`), `FLOC_ORIGIN` (public CORS
 origin), `FLOC_PORT` (default 8080), `FLOC_BIND_ADDRESS` (default 127.0.0.1),
-`FLOC_REGISTRATION` (`true`/`false`), `FLOC_ADMIN_EMAIL`, `FLOC_ADMIN_PASSWORD`,
+`FLOC_REGISTRATION` (`true`/`false`), `FLOC_ADMIN_LOGIN` (username or email; `FLOC_ADMIN_EMAIL` is also accepted), `FLOC_ADMIN_PASSWORD`,
 `FLOC_POSTGRES_PASSWORD`, `FLOC_REDIS_PASSWORD`, `FLOC_S3_ACCESS_KEY`,
 `FLOC_S3_SECRET_KEY`, `FLOC_INSTALL_DEPS` (`yes` — install and update dependencies
 without questions, `no` — do not touch them).
+
+The admin page `/admin` has **Backups** (create and download compressed PostgreSQL
+SQL dumps from the `backupdata` volume) and **Updates** (check the GitHub release
+and run the update from the UI through the internal `updater` service; the update
+notice also checks GitHub automatically every 10 minutes).
+
+Users can sign in with either email or username; a username is optional at
+registration and required at install time for the closed-registration admin.
 
 Publish the service externally through your reverse proxy with TLS.
 
@@ -368,13 +376,13 @@ curl -fsSL https://raw.githubusercontent.com/sichkarenkomax/floc_bpmn/main/scrip
 ```bash
 curl -fsSL https://raw.githubusercontent.com/sichkarenkomax/floc_bpmn/main/scripts/install.sh \
   | FLOC_DIR="$HOME/floc" FLOC_ORIGIN="https://bpmn.example.com" \
-    FLOC_REGISTRATION=closed FLOC_ADMIN_EMAIL="admin@example.com" \
+    FLOC_REGISTRATION=closed FLOC_ADMIN_LOGIN="admin" \
     FLOC_ADMIN_PASSWORD="длинный-пароль" bash -s -- latest
 ```
 
 Что делает скрипт:
 
-- скачивает релиз (по умолчанию `latest`, можно указать тег `v0.4`);
+- скачивает релиз (по умолчанию `latest`, можно указать тег `v0.5`);
 - спрашивает публичный адрес сайта и режим регистрации (`y/N`, по умолчанию закрыт);
 - генерирует длинные пароли Postgres, Redis и S3/MinIO в `.env.production`;
 - собирает production-профиль и запускает контейнеры на `127.0.0.1:8080`;
@@ -384,9 +392,17 @@ curl -fsSL https://raw.githubusercontent.com/sichkarenkomax/floc_bpmn/main/scrip
 Переменные: `FLOC_DIR` (каталог установки, по умолчанию `~/floc`),
 `FLOC_ORIGIN` (публичный адрес для CORS), `FLOC_PORT` (по умолчанию 8080),
 `FLOC_BIND_ADDRESS` (по умолчанию 127.0.0.1), `FLOC_REGISTRATION` (`true`/`false`),
-`FLOC_ADMIN_EMAIL`, `FLOC_ADMIN_PASSWORD`, `FLOC_POSTGRES_PASSWORD`, `FLOC_REDIS_PASSWORD`,
+`FLOC_ADMIN_LOGIN` (логин или email; `FLOC_ADMIN_EMAIL` тоже принимается), `FLOC_ADMIN_PASSWORD`, `FLOC_POSTGRES_PASSWORD`, `FLOC_REDIS_PASSWORD`,
 `FLOC_S3_ACCESS_KEY`, `FLOC_S3_SECRET_KEY`,
 `FLOC_INSTALL_DEPS` (`yes` — ставить/обновлять зависимости без вопросов, `no` — не трогать).
+
+В админке `/admin` есть разделы **«Бэкапы»** (создание и скачивание сжатых
+SQL-дампов PostgreSQL из тома `backupdata`) и **«Обновления»** (проверка релиза
+GitHub и запуск обновления из интерфейса через внутренний сервис `updater`;
+уведомление об обновлении проверяет GitHub автоматически каждые 10 минут).
+
+Вход возможен по email или логину; логин необязателен при регистрации и
+спрашивается при установке с закрытой регистрацией.
 
 Наружу сервис публикует ваш reverse proxy с TLS.
 

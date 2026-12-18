@@ -15,16 +15,27 @@ export function UpdateNotice() {
 
   useEffect(() => {
     const controller = new AbortController();
-    void fetchUpdates(controller.signal)
-      .then((value) => {
-        if (value.update_available) {
-          setUpdate(value);
-        }
-      })
-      .catch(() => {
-        // Проверка обновлений не должна мешать работе приложения.
-      });
-    return () => controller.abort();
+    const check = (refresh: boolean) => {
+      void fetchUpdates(controller.signal, refresh)
+        .then((value) => {
+          if (value.update_available) {
+            setUpdate(value);
+          }
+        })
+        .catch(() => {
+          // Проверка обновлений не должна мешать работе приложения.
+        });
+    };
+    check(false);
+    // Автоматическая проверка каждые 10 минут и при возврате на вкладку.
+    const timer = window.setInterval(() => check(true), 10 * 60 * 1000);
+    const onFocus = () => check(false);
+    window.addEventListener('focus', onFocus);
+    return () => {
+      window.clearInterval(timer);
+      window.removeEventListener('focus', onFocus);
+      controller.abort();
+    };
   }, []);
 
   if (!update || dismissed === update.latest_version) {

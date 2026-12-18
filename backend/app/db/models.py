@@ -35,7 +35,10 @@ class User(Base):
     __tablename__ = "user_account"
 
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_uuid)
-    email: Mapped[str] = mapped_column(String(320), unique=True, index=True)
+    #: Логин для входа; необязателен у старых учётных записей. Уникален без учёта регистра.
+    username: Mapped[str | None] = mapped_column(String(64), unique=True, index=True)
+    #: Email необязателен: администратор при установке может входить только по логину.
+    email: Mapped[str | None] = mapped_column(String(320), unique=True, index=True)
     display_name: Mapped[str] = mapped_column(String(255))
     password_hash: Mapped[str] = mapped_column(String(255))
     is_admin: Mapped[bool] = mapped_column(default=False)

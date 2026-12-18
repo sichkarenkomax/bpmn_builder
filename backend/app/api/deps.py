@@ -72,6 +72,7 @@ async def principal_from_token(
     return Principal(
         id=user.id,
         email=user.email,
+        username=user.username,
         display_name=user.display_name,
         is_admin=user.is_admin,
     )

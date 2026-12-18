@@ -31,6 +31,15 @@ cd "$ROOT"
 
 COMPOSE=(docker compose)
 if [ -f .env.production ] && [ -f docker-compose.production.yml ]; then
+  # Старым установкам v0.4 не хватает токена обновления из интерфейса.
+  if ! grep -q '^UPDATE_TOKEN=' .env.production; then
+    if command -v python3 >/dev/null 2>&1; then
+      UPDATE_TOKEN="$(python3 -c 'import secrets; print(secrets.token_urlsafe(24))')"
+    else
+      UPDATE_TOKEN="$(head -c 32 /dev/urandom | od -An -tx1 | tr -d ' \n')"
+    fi
+    printf 'UPDATE_TOKEN=%s\n' "$UPDATE_TOKEN" >> .env.production
+  fi
   COMPOSE=(docker compose --env-file .env.production -f docker-compose.production.yml)
 fi
 

@@ -23,8 +23,9 @@ import {
 } from '../lib/api';
 import { getStoredUser } from '../lib/auth';
 import { t } from '../lib/i18n';
+import { BackupsTab, UpdateTab } from '../components/AdminMaintenance';
 
-type Tab = 'security' | 'users' | 'groups' | 'audit';
+type Tab = 'security' | 'users' | 'groups' | 'audit' | 'updates' | 'backups';
 type Role = 'viewer' | 'commenter' | 'editor';
 
 const ROLE_LABELS: Record<string, string> = {
@@ -408,7 +409,7 @@ function UsersTab() {
             </div>
             <div className="admin-user__body">
               <strong>{user.display_name}</strong>
-              <span>{user.email}</span>
+              <span>{[user.username, user.email].filter(Boolean).join(' · ')}</span>
               <span className="admin-user__groups">
                 {user.groups.length > 0 ? user.groups.join(' · ') : t('Без групп')}
               </span>
@@ -790,6 +791,8 @@ export function AdminPage() {
             ['users', t('Пользователи')],
             ['groups', t('Группы доступа')],
             ['audit', t('Аудит')],
+            ['updates', t('Обновления')],
+            ['backups', t('Бэкапы')],
           ] as [Tab, string][]
         ).map(([value, label]) => (
           <button
@@ -806,6 +809,8 @@ export function AdminPage() {
       {tab === 'users' ? <UsersTab /> : null}
       {tab === 'groups' ? <GroupsTab /> : null}
       {tab === 'audit' ? <AuditTab /> : null}
+      {tab === 'updates' ? <UpdateTab /> : null}
+      {tab === 'backups' ? <BackupsTab /> : null}
     </section>
   );
 }

@@ -36,6 +36,7 @@ class Principal:
     display_name: str
     is_admin: bool = False
     is_anonymous: bool = False
+    username: str | None = None
 
 
 def role_allows(actual: Role | None, minimum: Role) -> bool:
